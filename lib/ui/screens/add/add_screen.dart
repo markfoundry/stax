@@ -1,0 +1,795 @@
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/enums.dart';
+
+import '../../../state/database_providers.dart';
+import '../../../state/transaction_providers.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/category_visuals.dart';
+import '../../utils/formatters.dart';
+
+/// Full-screen "New entry" route (pushed from the bottom nav's Add button,
+/// not a persistent tab - it has its own close button, matching the
+/// wireframe). Writes go straight through TransactionRepository.create;
+/// every screen watching a transactions stream picks the new row up on its
+/// own thanks to drift's table-change tracking.
+class AddScreen extends ConsumerStatefulWidget {
+  const AddScreen({super.key});
+
+  @override
+  ConsumerState<AddScreen> createState() => _AddScreenState();
+}
+
+class _AddScreenState extends ConsumerState<AddScreen> {
+  final _amountController = TextEditingController();
+  final _payeeController = TextEditingController();
+  final _noteController = TextEditingController();
+
+  TransactionType _type = TransactionType.expense;
+  int? _selectedCategoryId;
+  int? _selectedAccountId;
+  DateTime _occurredAt = DateTime.now();
+  bool _saving = false;
+  bool _accountTouched = false;
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _payeeController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDateTime() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _occurredAt,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 1)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_occurredAt),
+    );
+    if (!mounted) return;
+    setState(() {
+      _occurredAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time?.hour ?? _occurredAt.hour,
+        time?.minute ?? _occurredAt.minute,
+      );
+    });
+  }
+
+  Future<void> _pickAccount(List<Account> accounts) async {
+    final selected = await showModalBottomSheet<int?>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final colors = sheetContext.colors;
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Account',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: colors.ink,
+                    ),
+                  ),
+                ),
+              ),
+              ListTile(
+                title: const Text('None'),
+                trailing: _selectedAccountId == null
+                    ? Icon(Icons.check, color: colors.brand)
+                    : null,
+                onTap: () => Navigator.of(sheetContext).pop(),
+              ),
+              for (final account in accounts)
+                ListTile(
+                  title: Text(account.name),
+                  trailing: _selectedAccountId == account.id
+                      ? Icon(Icons.check, color: colors.brand)
+                      : null,
+                  onTap: () => Navigator.of(sheetContext).pop(account.id),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+    if (!mounted) return;
+    setState(() {
+      _selectedAccountId = selected;
+      _accountTouched = true;
+    });
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _save({required bool addAnother}) async {
+    final amount = double.tryParse(_amountController.text.trim());
+    if (amount == null || amount <= 0) {
+      _showMessage('Enter a valid amount');
+      return;
+    }
+
+    final categories = ref.read(categoriesProvider).value ?? const [];
+    final categoryId = _selectedCategoryId ?? _firstValidCategory(categories);
+    if (categoryId == null) {
+      _showMessage('Pick a category');
+      return;
+    }
+
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(transactionRepositoryProvider)
+          .create(
+            TransactionsCompanion.insert(
+              amountPaise: (amount * 100).round(),
+              type: _type,
+              categoryId: categoryId,
+              accountId: Value(_selectedAccountId),
+              payee: Value(_nullIfBlank(_payeeController.text)),
+              note: Value(_nullIfBlank(_noteController.text)),
+              occurredAt: _occurredAt,
+            ),
+          );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    if (!mounted) return;
+
+    if (addAnother) {
+      _amountController.clear();
+      _payeeController.clear();
+      _noteController.clear();
+      setState(() => _occurredAt = DateTime.now());
+      _showMessage('Saved');
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
+  int? _firstValidCategory(List<Category> categories) {
+    for (final c in categories) {
+      if (c.kind == CategoryKind.both ||
+          (_type == TransactionType.expense
+              ? c.kind == CategoryKind.expense
+              : c.kind == CategoryKind.income)) {
+        return c.id;
+      }
+    }
+    return categories.isEmpty ? null : categories.first.id;
+  }
+
+  String? _nullIfBlank(String value) {
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final categoriesAsync = ref.watch(categoriesProvider);
+    final accountsAsync = ref.watch(accountsProvider);
+    final isExpense = _type == TransactionType.expense;
+
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: const Text('New entry'),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          children: [
+            _TypeToggle(
+              type: _type,
+              onChanged: (t) => setState(() => _type = t),
+            ),
+            const SizedBox(height: 14),
+            _ScanReceiptStub(
+              onTap: () => _showMessage(
+                'Receipt scanning is coming in a future update',
+              ),
+            ),
+            _AmountField(controller: _amountController, isExpense: isExpense),
+            categoriesAsync.when(
+              loading: () =>
+                  const Center(child: CircularProgressIndicator()),
+              error: (err, st) => Text(
+                'Could not load categories',
+                style: TextStyle(color: colors.crit),
+              ),
+              data: (categories) => _CategoryGrid(
+                categories: categories,
+                selectedId: _selectedCategoryId ?? _firstValidCategory(categories),
+                onSelect: (id) => setState(() => _selectedCategoryId = id),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              decoration: BoxDecoration(
+                color: colors.card,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: colors.line2),
+              ),
+              child: Column(
+                children: [
+                  _SettingsRow(
+                    icon: Icons.calendar_today_outlined,
+                    label: 'Date & time',
+                    value:
+                        '${formatDayLabel(_occurredAt)}, ${formatTimeOfDay(_occurredAt)}',
+                    onTap: _pickDateTime,
+                  ),
+                  Divider(height: 1, color: colors.line2),
+                  accountsAsync.when(
+                    loading: () => const _SettingsRowSkeleton(),
+                    error: (err, st) => const SizedBox.shrink(),
+                    data: (accounts) {
+                      final selectedName = _selectedAccountId == null
+                          ? (_accountTouched ? 'None' : 'Add an account')
+                          : accounts
+                                .firstWhere((a) => a.id == _selectedAccountId)
+                                .name;
+                      return _SettingsRow(
+                        icon: Icons.account_balance_wallet_outlined,
+                        label: 'Account',
+                        value: selectedName,
+                        onTap: () => _pickAccount(accounts),
+                      );
+                    },
+                  ),
+                  Divider(height: 1, color: colors.line2),
+                  _InlineField(
+                    icon: Icons.person_outline,
+                    label: 'Paid to',
+                    controller: _payeeController,
+                    hint: 'Add a name or place',
+                  ),
+                  Divider(height: 1, color: colors.line2),
+                  _InlineField(
+                    icon: Icons.notes_outlined,
+                    label: 'Note',
+                    controller: _noteController,
+                    hint: 'Add a note (optional)',
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            _SaveButton(
+              label: isExpense ? 'Save expense' : 'Save income',
+              saving: _saving,
+              onTap: () => _save(addAnother: false),
+            ),
+            const SizedBox(height: 10),
+            Center(
+              child: GestureDetector(
+                onTap: _saving ? null : () => _save(addAnother: true),
+                child: Text(
+                  'Save & add another',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: colors.brand,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TypeToggle extends StatelessWidget {
+  final TransactionType type;
+  final ValueChanged<TransactionType> onChanged;
+
+  const _TypeToggle({required this.type, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: colors.card2,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _Segment(
+              label: 'Spend',
+              selected: type == TransactionType.expense,
+              onTap: () => onChanged(TransactionType.expense),
+            ),
+          ),
+          Expanded(
+            child: _Segment(
+              label: 'Income',
+              selected: type == TransactionType.income,
+              onTap: () => onChanged(TransactionType.income),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Segment extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _Segment({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        decoration: BoxDecoration(
+          color: selected ? colors.brand : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (selected) ...[
+              Icon(Icons.check, size: 14, color: colors.brandOn),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: selected ? colors.brandOn : colors.ink2,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ScanReceiptStub extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _ScanReceiptStub({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            color: colors.brandSoft,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: colors.brand.withValues(alpha: 0.55), width: 1.5),
+          ),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.document_scanner_outlined, size: 17, color: colors.brand),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Scan receipt',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: colors.brand,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'on-device OCR · coming soon',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: colors.ink3,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AmountField extends StatelessWidget {
+  final TextEditingController controller;
+  final bool isExpense;
+
+  const _AmountField({required this.controller, required this.isExpense});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8, right: 2),
+                child: Text(
+                  '₹',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: colors.ink3,
+                  ),
+                ),
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 220),
+                child: IntrinsicWidth(
+                  child: TextField(
+                    controller: controller,
+                    autofocus: true,
+                    textAlign: TextAlign.center,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                    ],
+                    style: tabularFigures(
+                      TextStyle(
+                        fontSize: 46,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -1,
+                        color: colors.ink,
+                      ),
+                    ),
+                    decoration: const InputDecoration(
+                      border: InputBorder.none,
+                      filled: false,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                      hintText: '0',
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Text(
+            isExpense ? 'Amount spent' : 'Amount received',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: colors.ink3,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CategoryGrid extends StatelessWidget {
+  final List<Category> categories;
+  final int? selectedId;
+  final ValueChanged<int> onSelect;
+
+  const _CategoryGrid({
+    required this.categories,
+    required this.selectedId,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (categories.isEmpty) return const SizedBox.shrink();
+    final colors = context.colors;
+    return GridView.count(
+      crossAxisCount: 4,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 9,
+      crossAxisSpacing: 9,
+      childAspectRatio: 0.86,
+      children: [
+        for (final category in categories)
+          _CategoryTile(
+            category: category,
+            selected: category.id == selectedId,
+            onTap: () => onSelect(category.id),
+            colors: colors,
+          ),
+      ],
+    );
+  }
+}
+
+class _CategoryTile extends StatelessWidget {
+  final Category category;
+  final bool selected;
+  final VoidCallback onTap;
+  final StaxColors colors;
+
+  const _CategoryTile({
+    required this.category,
+    required this.selected,
+    required this.onTap,
+    required this.colors,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final visual = categoryVisual(category, colors);
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 3),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          color: selected ? colors.brandSoft : Colors.transparent,
+          border: Border.all(
+            color: selected ? colors.brand : Colors.transparent,
+            width: 1.5,
+          ),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: tintOnCard(visual.color, colors.card),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(visual.icon, size: 19, color: visual.color),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              category.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                color: selected ? colors.brand : colors.ink2,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+
+  const _SettingsRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: colors.card2,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(icon, size: 16, color: colors.ink2),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: colors.ink,
+                ),
+              ),
+            ),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: colors.ink3,
+              ),
+            ),
+            Icon(Icons.chevron_right, size: 16, color: colors.ink3),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsRowSkeleton extends StatelessWidget {
+  const _SettingsRowSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: SizedBox(height: 30),
+    );
+  }
+}
+
+class _InlineField extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final TextEditingController controller;
+  final String hint;
+
+  const _InlineField({
+    required this.icon,
+    required this.label,
+    required this.controller,
+    required this.hint,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: colors.card2,
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(icon, size: 16, color: colors.ink2),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: TextField(
+              controller: controller,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: colors.ink,
+              ),
+              decoration: InputDecoration(
+                isDense: true,
+                filled: false,
+                border: InputBorder.none,
+                hintText: hint,
+                hintStyle: TextStyle(fontSize: 13, color: colors.ink3),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SaveButton extends StatelessWidget {
+  final String label;
+  final bool saving;
+  final VoidCallback onTap;
+
+  const _SaveButton({
+    required this.label,
+    required this.saving,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return SizedBox(
+      width: double.infinity,
+      child: Material(
+        color: colors.brand,
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          key: const ValueKey('add-save-btn'),
+          onTap: saving ? null : onTap,
+          borderRadius: BorderRadius.circular(999),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 15),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (saving)
+                  SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: colors.brandOn,
+                    ),
+                  )
+                else ...[
+                  Icon(Icons.check, size: 18, color: colors.brandOn),
+                  const SizedBox(width: 8),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: colors.brandOn,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

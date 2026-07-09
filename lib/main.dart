@@ -1,0 +1,197 @@
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/enums.dart';
+import 'package:stax/state/database_providers.dart';
+import 'package:stax/ui/screens/shell/app_shell.dart';
+import 'package:stax/ui/theme/app_theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final db = AppDatabase();
+  await _seedDevData(db);
+
+  runApp(
+    ProviderScope(
+      overrides: [databaseProvider.overrideWithValue(db)],
+      child: const StaxApp(),
+    ),
+  );
+}
+
+class StaxApp extends StatelessWidget {
+  const StaxApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Stax',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      // Dark-first per design/wireframes-v3.html; a real light/dark toggle
+      // is a Settings-phase concern (that screen is a stub for now).
+      themeMode: ThemeMode.dark,
+      home: const AppShell(),
+    );
+  }
+}
+
+/// DEV-ONLY sample data so Home/Transactions aren't blank on a fresh
+/// install. Safe to delete this whole function (and the one call to it in
+/// main() above) once there's real usage data - it only ever inserts when
+/// the transactions table is completely empty, and never runs twice.
+Future<void> _seedDevData(AppDatabase db) async {
+  final existingTransactions = await db.transactionRepository.getAll();
+  if (existingTransactions.isNotEmpty) return;
+
+  final categories = await db.categoryRepository.getAll();
+  final accounts = await db.accountRepository.getAll();
+  if (categories.isEmpty) return; // onCreate always seeds these; just a guard
+
+  Category categoryNamed(String name) => categories.firstWhere(
+    (c) => c.name == name,
+    orElse: () => categories.first,
+  );
+  int? accountNamed(String name) {
+    for (final a in accounts) {
+      if (a.name == name) return a.id;
+    }
+    return null;
+  }
+
+  final now = DateTime.now();
+
+  /// Spreads `total` samples across the days elapsed so far this month
+  /// (never into the future), so a seed on day 3 of the month doesn't try
+  /// to schedule something on day 25.
+  DateTime spread(int index, int total, int hour, int minute) {
+    final maxDay = now.day;
+    final day = (total <= 1 || maxDay <= 1)
+        ? 1
+        : 1 + ((index * (maxDay - 1)) / (total - 1)).round().clamp(0, maxDay - 1);
+    return DateTime(now.year, now.month, day, hour, minute);
+  }
+
+  final expenses = <TransactionsCompanion>[
+    TransactionsCompanion.insert(
+      amountPaise: 48000,
+      type: TransactionType.expense,
+      categoryId: categoryNamed('Food & Dining').id,
+      accountId: Value(accountNamed('UPI')),
+      payee: const Value('Swiggy'),
+      occurredAt: spread(0, 11, 19, 40),
+    ),
+    TransactionsCompanion.insert(
+      amountPaise: 23000,
+      type: TransactionType.expense,
+      categoryId: categoryNamed('Transport').id,
+      accountId: Value(accountNamed('Card')),
+      payee: const Value('Uber'),
+      occurredAt: spread(1, 11, 14, 40),
+    ),
+    TransactionsCompanion.insert(
+      amountPaise: 88000,
+      type: TransactionType.expense,
+      categoryId: categoryNamed('Shopping').id,
+      accountId: Value(accountNamed('Card')),
+      payee: const Value('Myntra'),
+      occurredAt: spread(2, 11, 11, 15),
+    ),
+    TransactionsCompanion.insert(
+      amountPaise: 164000,
+      type: TransactionType.expense,
+      categoryId: categoryNamed('Bills').id,
+      accountId: Value(accountNamed('UPI')),
+      payee: const Value('Electricity board'),
+      occurredAt: spread(3, 11, 9, 5),
+    ),
+    TransactionsCompanion.insert(
+      amountPaise: 124000,
+      type: TransactionType.expense,
+      categoryId: categoryNamed('Groceries').id,
+      accountId: Value(accountNamed('Card')),
+      payee: const Value('BigBasket'),
+      occurredAt: spread(4, 11, 18, 20),
+    ),
+    TransactionsCompanion.insert(
+      amountPaise: 35000,
+      type: TransactionType.expense,
+      categoryId: categoryNamed('Food & Dining').id,
+      accountId: Value(accountNamed('UPI')),
+      payee: const Value('Zomato'),
+      occurredAt: spread(5, 11, 21, 10),
+    ),
+    TransactionsCompanion.insert(
+      amountPaise: 50000,
+      type: TransactionType.expense,
+      categoryId: categoryNamed('Transport').id,
+      accountId: Value(accountNamed('Cash')),
+      payee: const Value('Metro card recharge'),
+      occurredAt: spread(6, 11, 8, 45),
+    ),
+    TransactionsCompanion.insert(
+      amountPaise: 62000,
+      type: TransactionType.expense,
+      categoryId: categoryNamed('Health').id,
+      accountId: Value(accountNamed('Card')),
+      payee: const Value('Apollo Pharmacy'),
+      occurredAt: spread(7, 11, 17, 30),
+    ),
+    TransactionsCompanion.insert(
+      amountPaise: 49900,
+      type: TransactionType.expense,
+      categoryId: categoryNamed('Entertainment').id,
+      accountId: Value(accountNamed('Card')),
+      payee: const Value('Netflix'),
+      occurredAt: spread(8, 11, 10, 0),
+    ),
+    TransactionsCompanion.insert(
+      amountPaise: 200000,
+      type: TransactionType.expense,
+      categoryId: categoryNamed('Other').id,
+      accountId: Value(accountNamed('Cash')),
+      payee: const Value('ATM withdrawal'),
+      occurredAt: spread(9, 11, 12, 0),
+    ),
+    TransactionsCompanion.insert(
+      amountPaise: 156000,
+      type: TransactionType.expense,
+      categoryId: categoryNamed('Shopping').id,
+      accountId: Value(accountNamed('Card')),
+      payee: const Value('Amazon'),
+      occurredAt: spread(10, 11, 20, 15),
+    ),
+  ];
+
+  // No dedicated "Salary"/income category exists in the default seed set
+  // (lib/data/local/seed_data.dart, left untouched) - 'Other' is the only
+  // kind=both category, so it's the closest fit for an income entry.
+  final income = TransactionsCompanion.insert(
+    amountPaise: 6500000,
+    type: TransactionType.income,
+    categoryId: categoryNamed('Other').id,
+    accountId: Value(accountNamed('Bank')),
+    payee: const Value('Salary'),
+    occurredAt: DateTime(now.year, now.month, 1, 9, 0),
+  );
+
+  await db.batch((batch) {
+    batch.insertAll(db.transactions, [...expenses, income]);
+  });
+
+  final currentMonthStart = DateTime(now.year, now.month, 1);
+  final hasOverallBudget = (await db.budgetRepository.getAll()).any(
+    (b) => b.categoryId == null && b.periodStart == currentMonthStart,
+  );
+  if (!hasOverallBudget) {
+    await db.budgetRepository.create(
+      BudgetsCompanion.insert(
+        amountPaise: 6000000, // ₹60,000 overall monthly budget
+        periodStart: currentMonthStart,
+      ),
+    );
+  }
+}

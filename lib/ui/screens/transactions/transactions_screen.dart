@@ -1,0 +1,436 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/enums.dart';
+
+import '../../../state/transaction_providers.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/category_visuals.dart';
+import '../../utils/formatters.dart';
+import '../../widgets/category_icon_bubble.dart';
+
+enum _TxnFilter { all, expense, income }
+
+class TransactionsScreen extends ConsumerStatefulWidget {
+  const TransactionsScreen({super.key});
+
+  @override
+  ConsumerState<TransactionsScreen> createState() =>
+      _TransactionsScreenState();
+}
+
+class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
+  final _searchController = TextEditingController();
+  String _query = '';
+  _TxnFilter _filter = _TxnFilter.all;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final allAsync = ref.watch(allTransactionsProvider);
+    final categoriesAsync = ref.watch(categoriesProvider);
+    final accountsAsync = ref.watch(accountsProvider);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Transactions')),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) => setState(() => _query = value.trim()),
+              decoration: InputDecoration(
+                hintText: 'Search payee, note or category',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                isDense: true,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                _FilterChip(
+                  label: 'All',
+                  selected: _filter == _TxnFilter.all,
+                  onTap: () => setState(() => _filter = _TxnFilter.all),
+                ),
+                const SizedBox(width: 8),
+                _FilterChip(
+                  label: 'Expense',
+                  selected: _filter == _TxnFilter.expense,
+                  onTap: () => setState(() => _filter = _TxnFilter.expense),
+                ),
+                const SizedBox(width: 8),
+                _FilterChip(
+                  label: 'Income',
+                  selected: _filter == _TxnFilter.income,
+                  onTap: () => setState(() => _filter = _TxnFilter.income),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Expanded(
+            child: allAsync.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, st) => Center(
+                child: Text(
+                  'Could not load transactions',
+                  style: TextStyle(color: colors.crit),
+                ),
+              ),
+              data: (all) {
+                final categoriesById = {
+                  for (final c in categoriesAsync.value ?? const <Category>[])
+                    c.id: c,
+                };
+                final accountsById = {
+                  for (final a in accountsAsync.value ?? const <Account>[])
+                    a.id: a,
+                };
+
+                final spentTotal = all
+                    .where((t) => t.type == TransactionType.expense)
+                    .fold<int>(0, (sum, t) => sum + t.amountPaise);
+                final receivedTotal = all
+                    .where((t) => t.type == TransactionType.income)
+                    .fold<int>(0, (sum, t) => sum + t.amountPaise);
+
+                final filtered = all.where((t) {
+                  final matchesFilter = switch (_filter) {
+                    _TxnFilter.all => true,
+                    _TxnFilter.expense => t.type == TransactionType.expense,
+                    _TxnFilter.income => t.type == TransactionType.income,
+                  };
+                  if (!matchesFilter) return false;
+                  if (_query.isEmpty) return true;
+                  final q = _query.toLowerCase();
+                  final category = categoriesById[t.categoryId];
+                  return (t.payee?.toLowerCase().contains(q) ?? false) ||
+                      (t.note?.toLowerCase().contains(q) ?? false) ||
+                      (category?.name.toLowerCase().contains(q) ?? false);
+                }).toList();
+
+                final groups = <DateTime, List<Transaction>>{};
+                for (final t in filtered) {
+                  final day = DateTime(
+                    t.occurredAt.year,
+                    t.occurredAt.month,
+                    t.occurredAt.day,
+                  );
+                  groups.putIfAbsent(day, () => []).add(t);
+                }
+
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  children: [
+                    _SummaryStrip(spent: spentTotal, received: receivedTotal),
+                    const SizedBox(height: 14),
+                    if (filtered.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 48),
+                        child: Center(
+                          child: Text(
+                            all.isEmpty
+                                ? 'No transactions yet'
+                                : 'No transactions match your search',
+                            style: TextStyle(
+                              color: colors.ink3,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      for (final day in groups.keys)
+                        _DayGroup(
+                          day: day,
+                          transactions: groups[day]!,
+                          categoriesById: categoriesById,
+                          accountsById: accountsById,
+                        ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryStrip extends StatelessWidget {
+  final int spent;
+  final int received;
+
+  const _SummaryStrip({required this.spent, required this.received});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.line2),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _label('Spent', colors),
+                const SizedBox(height: 3),
+                Text(
+                  formatRupees(spent),
+                  style: tabularFigures(
+                    TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: colors.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              _label('Received', colors),
+              const SizedBox(height: 3),
+              Text(
+                formatRupees(received),
+                style: tabularFigures(
+                  TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: colors.goodInk,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _label(String text, StaxColors colors) => Text(
+    text.toUpperCase(),
+    style: TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0.4,
+      color: colors.ink3,
+    ),
+  );
+}
+
+class _DayGroup extends StatelessWidget {
+  final DateTime day;
+  final List<Transaction> transactions;
+  final Map<int, Category> categoriesById;
+  final Map<int, Account> accountsById;
+
+  const _DayGroup({
+    required this.day,
+    required this.transactions,
+    required this.categoriesById,
+    required this.accountsById,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    var net = 0;
+    for (final t in transactions) {
+      net += t.type == TransactionType.income ? t.amountPaise : -t.amountPaise;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  formatDayHeader(day),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: colors.ink2,
+                  ),
+                ),
+                Text(
+                  formatSignedRupees(net.abs(), isIncome: net >= 0),
+                  style: tabularFigures(
+                    TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: colors.ink3,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: colors.card,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: colors.line2),
+            ),
+            child: Column(
+              children: [
+                for (var i = 0; i < transactions.length; i++)
+                  Column(
+                    children: [
+                      if (i > 0) Divider(height: 1, color: colors.line2),
+                      _TxnRow(
+                        transaction: transactions[i],
+                        category: categoriesById[transactions[i].categoryId],
+                        account: transactions[i].accountId == null
+                            ? null
+                            : accountsById[transactions[i].accountId],
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TxnRow extends StatelessWidget {
+  final Transaction transaction;
+  final Category? category;
+  final Account? account;
+
+  const _TxnRow({required this.transaction, this.category, this.account});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final isIncome = transaction.type == TransactionType.income;
+    final visual = isIncome
+        ? CategoryVisual(color: colors.good, icon: Icons.arrow_downward_rounded)
+        : (category != null
+              ? categoryVisual(category!, colors)
+              : CategoryVisual(
+                  color: colors.categories.other,
+                  icon: Icons.category,
+                ));
+
+    final title = transaction.payee?.trim().isNotEmpty == true
+        ? transaction.payee!
+        : (category?.name ?? (isIncome ? 'Income' : 'Expense'));
+    final subtitleParts = [
+      if (category != null) category!.name,
+      if (account != null) account!.name,
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          CategoryIconBubble(icon: visual.icon, color: visual.color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: colors.ink,
+                  ),
+                ),
+                if (subtitleParts.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Text(
+                      subtitleParts.join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: colors.ink3),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Text(
+            formatSignedRupees(transaction.amountPaise, isIncome: isIncome),
+            style: tabularFigures(
+              TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                color: isIncome ? colors.goodInk : colors.ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? colors.brand : colors.card,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: selected ? colors.brand : colors.line),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: selected ? colors.brandOn : colors.ink2,
+          ),
+        ),
+      ),
+    );
+  }
+}
