@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/enums.dart';
 import 'package:stax/data/local/models/query_results.dart';
 
 import 'database_providers.dart';
@@ -41,6 +42,12 @@ final accountsProvider = StreamProvider<List<Account>>(
 
 final budgetsProvider = StreamProvider<List<Budget>>(
   (ref) => ref.watch(budgetRepositoryProvider).watchAll(),
+);
+
+/// All recurring rules. Backs Settings' "Recurring entries" row (active
+/// count) and its list screen.
+final recurringRulesProvider = StreamProvider<List<RecurringRule>>(
+  (ref) => ref.watch(recurringRuleRepositoryProvider).watchAll(),
 );
 
 /// All transactions, newest first. Backs the Transactions screen, which
@@ -108,3 +115,23 @@ final budgetVsSpentForMonthProvider =
           .watch(budgetRepositoryProvider)
           .budgetVsSpentForMonth(month.year, month.month);
     });
+
+/// A trailing window of per-month totals ending at [endMonth] (inclusive),
+/// for one [TransactionType]. Backs the Analytics trend chart; `months`
+/// defaults to 6 to match the wireframe.
+typedef TrendKey = ({MonthKey endMonth, TransactionType type, int months});
+
+final monthlyTotalsProvider = FutureProvider.family<List<MonthSpend>, TrendKey>((
+  ref,
+  key,
+) async {
+  // allTransactionsProvider (not the month-scoped stream) is the signal
+  // here since the trend spans several months, not just endMonth - any of
+  // drift's watch() streams over the transactions table re-fires on every
+  // write to it regardless of the stream's own WHERE clause, so this is
+  // just the least misleading one to reference for a multi-month window.
+  ref.watch(allTransactionsProvider);
+  return ref
+      .watch(transactionRepositoryProvider)
+      .monthlyTotals(key.endMonth.year, key.endMonth.month, key.type, months: key.months);
+});

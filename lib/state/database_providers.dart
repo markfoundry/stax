@@ -3,6 +3,7 @@ import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/daos/account_repository.dart';
 import 'package:stax/data/local/daos/budget_repository.dart';
 import 'package:stax/data/local/daos/category_repository.dart';
+import 'package:stax/data/local/daos/recurring_rule_repository.dart';
 import 'package:stax/data/local/daos/transaction_repository.dart';
 
 /// The app's single [AppDatabase] instance.
@@ -33,4 +34,8 @@ final transactionRepositoryProvider = Provider<TransactionRepository>(
 
 final budgetRepositoryProvider = Provider<BudgetRepository>(
   (ref) => ref.watch(databaseProvider).budgetRepository,
+);
+
+final recurringRuleRepositoryProvider = Provider<RecurringRuleRepository>(
+  (ref) => ref.watch(databaseProvider).recurringRuleRepository,
 );
