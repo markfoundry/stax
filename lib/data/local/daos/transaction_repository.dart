@@ -1,0 +1,126 @@
+import 'package:drift/drift.dart';
+
+import '../app_database.dart';
+import '../enums.dart';
+import '../models/query_results.dart';
+import '../tables.dart';
+import '../utils/month_range.dart';
+
+part 'transaction_repository.g.dart';
+
+@DriftAccessor(tables: [Transactions, Categories])
+class TransactionRepository extends DatabaseAccessor<AppDatabase>
+    with _$TransactionRepositoryMixin {
+  TransactionRepository(super.db);
+
+  Future<int> create(TransactionsCompanion entry) =>
+      into(transactions).insert(entry);
+
+  Future<Transaction?> getById(int id) =>
+      (select(transactions)..where((t) => t.id.equals(id))).getSingleOrNull();
+
+  Future<List<Transaction>> getAll() =>
+      (select(transactions)
+        ..orderBy([(t) => OrderingTerm.desc(t.occurredAt)])).get();
+
+  Stream<List<Transaction>> watchAll() =>
+      (select(transactions)
+        ..orderBy([(t) => OrderingTerm.desc(t.occurredAt)])).watch();
+
+  /// Bumps [Transactions.updatedAt] to now regardless of what [entry]
+  /// contains, so callers never have to remember to do it themselves.
+  Future<int> updateTransaction(int id, TransactionsCompanion entry) {
+    final withTimestamp = entry.copyWith(updatedAt: Value(DateTime.now()));
+    return (update(
+      transactions,
+    )..where((t) => t.id.equals(id))).write(withTimestamp);
+  }
+
+  Future<int> deleteTransaction(int id) =>
+      (delete(transactions)..where((t) => t.id.equals(id))).go();
+
+  /// All transactions that occurred in [year]-[month], newest first.
+  /// Backs the Transactions list screen.
+  Stream<List<Transaction>> transactionsForMonth(int year, int month) {
+    final range = monthRange(year, month);
+    return (select(transactions)
+      ..where(
+        (t) =>
+            t.occurredAt.isBiggerOrEqualValue(range.start) &
+            t.occurredAt.isSmallerThanValue(range.endExclusive),
+      )
+      ..orderBy([(t) => OrderingTerm.desc(t.occurredAt)])).watch();
+  }
+
+  /// Most recent transactions across all months, for a "recent activity"
+  /// list on Home.
+  Stream<List<Transaction>> recentTransactions(int limit) {
+    return (select(transactions)
+      ..orderBy([(t) => OrderingTerm.desc(t.occurredAt)])
+      ..limit(limit)).watch();
+  }
+
+  /// Total expense per category for [year]-[month], largest first. Backs
+  /// the Home donut and the Analytics breakdown.
+  Future<List<CategorySpend>> spendByCategoryForMonth(int year, int month) async {
+    final range = monthRange(year, month);
+    final totalPaise = transactions.amountPaise.sum();
+
+    final query =
+        selectOnly(transactions).join([
+            innerJoin(
+              categories,
+              categories.id.equalsExp(transactions.categoryId),
+            ),
+          ])
+          ..addColumns([totalPaise, categories.id, categories.name, categories.color])
+          ..where(
+            transactions.type.equalsValue(TransactionType.expense) &
+                transactions.occurredAt.isBiggerOrEqualValue(range.start) &
+                transactions.occurredAt.isSmallerThanValue(range.endExclusive),
+          )
+          ..groupBy([categories.id])
+          ..orderBy([OrderingTerm.desc(totalPaise)]);
+
+    final rows = await query.get();
+    return rows
+        .map(
+          (row) => CategorySpend(
+            categoryId: row.read(categories.id)!,
+            categoryName: row.read(categories.name)!,
+            categoryColor: row.read(categories.color)!,
+            totalPaise: row.read(totalPaise) ?? 0,
+          ),
+        )
+        .toList();
+  }
+
+  /// Sum of all expense transactions in [year]-[month].
+  Future<int> totalSpentForMonth(int year, int month) =>
+      _totalForMonth(year, month, TransactionType.expense);
+
+  /// Sum of all income transactions in [year]-[month].
+  Future<int> totalIncomeForMonth(int year, int month) =>
+      _totalForMonth(year, month, TransactionType.income);
+
+  Future<int> _totalForMonth(
+    int year,
+    int month,
+    TransactionType type,
+  ) async {
+    final range = monthRange(year, month);
+    final totalPaise = transactions.amountPaise.sum();
+
+    final query =
+        selectOnly(transactions)
+          ..addColumns([totalPaise])
+          ..where(
+            transactions.type.equalsValue(type) &
+                transactions.occurredAt.isBiggerOrEqualValue(range.start) &
+                transactions.occurredAt.isSmallerThanValue(range.endExclusive),
+          );
+
+    final row = await query.getSingle();
+    return row.read(totalPaise) ?? 0;
+  }
+}

@@ -1,0 +1,65 @@
+// Smoke test for the real app shell. Deeper behavior (data wiring, save
+// flows, filters) belongs in dedicated widget tests per screen; the
+// drift repository tests in this same directory remain the ground truth
+// for the data layer itself.
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stax/main.dart';
+import 'package:stax/state/database_providers.dart';
+
+import 'test_utils.dart';
+
+void main() {
+  testWidgets('StaxApp renders Home inside the bottom-nav shell', (
+    WidgetTester tester,
+  ) async {
+    // seed: true so categories/accounts exist (like a real fresh install);
+    // deliberately not calling the dev-data seeder here, so this also
+    // exercises Home/Transactions' empty states.
+    final db = openTestDatabase(seed: true);
+    addTearDown(db.close);
+
+    // Home's content (hero card + donut + recent row) is taller than the
+    // default 800x600 test surface, which would otherwise leave the lower
+    // sections un-built (sliver virtualization) and unfindable below.
+    tester.view.physicalSize = const Size(1080, 7200);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [databaseProvider.overrideWithValue(db)],
+        child: const StaxApp(),
+      ),
+    );
+
+    // Deliberately not pumpAndSettle: drift's watch() streams stay open
+    // indefinitely, which would make pumpAndSettle hang forever.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Hi Priyanshu'), findsOneWidget);
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Txns'), findsOneWidget);
+    expect(find.text('Add'), findsOneWidget);
+    expect(find.text('Stats'), findsOneWidget);
+    expect(find.text('Budget'), findsOneWidget);
+    expect(find.text('No transactions yet'), findsOneWidget);
+
+    // Dispose the tree (and with it every drift watch() subscription -
+    // Home's and, since IndexedStack builds every tab eagerly,
+    // Transactions' too) while still inside the test body. Each
+    // subscription schedules a zero-duration cleanup timer on cancel;
+    // pumpAndSettle is safe here (unlike right after pumpWidget above)
+    // because there's no real UI/animation left to make it hang - it just
+    // drains those one-shot timers. Otherwise the framework's implicit
+    // teardown disposes everything *after* the test body returns, with no
+    // chance to pump, and fails on "A Timer is still pending even after the
+    // widget tree was disposed."
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+}

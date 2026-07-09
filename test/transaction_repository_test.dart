@@ -1,0 +1,189 @@
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/enums.dart';
+
+import 'test_utils.dart';
+
+void main() {
+  late AppDatabase db;
+  late int foodId;
+  late int transportId;
+
+  setUp(() async {
+    db = openTestDatabase();
+    foodId = await db.categoryRepository.create(
+      CategoriesCompanion.insert(
+        name: 'Food',
+        color: '#FF7043',
+        icon: 'restaurant',
+        kind: CategoryKind.expense,
+      ),
+    );
+    transportId = await db.categoryRepository.create(
+      CategoriesCompanion.insert(
+        name: 'Transport',
+        color: '#42A5F5',
+        icon: 'directions_car',
+        kind: CategoryKind.expense,
+      ),
+    );
+  });
+
+  tearDown(() => db.close());
+
+  TransactionsCompanion expense({
+    required int categoryId,
+    required int amountPaise,
+    required DateTime occurredAt,
+  }) => TransactionsCompanion.insert(
+    amountPaise: amountPaise,
+    type: TransactionType.expense,
+    categoryId: categoryId,
+    occurredAt: occurredAt,
+  );
+
+  test('create + getById round-trips a transaction', () async {
+    final id = await db.transactionRepository.create(
+      expense(
+        categoryId: foodId,
+        amountPaise: 25000,
+        occurredAt: DateTime(2026, 7, 15),
+      ),
+    );
+
+    final tx = await db.transactionRepository.getById(id);
+
+    expect(tx, isNotNull);
+    expect(tx!.amountPaise, 25000);
+    expect(tx.type, TransactionType.expense);
+    expect(tx.source, TransactionSource.manual); // default
+    expect(tx.categoryId, foodId);
+  });
+
+  test('create rejects a categoryId that does not exist (FK enforced)', () async {
+    expect(
+      () => db.transactionRepository.create(
+        expense(categoryId: 9999, amountPaise: 100, occurredAt: DateTime(2026, 7, 1)),
+      ),
+      throwsA(anything),
+    );
+  });
+
+  test('updateTransaction bumps updatedAt and persists new fields', () async {
+    final id = await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 100, occurredAt: DateTime(2026, 7, 1)),
+    );
+    final before = (await db.transactionRepository.getById(id))!;
+
+    // drift's default DateTime storage is second-precision (unix seconds),
+    // so the delay has to clear a full second for `isAfter` to observe it.
+    await Future<void>.delayed(const Duration(seconds: 1, milliseconds: 100));
+    await db.transactionRepository.updateTransaction(
+      id,
+      const TransactionsCompanion(amountPaise: Value(500)),
+    );
+    final after = (await db.transactionRepository.getById(id))!;
+
+    expect(after.amountPaise, 500);
+    expect(after.updatedAt.isAfter(before.updatedAt), isTrue);
+  });
+
+  test('deleteTransaction removes the row', () async {
+    final id = await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 100, occurredAt: DateTime(2026, 7, 1)),
+    );
+
+    await db.transactionRepository.deleteTransaction(id);
+
+    expect(await db.transactionRepository.getById(id), isNull);
+  });
+
+  test('transactionsForMonth only includes that month, newest first', () async {
+    await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 100, occurredAt: DateTime(2026, 6, 30)),
+    );
+    final julyEarly = await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 200, occurredAt: DateTime(2026, 7, 1)),
+    );
+    final julyLate = await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 300, occurredAt: DateTime(2026, 7, 31)),
+    );
+    await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 400, occurredAt: DateTime(2026, 8, 1)),
+    );
+
+    final julyTx = await db.transactionRepository
+        .transactionsForMonth(2026, 7)
+        .first;
+
+    expect(julyTx.map((t) => t.id), [julyLate, julyEarly]);
+  });
+
+  test('recentTransactions honors the limit and orders newest first', () async {
+    await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 1, occurredAt: DateTime(2026, 7, 1)),
+    );
+    await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 2, occurredAt: DateTime(2026, 7, 2)),
+    );
+    final newest = await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 3, occurredAt: DateTime(2026, 7, 3)),
+    );
+
+    final recent = await db.transactionRepository.recentTransactions(2).first;
+
+    expect(recent, hasLength(2));
+    expect(recent.first.id, newest);
+  });
+
+  test('spendByCategoryForMonth sums expenses per category and skips income', () async {
+    await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 10000, occurredAt: DateTime(2026, 7, 5)),
+    );
+    await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 5000, occurredAt: DateTime(2026, 7, 10)),
+    );
+    await db.transactionRepository.create(
+      expense(categoryId: transportId, amountPaise: 2000, occurredAt: DateTime(2026, 7, 12)),
+    );
+    // Income in the same month/category must not be counted as spend.
+    await db.transactionRepository.create(
+      TransactionsCompanion.insert(
+        amountPaise: 999999,
+        type: TransactionType.income,
+        categoryId: foodId,
+        occurredAt: DateTime(2026, 7, 6),
+      ),
+    );
+    // Outside the month - must be excluded.
+    await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 777, occurredAt: DateTime(2026, 8, 1)),
+    );
+
+    final byCategory = await db.transactionRepository.spendByCategoryForMonth(2026, 7);
+    final byId = {for (final row in byCategory) row.categoryId: row.totalPaise};
+
+    expect(byId[foodId], 15000);
+    expect(byId[transportId], 2000);
+  });
+
+  test('totalSpentForMonth and totalIncomeForMonth aggregate correctly', () async {
+    await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 10000, occurredAt: DateTime(2026, 7, 5)),
+    );
+    await db.transactionRepository.create(
+      TransactionsCompanion.insert(
+        amountPaise: 300000,
+        type: TransactionType.income,
+        categoryId: foodId,
+        occurredAt: DateTime(2026, 7, 1),
+      ),
+    );
+
+    expect(await db.transactionRepository.totalSpentForMonth(2026, 7), 10000);
+    expect(await db.transactionRepository.totalIncomeForMonth(2026, 7), 300000);
+    // A month with nothing in it sums to 0, not null.
+    expect(await db.transactionRepository.totalSpentForMonth(2025, 1), 0);
+  });
+}

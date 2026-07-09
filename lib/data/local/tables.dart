@@ -1,0 +1,157 @@
+import 'package:drift/drift.dart';
+
+import 'enums.dart';
+
+/// Spending/income categories (Food & Dining, Transport, ...).
+@DataClassName('Category')
+class Categories extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 64)();
+
+  /// Hex color, e.g. `#FF7043`.
+  TextColumn get color => text()();
+
+  /// Icon lookup key resolved to a widget by the (future) UI layer.
+  TextColumn get icon => text()();
+
+  IntColumn get kind => intEnum<CategoryKind>()();
+
+  /// Manual ordering for list/menu display.
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+
+  BoolColumn get archived => boolean().withDefault(const Constant(false))();
+}
+
+/// Money sources/destinations (Cash, UPI, Card, Bank, ...).
+@DataClassName('Account')
+class Accounts extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 64)();
+
+  /// Free-form account type, e.g. `cash`, `upi`, `card`, `bank`.
+  TextColumn get type => text()();
+  TextColumn get color => text()();
+  BoolColumn get archived => boolean().withDefault(const Constant(false))();
+}
+
+/// A single money movement: an expense or income entry.
+@DataClassName('Transaction')
+class Transactions extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  /// Amount in paise (1/100 rupee) so all math stays in integers.
+  IntColumn get amountPaise => integer()();
+
+  IntColumn get type => intEnum<TransactionType>()();
+
+  IntColumn get categoryId =>
+      integer().references(Categories, #id, onDelete: KeyAction.restrict)();
+
+  IntColumn get accountId => integer()
+      .nullable()
+      .references(Accounts, #id, onDelete: KeyAction.setNull)();
+
+  TextColumn get payee => text().nullable()();
+  TextColumn get note => text().nullable()();
+
+  /// When the transaction actually happened (user-editable).
+  DateTimeColumn get occurredAt => dateTime()();
+
+  /// When the row was inserted (system-set, immutable).
+  DateTimeColumn get createdAt =>
+      dateTime().clientDefault(() => DateTime.now())();
+
+  /// Bumped on every edit.
+  DateTimeColumn get updatedAt =>
+      dateTime().clientDefault(() => DateTime.now())();
+
+  IntColumn get source => intEnum<TransactionSource>()
+      .withDefault(Constant(TransactionSource.manual.index))();
+
+  /// Path to a scanned receipt image, if any.
+  TextColumn get receiptPath => text().nullable()();
+
+  /// Set when this transaction was materialized from a recurring rule.
+  IntColumn get recurringRuleId => integer()
+      .nullable()
+      .references(RecurringRules, #id, onDelete: KeyAction.setNull)();
+}
+
+/// A spend cap for a category (or overall, when [categoryId] is null) over
+/// a period.
+@DataClassName('Budget')
+class Budgets extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  /// Null means "overall" budget covering every category.
+  IntColumn get categoryId => integer()
+      .nullable()
+      .references(Categories, #id, onDelete: KeyAction.cascade)();
+
+  IntColumn get amountPaise => integer()();
+
+  IntColumn get periodType => intEnum<BudgetPeriodType>()
+      .withDefault(Constant(BudgetPeriodType.monthly.index))();
+
+  /// First day of the budgeted period, e.g. 2026-07-01 for a monthly budget.
+  DateTimeColumn get periodStart => dateTime()();
+
+  DateTimeColumn get createdAt =>
+      dateTime().clientDefault(() => DateTime.now())();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {categoryId, periodStart},
+  ];
+}
+
+/// A template that periodically materializes into a [Transactions] row.
+@DataClassName('RecurringRule')
+class RecurringRules extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get amountPaise => integer()();
+  IntColumn get type => intEnum<TransactionType>()();
+
+  IntColumn get categoryId =>
+      integer().references(Categories, #id, onDelete: KeyAction.restrict)();
+
+  IntColumn get accountId => integer()
+      .nullable()
+      .references(Accounts, #id, onDelete: KeyAction.setNull)();
+
+  TextColumn get payee => text().nullable()();
+  TextColumn get note => text().nullable()();
+
+  IntColumn get frequency => intEnum<RecurringFrequency>()();
+
+  /// Fire every [interval] units of [frequency], e.g. every 2 weeks.
+  IntColumn get interval => integer().withDefault(const Constant(1))();
+
+  /// Next time this rule should generate a transaction.
+  DateTimeColumn get nextRunAt => dateTime()();
+
+  /// Stop generating transactions after this date, if set.
+  DateTimeColumn get endAt => dateTime().nullable()();
+
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+}
+
+/// A user-defined label that can be attached to transactions.
+@DataClassName('Tag')
+class Tags extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 64)();
+  TextColumn get color => text()();
+}
+
+/// M:N join between [Transactions] and [Tags].
+@DataClassName('TransactionTag')
+class TransactionTags extends Table {
+  IntColumn get transactionId =>
+      integer().references(Transactions, #id, onDelete: KeyAction.cascade)();
+  IntColumn get tagId =>
+      integer().references(Tags, #id, onDelete: KeyAction.cascade)();
+
+  @override
+  Set<Column> get primaryKey => {transactionId, tagId};
+}
