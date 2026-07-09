@@ -123,4 +123,33 @@ class TransactionRepository extends DatabaseAccessor<AppDatabase>
     final row = await query.getSingle();
     return row.read(totalPaise) ?? 0;
   }
+
+  /// Total amount of [type] for each of the trailing [months] calendar
+  /// months ending at [endYear]-[endMonth] inclusive, oldest first. Backs
+  /// the Analytics trend chart (both the Spending and Income toggle states
+  /// call this with a different [type]).
+  ///
+  /// Implemented as [months] calls to [_totalForMonth] rather than a single
+  /// GROUP BY query - a handful of lookups against a local SQLite table is
+  /// cheap, and avoids hand-rolling month-bucketing SQL on top of drift's
+  /// unix-seconds `DateTime` storage.
+  Future<List<MonthSpend>> monthlyTotals(
+    int endYear,
+    int endMonth,
+    TransactionType type, {
+    int months = 6,
+  }) async {
+    final results = <MonthSpend>[];
+    for (var i = months - 1; i >= 0; i--) {
+      // DateTime normalizes an out-of-range month (e.g. month 0 -> December
+      // of the prior year), so this walks backwards across year boundaries
+      // the same way monthRange() walks forward across them.
+      final target = DateTime(endYear, endMonth - i);
+      final total = await _totalForMonth(target.year, target.month, type);
+      results.add(
+        MonthSpend(year: target.year, month: target.month, totalPaise: total),
+      );
+    }
+    return results;
+  }
 }

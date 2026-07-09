@@ -21,6 +21,24 @@ class CategorySpend {
       'totalPaise: $totalPaise)';
 }
 
+/// Total amount (of one [TransactionType]) for a single calendar month.
+/// Backs the Analytics trend chart.
+class MonthSpend {
+  final int year;
+  final int month;
+  final int totalPaise;
+
+  const MonthSpend({
+    required this.year,
+    required this.month,
+    required this.totalPaise,
+  });
+
+  @override
+  String toString() =>
+      'MonthSpend(year: $year, month: $month, totalPaise: $totalPaise)';
+}
+
 /// One budget line joined with how much was actually spent against it in a
 /// given month. Backs the Budgets screen.
 class BudgetVsSpent {

@@ -168,6 +168,34 @@ void main() {
     expect(byId[transportId], 2000);
   });
 
+  test('monthlyTotals returns trailing months oldest-first, spanning a year boundary', () async {
+    await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 100, occurredAt: DateTime(2025, 12, 5)),
+    );
+    await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 200, occurredAt: DateTime(2026, 1, 5)),
+    );
+    await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 300, occurredAt: DateTime(2026, 2, 5)),
+    );
+
+    final trend = await db.transactionRepository.monthlyTotals(
+      2026,
+      2,
+      TransactionType.expense,
+      months: 3,
+    );
+
+    expect(
+      trend.map((m) => (year: m.year, month: m.month, totalPaise: m.totalPaise)),
+      [
+        (year: 2025, month: 12, totalPaise: 100),
+        (year: 2026, month: 1, totalPaise: 200),
+        (year: 2026, month: 2, totalPaise: 300),
+      ],
+    );
+  });
+
   test('totalSpentForMonth and totalIncomeForMonth aggregate correctly', () async {
     await db.transactionRepository.create(
       expense(categoryId: foodId, amountPaise: 10000, occurredAt: DateTime(2026, 7, 5)),

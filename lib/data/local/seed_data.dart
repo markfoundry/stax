@@ -64,6 +64,13 @@ Future<void> seedDefaults(AppDatabase db) async {
         kind: CategoryKind.both,
         sortOrder: const Value(7),
       ),
+      CategoriesCompanion.insert(
+        name: 'Income',
+        color: '#3AD13A',
+        icon: 'payments',
+        kind: CategoryKind.income,
+        sortOrder: const Value(8),
+      ),
     ]);
 
     batch.insertAll(db.accounts, [
