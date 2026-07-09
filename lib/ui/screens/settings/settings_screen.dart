@@ -1,0 +1,272 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../state/settings_providers.dart';
+import '../../../state/transaction_providers.dart';
+import '../../theme/app_theme.dart';
+import 'categories_screen.dart';
+import 'recurring_entries_screen.dart';
+
+/// Settings: currency (display-only, INR-only for now), a working
+/// System/Light/Dark theme toggle, a month-start display, a Categories
+/// entry, Export/Backup stubs, a Recurring entries entry, and a minimal
+/// privacy footer line (not a banner - see the wireframe caption).
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(themeModeProvider);
+    final recurringAsync = ref.watch(recurringRulesProvider);
+    final activeRecurring = recurringAsync.value
+        ?.where((r) => r.active)
+        .length;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          children: [
+            _SettingsGroup(
+              header: 'Preferences',
+              children: [
+                _SettingsTile(
+                  icon: Icons.currency_rupee_rounded,
+                  label: 'Currency',
+                  value: '₹ INR',
+                  onTap: () => _toast(context, 'INR is the only supported currency for now'),
+                ),
+                _SettingsTile(
+                  icon: Icons.brightness_6_outlined,
+                  label: 'Theme',
+                  value: _themeLabel(themeMode),
+                  onTap: () => _showThemeSheet(context, ref, themeMode),
+                ),
+                _SettingsTile(
+                  icon: Icons.calendar_month_outlined,
+                  label: 'Month start',
+                  value: '1st',
+                  onTap: () => _toast(context, 'Custom month-start is coming soon'),
+                ),
+                _SettingsTile(
+                  icon: Icons.category_outlined,
+                  label: 'Categories',
+                  value: '',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const CategoriesScreen()),
+                  ),
+                ),
+                _SettingsTile(
+                  icon: Icons.autorenew_rounded,
+                  label: 'Recurring entries',
+                  value: activeRecurring == null ? '' : '$activeRecurring active',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const RecurringEntriesScreen()),
+                  ),
+                ),
+              ],
+            ),
+            _SettingsGroup(
+              header: 'Data',
+              children: [
+                _SettingsTile(
+                  icon: Icons.ios_share_rounded,
+                  label: 'Export CSV',
+                  value: 'Soon',
+                  onTap: () => _toast(context, 'CSV export is coming soon'),
+                ),
+                _SettingsTile(
+                  icon: Icons.restore_page_outlined,
+                  label: 'Backup & restore',
+                  value: 'Soon',
+                  onTap: () => _toast(context, 'Backup & restore is coming soon'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 22),
+            const _PrivacyFooter(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+void _toast(BuildContext context, String message) {
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+}
+
+String _themeLabel(ThemeMode mode) => switch (mode) {
+  ThemeMode.system => 'System',
+  ThemeMode.light => 'Light',
+  ThemeMode.dark => 'Dark',
+};
+
+void _showThemeSheet(BuildContext context, WidgetRef ref, ThemeMode current) {
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) {
+      final colors = sheetContext.colors;
+      Widget tile(ThemeMode mode, IconData icon, String label) {
+        return ListTile(
+          leading: Icon(icon, color: colors.ink2),
+          title: Text(label),
+          trailing: current == mode ? Icon(Icons.check, color: colors.brand) : null,
+          onTap: () {
+            ref.read(themeModeProvider.notifier).set(mode);
+            Navigator.of(sheetContext).pop();
+          },
+        );
+      }
+
+      return SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Theme',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: colors.ink),
+                ),
+              ),
+            ),
+            tile(ThemeMode.system, Icons.brightness_auto_outlined, 'System'),
+            tile(ThemeMode.light, Icons.light_mode_outlined, 'Light'),
+            tile(ThemeMode.dark, Icons.dark_mode_outlined, 'Dark'),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class _SettingsGroup extends StatelessWidget {
+  final String header;
+  final List<Widget> children;
+
+  const _SettingsGroup({required this.header, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            child: Text(
+              header.toUpperCase(),
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.5,
+                color: colors.ink3,
+              ),
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(
+              color: colors.card,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: colors.line2),
+            ),
+            child: Column(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0) Divider(height: 1, color: colors.line2),
+                  children[i],
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+
+  const _SettingsTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(color: colors.card2, borderRadius: BorderRadius.circular(9)),
+              child: Icon(icon, size: 16, color: colors.ink2),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.ink),
+              ),
+            ),
+            if (value.isNotEmpty) ...[
+              Text(
+                value,
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.ink3),
+              ),
+              const SizedBox(width: 4),
+            ],
+            Icon(Icons.chevron_right, size: 16, color: colors.ink3),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PrivacyFooter extends StatelessWidget {
+  const _PrivacyFooter();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.lock_outline, size: 13, color: colors.ink3),
+            const SizedBox(width: 6),
+            Text(
+              'On-device only · no SMS · no account · no ads',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: colors.ink3),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Stax v0.1 · made for you, not your data',
+          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: colors.ink3),
+        ),
+      ],
+    );
+  }
+}

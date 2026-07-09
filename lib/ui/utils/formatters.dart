@@ -34,6 +34,10 @@ const _monthsShort = [
 /// like "Spent in July".
 String monthFullName(int month) => _monthsFull[month - 1];
 
+/// Short month name, 1-indexed (1 = January), e.g. for the Analytics trend
+/// chart's x-axis labels ("Feb", "Mar", ...).
+String monthShortName(int month) => _monthsShort[month - 1];
+
 /// `paise` -> whole rupees with Indian digit grouping (2-2-3 from the
 /// right), e.g. 4238000 paise -> "₹42,380", and 123456700 paise ->
 /// "₹12,34,567". No decimals: the app only ever enters/display whole

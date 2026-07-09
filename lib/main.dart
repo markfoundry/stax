@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/state/database_providers.dart';
+import 'package:stax/state/settings_providers.dart';
 import 'package:stax/ui/screens/shell/app_shell.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 
@@ -21,19 +22,21 @@ Future<void> main() async {
   );
 }
 
-class StaxApp extends StatelessWidget {
+class StaxApp extends ConsumerWidget {
   const StaxApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Dark-first per design/wireframes-v3.html: themeModeProvider defaults
+    // to ThemeMode.dark, and Settings > Theme is what lets the user pick
+    // System/Light/Dark from there.
+    final themeMode = ref.watch(themeModeProvider);
     return MaterialApp(
       title: 'Stax',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      // Dark-first per design/wireframes-v3.html; a real light/dark toggle
-      // is a Settings-phase concern (that screen is a stub for now).
-      themeMode: ThemeMode.dark,
+      themeMode: themeMode,
       home: const AppShell(),
     );
   }
@@ -166,13 +169,10 @@ Future<void> _seedDevData(AppDatabase db) async {
     ),
   ];
 
-  // No dedicated "Salary"/income category exists in the default seed set
-  // (lib/data/local/seed_data.dart, left untouched) - 'Other' is the only
-  // kind=both category, so it's the closest fit for an income entry.
   final income = TransactionsCompanion.insert(
     amountPaise: 6500000,
     type: TransactionType.income,
-    categoryId: categoryNamed('Other').id,
+    categoryId: categoryNamed('Income').id,
     accountId: Value(accountNamed('Bank')),
     payee: const Value('Salary'),
     occurredAt: DateTime(now.year, now.month, 1, 9, 0),

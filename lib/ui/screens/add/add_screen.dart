@@ -169,16 +169,23 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     }
   }
 
+  /// Categories usable for [_type]: kind-agnostic ("both") categories plus
+  /// ones matching the current Spend/Income toggle exactly. Backs both the
+  /// category grid (so an off-kind category can't be selected) and
+  /// [_firstValidCategory]'s default pick.
+  List<Category> _categoriesForType(List<Category> categories) {
+    final wantedKind = _type == TransactionType.expense
+        ? CategoryKind.expense
+        : CategoryKind.income;
+    return [
+      for (final c in categories)
+        if (c.kind == CategoryKind.both || c.kind == wantedKind) c,
+    ];
+  }
+
   int? _firstValidCategory(List<Category> categories) {
-    for (final c in categories) {
-      if (c.kind == CategoryKind.both ||
-          (_type == TransactionType.expense
-              ? c.kind == CategoryKind.expense
-              : c.kind == CategoryKind.income)) {
-        return c.id;
-      }
-    }
-    return categories.isEmpty ? null : categories.first.id;
+    final matching = _categoriesForType(categories);
+    return matching.isEmpty ? null : matching.first.id;
   }
 
   String? _nullIfBlank(String value) {
@@ -207,7 +214,13 @@ class _AddScreenState extends ConsumerState<AddScreen> {
           children: [
             _TypeToggle(
               type: _type,
-              onChanged: (t) => setState(() => _type = t),
+              onChanged: (t) => setState(() {
+                _type = t;
+                // The previous selection may not exist in the new kind's
+                // grid at all (see _categoriesForType below) - reset it
+                // rather than silently saving to a hidden, off-kind category.
+                _selectedCategoryId = null;
+              }),
             ),
             const SizedBox(height: 14),
             _ScanReceiptStub(
@@ -224,7 +237,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                 style: TextStyle(color: colors.crit),
               ),
               data: (categories) => _CategoryGrid(
-                categories: categories,
+                categories: _categoriesForType(categories),
                 selectedId: _selectedCategoryId ?? _firstValidCategory(categories),
                 onSelect: (id) => setState(() => _selectedCategoryId = id),
               ),

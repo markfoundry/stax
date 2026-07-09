@@ -1,0 +1,722 @@
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/enums.dart';
+import 'package:stax/data/local/models/query_results.dart';
+
+import '../../../state/database_providers.dart';
+import '../../../state/transaction_providers.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/category_visuals.dart';
+import '../../utils/formatters.dart';
+import '../../widgets/budget_ring.dart';
+import '../../widgets/progress_bar.dart';
+
+/// Budgets: an overall indigo ring (spent vs the overall monthly budget),
+/// per-category bars in category colors (shifting amber >=80% used, red
+/// over), and an add/edit flow backed directly by [BudgetRepository].
+class BudgetsScreen extends ConsumerWidget {
+  const BudgetsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final month = ref.watch(selectedMonthProvider);
+    final budgetsAsync = ref.watch(budgetVsSpentForMonthProvider(month));
+    final categoriesAsync = ref.watch(categoriesProvider);
+
+    final firstLoad =
+        (budgetsAsync.isLoading && !budgetsAsync.hasValue) ||
+        (categoriesAsync.isLoading && !categoriesAsync.hasValue);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Budgets')),
+      body: SafeArea(
+        child: firstLoad
+            ? const Center(child: CircularProgressIndicator())
+            : budgetsAsync.hasError
+            ? Center(
+                child: Text(
+                  'Could not load budgets',
+                  style: TextStyle(color: colors.crit),
+                ),
+              )
+            : _BudgetsBody(
+                month: month,
+                budgets: budgetsAsync.value ?? const <BudgetVsSpent>[],
+                categories: categoriesAsync.value ?? const <Category>[],
+              ),
+      ),
+    );
+  }
+}
+
+class _BudgetsBody extends StatelessWidget {
+  final MonthKey month;
+  final List<BudgetVsSpent> budgets;
+  final List<Category> categories;
+
+  const _BudgetsBody({
+    required this.month,
+    required this.budgets,
+    required this.categories,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    BudgetVsSpent? overall;
+    final perCategory = <BudgetVsSpent>[];
+    for (final b in budgets) {
+      if (b.categoryId == null) {
+        overall = b;
+      } else {
+        perCategory.add(b);
+      }
+    }
+    // Closest-to-limit first, so the budgets that need attention surface at
+    // the top rather than whatever order the repo happened to return.
+    perCategory.sort((a, b) {
+      final fa = a.budgetedPaise > 0 ? a.spentPaise / a.budgetedPaise : 0.0;
+      final fb = b.budgetedPaise > 0 ? b.spentPaise / b.budgetedPaise : 0.0;
+      return fb.compareTo(fa);
+    });
+
+    final categoriesById = {for (final c in categories) c.id: c};
+    final budgetedCategoryIds = perCategory.map((b) => b.categoryId).toSet();
+    // Income-kind categories are excluded: budgetVsSpentForMonth only ever
+    // sums expense transactions, so a budget on a pure-income category
+    // could never register any spend - offering it here would be a dead end.
+    final pickableCategories = categories
+        .where(
+          (c) =>
+              c.kind != CategoryKind.income &&
+              !budgetedCategoryIds.contains(c.id),
+        )
+        .toList();
+    final overallPickable = overall == null;
+    final canAddMore = overallPickable || pickableCategories.isNotEmpty;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        _OverallBudgetCard(
+          month: month,
+          overall: overall,
+          onTap: () => _openBudgetSheet(
+            context,
+            month: month,
+            editing: overall,
+            lockToOverall: true,
+          ),
+        ),
+        const _SectionHeader(title: 'By category'),
+        if (perCategory.isEmpty)
+          _Card(
+            child: SizedBox(
+              height: 56,
+              child: Center(
+                child: Text(
+                  'No category budgets yet',
+                  style: TextStyle(color: colors.ink3, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          )
+        else
+          _Card(
+            child: Column(
+              children: [
+                for (var i = 0; i < perCategory.length; i++)
+                  Padding(
+                    padding: EdgeInsets.only(top: i == 0 ? 0 : 14),
+                    child: _CategoryBudgetRow(
+                      budget: perCategory[i],
+                      category: categoriesById[perCategory[i].categoryId],
+                      onTap: () => _openBudgetSheet(
+                        context,
+                        month: month,
+                        editing: perCategory[i],
+                        pickableCategories: pickableCategories,
+                        overallPickable: overallPickable,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 12),
+        _AddBudgetButton(
+          enabled: canAddMore,
+          onTap: canAddMore
+              ? () => _openBudgetSheet(
+                  context,
+                  month: month,
+                  editing: null,
+                  pickableCategories: pickableCategories,
+                  overallPickable: overallPickable,
+                )
+              : null,
+        ),
+      ],
+    );
+  }
+}
+
+void _openBudgetSheet(
+  BuildContext context, {
+  required MonthKey month,
+  required BudgetVsSpent? editing,
+  List<Category> pickableCategories = const [],
+  bool overallPickable = false,
+  bool lockToOverall = false,
+}) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => BudgetFormSheet(
+      month: month,
+      editing: editing,
+      pickableCategories: pickableCategories,
+      overallPickable: overallPickable,
+      lockToOverall: lockToOverall,
+    ),
+  );
+}
+
+class _OverallBudgetCard extends StatelessWidget {
+  final MonthKey month;
+  final BudgetVsSpent? overall;
+  final VoidCallback onTap;
+
+  const _OverallBudgetCard({
+    required this.month,
+    required this.overall,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final budgetAmount = overall?.budgetedPaise ?? 0;
+    final hasBudget = budgetAmount > 0;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: _Card(
+        child: hasBudget
+            ? _OverallBudgetContent(month: month, overall: overall!)
+            : const _NoOverallBudget(),
+      ),
+    );
+  }
+}
+
+class _NoOverallBudget extends StatelessWidget {
+  const _NoOverallBudget();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: colors.dataTrack, shape: BoxShape.circle),
+            child: Icon(Icons.donut_large_outlined, color: colors.data, size: 20),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'No overall budget yet',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: colors.ink),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Set a monthly cap to track total spend',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.ink3),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.chevron_right, color: colors.ink3),
+        ],
+      ),
+    );
+  }
+}
+
+class _OverallBudgetContent extends StatelessWidget {
+  final MonthKey month;
+  final BudgetVsSpent overall;
+
+  const _OverallBudgetContent({required this.month, required this.overall});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final budgetAmount = overall.budgetedPaise;
+    final spent = overall.spentPaise;
+    final progress = (spent / budgetAmount).clamp(0.0, 1.0);
+    final isOver = overall.isOverBudget;
+
+    final now = DateTime.now();
+    final isCurrentMonth = month.year == now.year && month.month == now.month;
+    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+    final daysLeft = isCurrentMonth ? (daysInMonth - now.day + 1) : daysInMonth;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Icon(Icons.edit_outlined, size: 15, color: colors.ink3),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            BudgetRing(
+              size: 112,
+              strokeWidth: 12,
+              progress: progress,
+              trackColor: colors.dataTrack,
+              progressColor: colors.data,
+              dotColor: colors.brand,
+              haloColor: colors.card,
+              center: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.arrow_upward_rounded, size: 13, color: colors.ink3),
+                  Text(
+                    '${(progress * 100).round()}%',
+                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: colors.brand),
+                  ),
+                  Text(
+                    'USED',
+                    style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 0.4, color: colors.ink3),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 18),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    formatRupees((spent - budgetAmount).abs()),
+                    style: tabularFigures(
+                      TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: colors.ink),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    isOver
+                        ? 'over ${formatRupeesCompact(budgetAmount)} budget'
+                        : 'left of ${formatRupeesCompact(budgetAmount)}',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: colors.ink3),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    isOver
+                        ? 'Over budget'
+                        : (isCurrentMonth ? 'On track · $daysLeft days to go' : 'On track'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: isOver ? colors.crit : colors.goodInk,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _CategoryBudgetRow extends StatelessWidget {
+  final BudgetVsSpent budget;
+  final Category? category;
+  final VoidCallback onTap;
+
+  const _CategoryBudgetRow({
+    required this.budget,
+    required this.category,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final visual = category != null
+        ? categoryVisual(category!, colors)
+        : CategoryVisual(color: colors.categories.other, icon: Icons.category);
+    final name = category?.name ?? budget.categoryName ?? 'Category';
+
+    final fraction = budget.budgetedPaise > 0
+        ? budget.spentPaise / budget.budgetedPaise
+        : 0.0;
+    final isOver = budget.isOverBudget;
+    final isWarn = !isOver && fraction >= 0.8;
+
+    final barColor = isOver ? colors.crit : (isWarn ? colors.warn : visual.color);
+    final figColor = isOver ? colors.crit : colors.ink2;
+
+    final String note;
+    final Color noteColor;
+    if (isOver) {
+      note = 'Over by ${formatRupees(budget.spentPaise - budget.budgetedPaise)}';
+      noteColor = colors.crit;
+    } else if (isWarn) {
+      note = '${(fraction * 100).round()}% used — watch it';
+      noteColor = colors.warn;
+    } else {
+      note = '${formatRupees(budget.remainingPaise)} left';
+      noteColor = colors.ink3;
+    }
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(color: visual.color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  name,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: colors.ink),
+                ),
+              ),
+              Text(
+                '${formatRupees(budget.spentPaise)} / ${formatRupees(budget.budgetedPaise)}',
+                style: tabularFigures(
+                  TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: figColor),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ProgressBar(fraction: fraction, color: barColor, trackColor: colors.card2),
+          const SizedBox(height: 6),
+          Text(note, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: noteColor)),
+        ],
+      ),
+    );
+  }
+}
+
+class _AddBudgetButton extends StatelessWidget {
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  const _AddBudgetButton({required this.enabled, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final color = enabled ? colors.brand : colors.ink3;
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            color: colors.card,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: color, width: 1.5),
+          ),
+          child: Center(
+            child: Text(
+              '+ Add a budget',
+              style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: color),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  final String title;
+
+  const _SectionHeader({required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 18, 2, 10),
+      child: Text(
+        title,
+        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: context.colors.ink),
+      ),
+    );
+  }
+}
+
+class _Card extends StatelessWidget {
+  final Widget child;
+
+  const _Card({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 2),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: context.colors.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: context.colors.line2),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Create (category or overall) / edit (amount only) / remove a budget for
+/// [month], backed directly by [BudgetRepository].
+class BudgetFormSheet extends ConsumerStatefulWidget {
+  final MonthKey month;
+  final BudgetVsSpent? editing;
+  final List<Category> pickableCategories;
+  final bool overallPickable;
+
+  /// True when opened from the overall ring card - hides the category
+  /// picker entirely and always targets the overall (categoryId null) slot,
+  /// even though [editing] may be null (no overall budget exists yet).
+  final bool lockToOverall;
+
+  const BudgetFormSheet({
+    super.key,
+    required this.month,
+    required this.editing,
+    this.pickableCategories = const [],
+    this.overallPickable = false,
+    this.lockToOverall = false,
+  });
+
+  @override
+  ConsumerState<BudgetFormSheet> createState() => _BudgetFormSheetState();
+}
+
+class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
+  late final TextEditingController _amountController;
+  int? _categoryId;
+  bool _saving = false;
+
+  bool get _isEditing => widget.editing != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final editing = widget.editing;
+    if (editing != null) {
+      _categoryId = editing.categoryId;
+      _amountController = TextEditingController(
+        text: (editing.budgetedPaise / 100).round().toString(),
+      );
+    } else {
+      _categoryId = widget.lockToOverall
+          ? null
+          : (widget.overallPickable
+                ? null
+                : (widget.pickableCategories.isNotEmpty
+                      ? widget.pickableCategories.first.id
+                      : null));
+      _amountController = TextEditingController();
+    }
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    super.dispose();
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _save() async {
+    final amount = double.tryParse(_amountController.text.trim());
+    if (amount == null || amount <= 0) {
+      _showMessage('Enter a valid amount');
+      return;
+    }
+    final amountPaise = (amount * 100).round();
+    final repo = ref.read(budgetRepositoryProvider);
+
+    setState(() => _saving = true);
+    try {
+      if (_isEditing) {
+        await repo.updateBudget(
+          widget.editing!.budgetId,
+          BudgetsCompanion(amountPaise: Value(amountPaise)),
+        );
+      } else {
+        final monthStart = DateTime(widget.month.year, widget.month.month);
+        await repo.create(
+          BudgetsCompanion.insert(
+            categoryId: Value(_categoryId),
+            amountPaise: amountPaise,
+            periodStart: monthStart,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) _showMessage('Could not save that budget');
+      return;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _delete() async {
+    final editing = widget.editing;
+    if (editing == null) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(budgetRepositoryProvider).deleteBudget(editing.budgetId);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final showCategoryPicker = !_isEditing && !widget.lockToOverall;
+    final editingCategoryName = _isEditing ? widget.editing!.categoryName : null;
+
+    final String title;
+    if (_isEditing) {
+      title = editingCategoryName == null ? 'Edit overall budget' : 'Edit budget';
+    } else {
+      title = widget.lockToOverall ? 'Set overall budget' : 'Add a budget';
+    }
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: colors.ink)),
+              if (editingCategoryName != null) ...[
+                const SizedBox(height: 3),
+                Text(editingCategoryName, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: colors.ink3)),
+              ],
+              const SizedBox(height: 18),
+              if (showCategoryPicker) ...[
+                Text(
+                  'CATEGORY',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.4, color: colors.ink3),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(color: colors.card2, borderRadius: BorderRadius.circular(14)),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<int?>(
+                      value: _categoryId,
+                      isExpanded: true,
+                      items: [
+                        if (widget.overallPickable)
+                          const DropdownMenuItem(value: null, child: Text('Overall (all categories)')),
+                        for (final c in widget.pickableCategories)
+                          DropdownMenuItem(value: c.id, child: Text(c.name)),
+                      ],
+                      onChanged: (value) => setState(() => _categoryId = value),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+              Text(
+                'AMOUNT PER MONTH',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.4, color: colors.ink3),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _amountController,
+                autofocus: !_isEditing,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                style: tabularFigures(TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: colors.ink)),
+                decoration: const InputDecoration(prefixText: '₹ '),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: Material(
+                  color: colors.brand,
+                  borderRadius: BorderRadius.circular(999),
+                  child: InkWell(
+                    onTap: _saving ? null : _save,
+                    borderRadius: BorderRadius.circular(999),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      child: Center(
+                        child: _saving
+                            ? SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: colors.brandOn),
+                              )
+                            : Text(
+                                _isEditing ? 'Save changes' : 'Add budget',
+                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: colors.brandOn),
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (_isEditing) ...[
+                const SizedBox(height: 12),
+                Center(
+                  child: GestureDetector(
+                    onTap: _saving ? null : _delete,
+                    child: Text(
+                      'Remove budget',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: colors.crit),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

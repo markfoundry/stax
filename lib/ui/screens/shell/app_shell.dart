@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../widgets/app_bottom_nav.dart';
 import '../add/add_screen.dart';
+import '../analytics/analytics_screen.dart';
+import '../budgets/budgets_screen.dart';
 import '../home/home_screen.dart';
-import '../stub/coming_soon_screen.dart';
 import '../transactions/transactions_screen.dart';
 
-/// The bottom-nav shell: Home / Transactions / Analytics-stub / Budget-stub
-/// live in an [IndexedStack] so switching tabs doesn't lose scroll position
+/// The bottom-nav shell: Home / Transactions / Analytics / Budgets live in
+/// an [IndexedStack] so switching tabs doesn't lose scroll position
 /// or re-run their providers from scratch. Add is not a tab body - tapping
 /// it pushes [AddScreen] as its own full-screen route (it has a close
 /// button, matching the wireframe), then returns to whichever tab was open.
@@ -43,14 +44,8 @@ class _AppShellState extends State<AppShell> {
             onOpenAnalytics: () => _selectTab(AppTab.stats),
           ),
           const TransactionsScreen(),
-          const ComingSoonScreen(
-            title: 'Analytics',
-            icon: Icons.bar_chart_rounded,
-          ),
-          const ComingSoonScreen(
-            title: 'Budgets',
-            icon: Icons.pie_chart_outline_rounded,
-          ),
+          const AnalyticsScreen(),
+          const BudgetsScreen(),
         ],
       ),
       bottomNavigationBar: AppBottomNav(

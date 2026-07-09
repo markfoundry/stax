@@ -22,10 +22,12 @@ class CategoryVisual {
 /// arbitrary user/seed-defined hex + icon key (see docs/DATA_MODEL.md and
 /// lib/data/local/seed_data.dart), which we deliberately leave untouched.
 ///
-/// So: the curated set of categories this app ships with, matched by name,
-/// gets the exact wireframe token; anything else (a future user-created category,
-/// or a seeded category outside the curated 7, e.g. "Entertainment") falls
-/// back to that category's own stored `color` + `icon` fields.
+/// So: every category this app seeds by default (lib/data/local/seed_data.dart)
+/// is matched by name to a curated wireframe token, including the ones
+/// outside v3's original 7-color palette ("Entertainment", "Income" -
+/// folded onto the closest existing token rather than inventing new ones);
+/// only a future user-created category falls back to its own stored
+/// `color` + `icon` fields.
 CategoryVisual categoryVisual(Category category, StaxColors colors) {
   final name = category.name.toLowerCase();
   final palette = colors.categories;
@@ -53,6 +55,17 @@ CategoryVisual categoryVisual(Category category, StaxColors colors) {
   }
   if (name.contains('health')) {
     return CategoryVisual(color: palette.health, icon: Icons.local_hospital);
+  }
+  if (name.contains('entertain') || name.contains('movie')) {
+    // Not one of v3's curated 7 category hues - grouped under the "other"
+    // accent rather than falling back to its raw seed hex (#FFCA28).
+    return CategoryVisual(color: palette.other, icon: Icons.movie);
+  }
+  if (name.contains('income') || name.contains('salary')) {
+    // Income shares the app's existing green "money in" convention (see
+    // the isIncome branches in the transaction/recent-activity rows)
+    // rather than getting its own CategoryPalette slot.
+    return CategoryVisual(color: colors.good, icon: Icons.payments_rounded);
   }
   if (name.contains('other')) {
     return CategoryVisual(color: palette.other, icon: Icons.category);
@@ -98,6 +111,15 @@ CategoryVisual categoryVisualForNameAndColor(
   if (lower.contains('health')) {
     return CategoryVisual(color: palette.health, icon: Icons.local_hospital);
   }
+  if (lower.contains('entertain') || lower.contains('movie')) {
+    return CategoryVisual(color: palette.other, icon: Icons.movie);
+  }
+  if (lower.contains('income') || lower.contains('salary')) {
+    return CategoryVisual(color: colors.good, icon: Icons.payments_rounded);
+  }
+  if (lower.contains('other')) {
+    return CategoryVisual(color: palette.other, icon: Icons.category);
+  }
   return CategoryVisual(
     color: _colorFromHex(colorHex) ?? palette.other,
     icon: Icons.category,
@@ -130,6 +152,8 @@ IconData _iconForKey(String key) {
       return Icons.local_hospital;
     case 'movie':
       return Icons.movie;
+    case 'payments':
+      return Icons.payments_rounded;
     default:
       return Icons.category;
   }

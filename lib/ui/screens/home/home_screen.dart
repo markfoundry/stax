@@ -11,7 +11,7 @@ import '../../utils/formatters.dart';
 import '../../widgets/budget_ring.dart';
 import '../../widgets/category_donut.dart';
 import '../../widgets/category_icon_bubble.dart';
-import '../stub/coming_soon_screen.dart';
+import '../settings/settings_screen.dart';
 
 class HomeScreen extends ConsumerWidget {
   /// Wired by [AppShell] so "See all"/"Details" can switch tabs instead of
@@ -136,12 +136,7 @@ class _Header extends StatelessWidget {
             tooltip: 'Settings',
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => const ComingSoonScreen(
-                  title: 'Settings',
-                  icon: Icons.settings_rounded,
-                ),
-              ),
+              MaterialPageRoute(builder: (_) => const SettingsScreen()),
             ),
           ),
         ],
@@ -457,6 +452,50 @@ class _TripStat extends StatelessWidget {
   }
 }
 
+/// Caps [spend] (already sorted largest-first by the repo) to at most
+/// [cap] rows for the donut + legend: keeps the top `cap - 1` categories
+/// and folds everything past that into a single "Other" bucket - merged
+/// into an existing "Other" category if the top set already has one,
+/// rather than showing two "Other" rows.
+List<CategorySpend> _capCategoriesWithOther(
+  List<CategorySpend> spend, {
+  int cap = 6,
+}) {
+  if (spend.length <= cap) return spend;
+
+  final kept = spend.sublist(0, cap - 1);
+  final folded = spend.sublist(cap - 1);
+  final foldedTotal = folded.fold<int>(0, (sum, s) => sum + s.totalPaise);
+
+  final otherIndex = kept.indexWhere(
+    (s) => s.categoryName.toLowerCase() == 'other',
+  );
+  final List<CategorySpend> result;
+  if (otherIndex != -1) {
+    final existing = kept[otherIndex];
+    kept[otherIndex] = CategorySpend(
+      categoryId: existing.categoryId,
+      categoryName: existing.categoryName,
+      categoryColor: existing.categoryColor,
+      totalPaise: existing.totalPaise + foldedTotal,
+    );
+    result = kept;
+  } else {
+    result = [
+      ...kept,
+      CategorySpend(
+        categoryId: -1,
+        categoryName: 'Other',
+        categoryColor: '#78909C',
+        totalPaise: foldedTotal,
+      ),
+    ];
+  }
+  // Re-sort: folding into an existing "Other" (or a large enough tail) can
+  // push it above categories still ranked ahead of it in `kept`.
+  return result..sort((a, b) => b.totalPaise.compareTo(a.totalPaise));
+}
+
 class _DonutCard extends ConsumerWidget {
   final MonthKey month;
 
@@ -477,7 +516,7 @@ class _DonutCard extends ConsumerWidget {
       );
     }
 
-    final spend = spendAsync.value ?? const <CategorySpend>[];
+    final spend = _capCategoriesWithOther(spendAsync.value ?? const <CategorySpend>[]);
     if (spend.isEmpty) {
       return _Card(
         child: SizedBox(
