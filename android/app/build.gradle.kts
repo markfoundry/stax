@@ -6,7 +6,9 @@ plugins {
 
 android {
     namespace = "in.stax.stax"
-    compileSdk = flutter.compileSdkVersion
+    // receive_sharing_intent compiles against SDK 37; compileSdk is
+    // backward-compatible so this doesn't raise minSdk/targetSdk below.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
