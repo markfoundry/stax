@@ -1,17 +1,37 @@
-# stax
+# Stax
 
-A new Flutter project.
+A private, on-device expense tracker for Android. Log spending and income, set
+budgets, and see where your money goes, with everything stored locally on your
+phone. No account, no cloud, minimal permissions.
 
-## Getting Started
+## Features
 
-This project is a starting point for a Flutter application.
+- Fast manual entry with categories, accounts, payee and notes
+- Budgets (overall and per category) with progress tracking
+- Analytics: monthly trends, category breakdown, spending vs income
+- Recurring entries
+- CSV import / export and backup
+- Home-screen widgets (this month, budget, spend trend)
+- Share a payment receipt or text into Stax to log it
+- Multiple currencies, dark / light theme, first-run onboarding
 
-A few resources to get you started if this is your first Flutter project:
+## Privacy
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+All data lives in a local SQLite database on the device. Stax makes no network
+calls and has no analytics or backend, and it requests no SMS, camera, location
+or contacts permissions.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Build
+
+Requires the Flutter stable SDK. From `app/`:
+
+```bash
+flutter pub get
+flutter build apk --release --target-platform android-arm64 --split-per-abi
+```
+
+## License
+
+Proprietary. All rights reserved. See [LICENSE](LICENSE).
+
+Created by [Priyans-hu](https://github.com/Priyans-hu).
