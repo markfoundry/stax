@@ -22,6 +22,9 @@ void main() {
       expect(settings.monthStartDay, 1);
       expect(settings.themeMode, 'dark');
       expect(settings.onboardingComplete, isFalse);
+      expect(settings.budgetAlertsEnabled, isTrue);
+      expect(settings.billRemindersEnabled, isTrue);
+      expect(settings.billReminderLeadDays, 1);
     },
   );
 
@@ -94,4 +97,21 @@ void main() {
       expect(settings.onboardingComplete, isTrue);
     },
   );
+
+  test('updateSettings patches the notification toggle columns', () async {
+    db = openTestDatabase();
+
+    await db.settingsRepository.updateSettings(
+      const SettingsCompanion(
+        budgetAlertsEnabled: Value(false),
+        billRemindersEnabled: Value(false),
+        billReminderLeadDays: Value(3),
+      ),
+    );
+
+    final settings = await db.settingsRepository.getSettings();
+    expect(settings.budgetAlertsEnabled, isFalse);
+    expect(settings.billRemindersEnabled, isFalse);
+    expect(settings.billReminderLeadDays, 3);
+  });
 }
