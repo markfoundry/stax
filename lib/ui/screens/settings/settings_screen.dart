@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../services/backup_service.dart';
+import '../../../services/csv_export_service.dart';
+import '../../../services/csv_import_service.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
@@ -74,16 +77,18 @@ class SettingsScreen extends ConsumerWidget {
               header: 'Data',
               children: [
                 _SettingsTile(
+                  key: const ValueKey('settings-export-csv'),
                   icon: Icons.ios_share_rounded,
                   label: 'Export CSV',
-                  value: 'Soon',
-                  onTap: () => _toast(context, 'CSV export is coming soon'),
+                  value: '',
+                  onTap: () => _exportCsv(context, ref),
                 ),
                 _SettingsTile(
+                  key: const ValueKey('settings-backup-restore'),
                   icon: Icons.restore_page_outlined,
                   label: 'Backup & restore',
-                  value: 'Soon',
-                  onTap: () => _toast(context, 'Backup & restore is coming soon'),
+                  value: '',
+                  onTap: () => _showBackupSheet(context, ref),
                 ),
                 _SettingsTile(
                   key: const ValueKey('settings-erase-all-data'),
@@ -313,4 +318,144 @@ class _PrivacyFooter extends StatelessWidget {
       ],
     );
   }
+}
+
+// --- Export CSV / Backup & restore (Settings > Data) ---
+
+/// Shares a CSV of every transaction, or a friendly toast if there's
+/// nothing to export yet rather than sharing a header-only file.
+Future<void> _exportCsv(BuildContext context, WidgetRef ref) async {
+  final transactionRepository = ref.read(transactionRepositoryProvider);
+  final hasAny = (await transactionRepository.getAll()).isNotEmpty;
+  if (!hasAny) {
+    if (context.mounted) _toast(context, 'No transactions to export yet');
+    return;
+  }
+
+  try {
+    await const CsvExportService().shareCsv(
+      transactionRepository: transactionRepository,
+      categoryRepository: ref.read(categoryRepositoryProvider),
+      accountRepository: ref.read(accountRepositoryProvider),
+    );
+  } catch (e) {
+    if (context.mounted) _toast(context, 'Export failed: $e');
+  }
+}
+
+void _showBackupSheet(BuildContext context, WidgetRef ref) {
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) {
+      final colors = sheetContext.colors;
+      Widget tile(IconData icon, String label, String subtitle, VoidCallback onTap) {
+        return ListTile(
+          leading: Icon(icon, color: colors.ink2),
+          title: Text(label),
+          subtitle: Text(subtitle),
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            onTap();
+          },
+        );
+      }
+
+      return SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Backup & restore',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: colors.ink),
+                ),
+              ),
+            ),
+            tile(
+              Icons.save_alt_rounded,
+              'Back up now',
+              'Save a full JSON snapshot',
+              () => _backupJson(context, ref),
+            ),
+            tile(
+              Icons.file_upload_outlined,
+              'Restore from CSV',
+              'Import transactions from a CSV file',
+              () => _importCsv(context, ref),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+Future<void> _backupJson(BuildContext context, WidgetRef ref) async {
+  try {
+    await const BackupService().shareBackup(
+      transactionRepository: ref.read(transactionRepositoryProvider),
+      categoryRepository: ref.read(categoryRepositoryProvider),
+      accountRepository: ref.read(accountRepositoryProvider),
+      budgetRepository: ref.read(budgetRepositoryProvider),
+      recurringRuleRepository: ref.read(recurringRuleRepositoryProvider),
+    );
+  } catch (e) {
+    if (context.mounted) _toast(context, 'Backup failed: $e');
+  }
+}
+
+/// Picks a .csv, imports it, then shows a summary dialog - the picker
+/// returns null (silently, no toast) if the user cancels.
+Future<void> _importCsv(BuildContext context, WidgetRef ref) async {
+  CsvImportSummary? summary;
+  try {
+    summary = await const CsvImportService().pickAndImportCsv(
+      transactionRepository: ref.read(transactionRepositoryProvider),
+      categoryRepository: ref.read(categoryRepositoryProvider),
+      accountRepository: ref.read(accountRepositoryProvider),
+    );
+  } catch (e) {
+    if (context.mounted) _toast(context, 'Import failed: $e');
+    return;
+  }
+  if (summary == null || !context.mounted) return;
+
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Import complete'),
+      content: Text(_importSummaryMessage(summary!)),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
+}
+
+String _importSummaryMessage(CsvImportSummary summary) {
+  final lines = <String>[
+    'Imported ${summary.importedCount} transaction${summary.importedCount == 1 ? '' : 's'}.',
+  ];
+  if (summary.categoriesCreated > 0) {
+    lines.add(
+      'Created ${summary.categoriesCreated} new categor${summary.categoriesCreated == 1 ? 'y' : 'ies'}.',
+    );
+  }
+  if (summary.skipped.isNotEmpty) {
+    lines.add('Skipped ${summary.skipped.length}:');
+    const maxReasonsShown = 6;
+    for (final issue in summary.skipped.take(maxReasonsShown)) {
+      lines.add(issue.rowNumber > 0 ? '- row ${issue.rowNumber}: ${issue.reason}' : '- ${issue.reason}');
+    }
+    final remaining = summary.skipped.length - maxReasonsShown;
+    if (remaining > 0) lines.add('- and $remaining more');
+  }
+  return lines.join('\n');
 }
