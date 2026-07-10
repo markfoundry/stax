@@ -1,5 +1,7 @@
 import 'package:drift/native.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:stax/data/local/app_database.dart';
+import 'package:stax/services/notification_service.dart';
 
 /// A fresh in-memory [AppDatabase] for a single test. [seed] mirrors the
 /// constructor's `seedOnCreate`: pass true to also test the default
@@ -7,4 +9,41 @@ import 'package:stax/data/local/app_database.dart';
 /// coupled to the seed data's exact contents.
 AppDatabase openTestDatabase({bool seed = false}) {
   return AppDatabase(executor: NativeDatabase.memory(), seedOnCreate: seed);
+}
+
+/// Records every call instead of touching the real flutter_local_notifications
+/// plugin, which isn't wired up in a plain `flutter_test` environment - see
+/// NotificationService's own doc comment on why every one of its methods is a
+/// plain overridable instance method rather than a static one.
+class RecordingNotificationService extends NotificationService {
+  final List<({int id, String title, String body})> shown = [];
+  final List<({int id, String title, String body, DateTime scheduledAt})>
+  scheduled = [];
+  final List<int> cancelled = [];
+
+  @override
+  Future<void> showNow({
+    required int id,
+    required String title,
+    required String body,
+    required AndroidNotificationDetails channel,
+  }) async {
+    shown.add((id: id, title: title, body: body));
+  }
+
+  @override
+  Future<void> zonedSchedule({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledAt,
+    required AndroidNotificationDetails channel,
+  }) async {
+    scheduled.add((id: id, title: title, body: body, scheduledAt: scheduledAt));
+  }
+
+  @override
+  Future<void> cancel(int id) async {
+    cancelled.add(id);
+  }
 }
