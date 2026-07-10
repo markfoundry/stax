@@ -59,6 +59,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final allAsync = ref.watch(allTransactionsProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
     final accountsAsync = ref.watch(accountsProvider);
+    final tagsByTransaction = ref.watch(tagsByTransactionProvider);
     final currency = ref.watch(activeCurrencyProvider);
 
     return Scaffold(
@@ -201,6 +202,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                 transactions: groups[day]!,
                                 categoriesById: categoriesById,
                                 accountsById: accountsById,
+                                tagsByTransaction: tagsByTransaction,
                                 onTapTransaction: _openEdit,
                                 onDeleteTransaction: _deleteTransaction,
                                 currency: currency,
@@ -299,6 +301,7 @@ class _DayGroup extends StatelessWidget {
   final List<Transaction> transactions;
   final Map<int, Category> categoriesById;
   final Map<int, Account> accountsById;
+  final Map<int, List<Tag>> tagsByTransaction;
   final ValueChanged<Transaction> onTapTransaction;
   final ValueChanged<Transaction> onDeleteTransaction;
   final Currency currency;
@@ -308,6 +311,7 @@ class _DayGroup extends StatelessWidget {
     required this.transactions,
     required this.categoriesById,
     required this.accountsById,
+    required this.tagsByTransaction,
     required this.onTapTransaction,
     required this.onDeleteTransaction,
     required this.currency,
@@ -376,6 +380,7 @@ class _DayGroup extends StatelessWidget {
                         account: transactions[i].accountId == null
                             ? null
                             : accountsById[transactions[i].accountId],
+                        tags: tagsByTransaction[transactions[i].id] ?? const [],
                         onTap: () => onTapTransaction(transactions[i]),
                         onDelete: () => onDeleteTransaction(transactions[i]),
                         currency: currency,
@@ -398,6 +403,7 @@ class _DismissibleTxnRow extends StatelessWidget {
   final Transaction transaction;
   final Category? category;
   final Account? account;
+  final List<Tag> tags;
   final VoidCallback onTap;
   final VoidCallback onDelete;
   final Currency currency;
@@ -406,6 +412,7 @@ class _DismissibleTxnRow extends StatelessWidget {
     required this.transaction,
     required this.category,
     required this.account,
+    required this.tags,
     required this.onTap,
     required this.onDelete,
     required this.currency,
@@ -437,6 +444,7 @@ class _DismissibleTxnRow extends StatelessWidget {
         transaction: transaction,
         category: category,
         account: account,
+        tags: tags,
         onTap: onTap,
         currency: currency,
       ),
@@ -448,6 +456,7 @@ class _TxnRow extends StatelessWidget {
   final Transaction transaction;
   final Category? category;
   final Account? account;
+  final List<Tag> tags;
   final VoidCallback onTap;
   final Currency currency;
 
@@ -455,6 +464,7 @@ class _TxnRow extends StatelessWidget {
     required this.transaction,
     this.category,
     this.account,
+    this.tags = const [],
     required this.onTap,
     required this.currency,
   });
@@ -514,6 +524,15 @@ class _TxnRow extends StatelessWidget {
                           style: TextStyle(fontSize: 12, color: colors.ink3),
                         ),
                       ),
+                    if (tags.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 5),
+                        child: Wrap(
+                          spacing: 5,
+                          runSpacing: 4,
+                          children: [for (final tag in tags) _RowTagChip(tag: tag)],
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -534,6 +553,34 @@ class _TxnRow extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A small, read-only tag pill for a transaction row - tinted in the tag's
+/// own color, same "colored glyph/label on a tint" motif as
+/// [CategoryIconBubble] but flat text instead of an icon.
+class _RowTagChip extends StatelessWidget {
+  final Tag tag;
+
+  const _RowTagChip({required this.tag});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final color = colorFromHex(tag.color) ?? colors.categories.other;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: tintOnCard(color, colors.card),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        tag.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: color),
       ),
     );
   }

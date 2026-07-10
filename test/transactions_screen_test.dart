@@ -88,6 +88,57 @@ void main() {
     await drainPendingTimers(tester);
   });
 
+  testWidgets('shows a chip for each tag attached to a transaction', (tester) async {
+    db = openTestDatabase(seed: true);
+    final categories = await db.categoryRepository.getAll();
+    final foodId = categories.firstWhere((c) => c.name == 'Food & Dining').id;
+    final workId = await db.tagRepository.create(
+      TagsCompanion.insert(name: 'Work', color: '#42A5F5'),
+    );
+    final travelId = await db.tagRepository.create(
+      TagsCompanion.insert(name: 'Travel', color: '#AB47BC'),
+    );
+    final txId = await db.transactionRepository.create(
+      TransactionsCompanion.insert(
+        amountPaise: 12000,
+        type: TransactionType.expense,
+        categoryId: foodId,
+        payee: const Value('Cafe'),
+        occurredAt: DateTime(2026, 7, 5),
+      ),
+    );
+    await db.tagRepository.setTagsForTransaction(txId, [workId, travelId]);
+
+    await pumpTransactionsScreen(tester);
+
+    expect(find.text('Work'), findsOneWidget);
+    expect(find.text('Travel'), findsOneWidget);
+
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('a transaction with no tags shows no tag chips', (tester) async {
+    db = openTestDatabase(seed: true);
+    final categories = await db.categoryRepository.getAll();
+    final foodId = categories.firstWhere((c) => c.name == 'Food & Dining').id;
+    await db.tagRepository.create(TagsCompanion.insert(name: 'Work', color: '#42A5F5'));
+    await db.transactionRepository.create(
+      TransactionsCompanion.insert(
+        amountPaise: 12000,
+        type: TransactionType.expense,
+        categoryId: foodId,
+        payee: const Value('Cafe'),
+        occurredAt: DateTime(2026, 7, 5),
+      ),
+    );
+
+    await pumpTransactionsScreen(tester);
+
+    expect(find.text('Work'), findsNothing);
+
+    await drainPendingTimers(tester);
+  });
+
   testWidgets('swipe-to-delete asks for confirmation, then removes the row', (
     tester,
   ) async {

@@ -16,6 +16,7 @@ import '../profile/profile_screen.dart';
 import 'categories_screen.dart';
 import 'monthly_report_sheet.dart';
 import 'recurring_entries_screen.dart';
+import 'tags_screen.dart';
 
 /// Settings: a Profile entry, currency + month-start pickers, a working
 /// System/Light/Dark theme toggle, a Categories entry, Export/Backup
@@ -81,6 +82,15 @@ class SettingsScreen extends ConsumerWidget {
                   value: '',
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const CategoriesScreen()),
+                  ),
+                ),
+                _SettingsTile(
+                  key: const ValueKey('settings-tags'),
+                  icon: Icons.sell_outlined,
+                  label: 'Tags',
+                  value: '',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const TagsScreen()),
                   ),
                 ),
                 _SettingsTile(

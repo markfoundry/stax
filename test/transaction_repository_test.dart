@@ -126,6 +126,56 @@ void main() {
     expect(await db.transactionRepository.getById(id), isNull);
   });
 
+  group('createWithTags / updateTransactionWithTags', () {
+    test('createWithTags creates the row and attaches the given tags', () async {
+      final workId = await db.tagRepository.create(
+        TagsCompanion.insert(name: 'Work', color: '#42A5F5'),
+      );
+
+      final id = await db.transactionRepository.createWithTags(
+        expense(categoryId: foodId, amountPaise: 100, occurredAt: DateTime(2026, 7, 1)),
+        [workId],
+      );
+
+      expect(await db.transactionRepository.getById(id), isNotNull);
+      final tags = await db.tagRepository.tagsForTransaction(id);
+      expect(tags.map((t) => t.id), [workId]);
+    });
+
+    test('createWithTags with no tags leaves the transaction untagged', () async {
+      final id = await db.transactionRepository.createWithTags(
+        expense(categoryId: foodId, amountPaise: 100, occurredAt: DateTime(2026, 7, 1)),
+        [],
+      );
+
+      expect(await db.tagRepository.tagsForTransaction(id), isEmpty);
+    });
+
+    test('updateTransactionWithTags updates fields and replaces the tag set', () async {
+      final workId = await db.tagRepository.create(
+        TagsCompanion.insert(name: 'Work', color: '#42A5F5'),
+      );
+      final personalId = await db.tagRepository.create(
+        TagsCompanion.insert(name: 'Personal', color: '#AB47BC'),
+      );
+      final id = await db.transactionRepository.createWithTags(
+        expense(categoryId: foodId, amountPaise: 100, occurredAt: DateTime(2026, 7, 1)),
+        [workId],
+      );
+
+      await db.transactionRepository.updateTransactionWithTags(
+        id,
+        const TransactionsCompanion(amountPaise: Value(500)),
+        [personalId],
+      );
+
+      final updated = await db.transactionRepository.getById(id);
+      expect(updated!.amountPaise, 500);
+      final tags = await db.tagRepository.tagsForTransaction(id);
+      expect(tags.map((t) => t.id), [personalId]);
+    });
+  });
+
   test('transactionsForMonth only includes that month, newest first', () async {
     await db.transactionRepository.create(
       expense(categoryId: foodId, amountPaise: 100, occurredAt: DateTime(2026, 6, 30)),

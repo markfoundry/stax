@@ -4349,6 +4349,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final SavingsGoalRepository savingsGoalRepository =
       SavingsGoalRepository(this as AppDatabase);
+  late final TagRepository tagRepository = TagRepository(this as AppDatabase);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
