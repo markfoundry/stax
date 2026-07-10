@@ -104,6 +104,18 @@ final totalIncomeForMonthProvider = FutureProvider.family<int, MonthKey>((
       .totalIncomeForMonth(month.year, month.month);
 });
 
+/// Per-day expense totals for [month] (index 0 = the 1st), oldest first -
+/// backs the Analytics calendar heatmap.
+final dailySpendForMonthProvider = FutureProvider.family<List<int>, MonthKey>((
+  ref,
+  month,
+) async {
+  ref.watch(transactionsForMonthProvider(month));
+  return ref
+      .watch(transactionRepositoryProvider)
+      .dailySpendForMonth(month.year, month.month);
+});
+
 final spendByCategoryForMonthProvider =
     FutureProvider.family<List<CategorySpend>, MonthKey>((ref, month) async {
       ref.watch(transactionsForMonthProvider(month));
@@ -126,17 +138,21 @@ final budgetVsSpentForMonthProvider =
 /// defaults to 6 to match the wireframe.
 typedef TrendKey = ({MonthKey endMonth, TransactionType type, int months});
 
-final monthlyTotalsProvider = FutureProvider.family<List<MonthSpend>, TrendKey>((
-  ref,
-  key,
-) async {
-  // allTransactionsProvider (not the month-scoped stream) is the signal
-  // here since the trend spans several months, not just endMonth - any of
-  // drift's watch() streams over the transactions table re-fires on every
-  // write to it regardless of the stream's own WHERE clause, so this is
-  // just the least misleading one to reference for a multi-month window.
-  ref.watch(allTransactionsProvider);
-  return ref
-      .watch(transactionRepositoryProvider)
-      .monthlyTotals(key.endMonth.year, key.endMonth.month, key.type, months: key.months);
-});
+final monthlyTotalsProvider = FutureProvider.family<List<MonthSpend>, TrendKey>(
+  (ref, key) async {
+    // allTransactionsProvider (not the month-scoped stream) is the signal
+    // here since the trend spans several months, not just endMonth - any of
+    // drift's watch() streams over the transactions table re-fires on every
+    // write to it regardless of the stream's own WHERE clause, so this is
+    // just the least misleading one to reference for a multi-month window.
+    ref.watch(allTransactionsProvider);
+    return ref
+        .watch(transactionRepositoryProvider)
+        .monthlyTotals(
+          key.endMonth.year,
+          key.endMonth.month,
+          key.type,
+          months: key.months,
+        );
+  },
+);
