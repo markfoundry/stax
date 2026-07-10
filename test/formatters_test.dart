@@ -1,0 +1,89 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stax/ui/utils/currency.dart';
+import 'package:stax/ui/utils/formatters.dart';
+
+const _usd = Currency(
+  code: 'USD',
+  symbol: '\$',
+  name: 'US Dollar',
+  grouping: CurrencyGrouping.western,
+);
+
+void main() {
+  group('currency lookup', () {
+    test('currencyForCode resolves a known code', () {
+      expect(currencyForCode('USD').symbol, '\$');
+    });
+
+    test('currencyForCode falls back to INR for an unknown code', () {
+      expect(currencyForCode('XYZ'), defaultCurrency);
+    });
+  });
+
+  group('formatRupees (INR default - existing behavior)', () {
+    test('groups with Indian 2-2-3 and no decimals', () {
+      expect(formatRupees(4238000), '₹42,380');
+      expect(formatRupees(123456700), '₹12,34,567');
+    });
+
+    test('rounds to the nearest whole rupee', () {
+      expect(formatRupees(4999), '₹50'); // 49.99 -> 50
+    });
+  });
+
+  group('formatRupees (other currencies)', () {
+    test('USD uses its symbol and Western 3-3-3 grouping', () {
+      expect(formatRupees(123456700, currency: _usd), '\$1,234,567');
+    });
+
+    test(
+      'a 5-digit amount only differs from Indian grouping past 5 digits',
+      () {
+        // Same digits, different comma placement once there's a 6th+ digit.
+        expect(formatRupees(4238000, currency: _usd), '\$42,380');
+      },
+    );
+  });
+
+  group('formatSignedRupees', () {
+    test('uses a minus sign (not a hyphen) for expenses, default currency', () {
+      expect(formatSignedRupees(48000, isIncome: false), '−₹480');
+    });
+
+    test('uses a plus sign for income, with an explicit currency', () {
+      expect(
+        formatSignedRupees(48000, isIncome: true, currency: _usd),
+        '+\$480',
+      );
+    });
+  });
+
+  group('formatRupeesCompact (INR default - existing behavior)', () {
+    test('under 1,000 shows the full amount', () {
+      expect(formatRupeesCompact(48000), '₹480');
+    });
+
+    test('thousands abbreviate with "k"', () {
+      expect(formatRupeesCompact(190000), '₹1.9k');
+      expect(formatRupeesCompact(4240000), '₹42.4k');
+    });
+
+    test('lakhs abbreviate with "L"', () {
+      expect(formatRupeesCompact(123000000), '₹12.3L');
+    });
+  });
+
+  group('formatRupeesCompact (Western grouping)', () {
+    test('under 1,000 shows the full amount', () {
+      expect(formatRupeesCompact(40000, currency: _usd), '\$400');
+    });
+
+    test('thousands abbreviate with "k" up to a million', () {
+      expect(formatRupeesCompact(190000, currency: _usd), '\$1.9k');
+    });
+
+    test('a million or more abbreviates with "M", not "L"', () {
+      expect(formatRupeesCompact(250000000, currency: _usd), '\$2.5M');
+    });
+  });
+}

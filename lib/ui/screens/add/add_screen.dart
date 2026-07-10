@@ -6,9 +6,11 @@ import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 
 import '../../../state/database_providers.dart';
+import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
+import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable_scale.dart';
@@ -227,13 +229,16 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final confirmed = await showConfirmDialog(
       context,
       title: 'Delete this entry?',
-      message: 'This transaction will be permanently removed. This cannot be undone.',
+      message:
+          'This transaction will be permanently removed. This cannot be undone.',
     );
     if (!confirmed || !mounted) return;
 
     setState(() => _saving = true);
     try {
-      await ref.read(transactionRepositoryProvider).deleteTransaction(editing.id);
+      await ref
+          .read(transactionRepositoryProvider)
+          .deleteTransaction(editing.id);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -269,6 +274,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final colors = context.colors;
     final categoriesAsync = ref.watch(categoriesProvider);
     final accountsAsync = ref.watch(accountsProvider);
+    final currency = ref.watch(activeCurrencyProvider);
     final isExpense = _type == TransactionType.expense;
 
     return Scaffold(
@@ -295,21 +301,24 @@ class _AddScreenState extends ConsumerState<AddScreen> {
             ),
             const SizedBox(height: 14),
             _ScanReceiptStub(
-              onTap: () => _showMessage(
-                'Receipt scanning is coming in a future update',
-              ),
+              onTap: () =>
+                  _showMessage('Receipt scanning is coming in a future update'),
             ),
-            _AmountField(controller: _amountController, isExpense: isExpense),
+            _AmountField(
+              controller: _amountController,
+              isExpense: isExpense,
+              currency: currency,
+            ),
             categoriesAsync.when(
-              loading: () =>
-                  const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: CircularProgressIndicator()),
               error: (err, st) => Text(
                 'Could not load categories',
                 style: TextStyle(color: colors.crit),
               ),
               data: (categories) => _CategoryGrid(
                 categories: _categoriesForType(categories),
-                selectedId: _selectedCategoryId ?? _firstValidCategory(categories),
+                selectedId:
+                    _selectedCategoryId ?? _firstValidCategory(categories),
                 onSelect: (id) => setState(() => _selectedCategoryId = id),
               ),
             ),
@@ -498,14 +507,21 @@ class _ScanReceiptStub extends StatelessWidget {
           decoration: BoxDecoration(
             color: colors.brandSoft,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: colors.brand.withValues(alpha: 0.55), width: 1.5),
+            border: Border.all(
+              color: colors.brand.withValues(alpha: 0.55),
+              width: 1.5,
+            ),
           ),
           child: Column(
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.document_scanner_outlined, size: 17, color: colors.brand),
+                  Icon(
+                    Icons.document_scanner_outlined,
+                    size: 17,
+                    color: colors.brand,
+                  ),
                   const SizedBox(width: 8),
                   Text(
                     'Scan receipt',
@@ -537,8 +553,13 @@ class _ScanReceiptStub extends StatelessWidget {
 class _AmountField extends StatelessWidget {
   final TextEditingController controller;
   final bool isExpense;
+  final Currency currency;
 
-  const _AmountField({required this.controller, required this.isExpense});
+  const _AmountField({
+    required this.controller,
+    required this.isExpense,
+    required this.currency,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -554,7 +575,7 @@ class _AmountField extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8, right: 2),
                 child: Text(
-                  '₹',
+                  currency.symbol,
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,

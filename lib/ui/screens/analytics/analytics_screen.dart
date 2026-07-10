@@ -6,9 +6,11 @@ import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/data/local/models/query_results.dart';
 
+import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
+import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/progress_bar.dart';
@@ -29,6 +31,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   @override
   Widget build(BuildContext context) {
     final month = ref.watch(selectedMonthProvider);
+    final currency = ref.watch(activeCurrencyProvider);
     final totalAsync = _type == TransactionType.expense
         ? ref.watch(totalSpentForMonthProvider(month))
         : ref.watch(totalIncomeForMonthProvider(month));
@@ -72,7 +75,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                         _StatTilesRow(month: month, type: _type),
                         _SectionHeader(
                           title: 'By category',
-                          trailing: formatRupees(totalAsync.value ?? 0),
+                          trailing: formatRupees(
+                            totalAsync.value ?? 0,
+                            currency: currency,
+                          ),
                         ),
                         _CategoryBreakdownCard(month: month, type: _type),
                       ],
@@ -168,6 +174,7 @@ class _TrendCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final currency = ref.watch(activeCurrencyProvider);
     final trendAsync = ref.watch(
       monthlyTotalsProvider((endMonth: month, type: type, months: 6)),
     );
@@ -201,7 +208,7 @@ class _TrendCard extends ConsumerWidget {
                 color: colors.ink3,
               ),
             ),
-            _TrendBars(months: months),
+            _TrendBars(months: months, currency: currency),
           ],
         ),
       ),
@@ -211,21 +218,19 @@ class _TrendCard extends ConsumerWidget {
 
 class _TrendBars extends StatelessWidget {
   final List<MonthSpend> months;
+  final Currency currency;
 
   static const chartHeight = 110.0;
   static const minBarHeight = 6.0;
 
-  const _TrendBars({required this.months});
+  const _TrendBars({required this.months, required this.currency});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     if (months.isEmpty) return const SizedBox(height: chartHeight);
 
-    final maxValue = months.fold<int>(
-      0,
-      (m, e) => math.max(m, e.totalPaise),
-    );
+    final maxValue = months.fold<int>(0, (m, e) => math.max(m, e.totalPaise));
     final lastIndex = months.length - 1;
 
     return Padding(
@@ -242,6 +247,7 @@ class _TrendBars extends StatelessWidget {
                     ? months[i].totalPaise / maxValue
                     : 0,
                 colors: colors,
+                currency: currency,
               ),
             ),
         ],
@@ -255,12 +261,14 @@ class _TrendBar extends StatelessWidget {
   final bool isCurrent;
   final double heightFraction;
   final StaxColors colors;
+  final Currency currency;
 
   const _TrendBar({
     required this.month,
     required this.isCurrent,
     required this.heightFraction,
     required this.colors,
+    required this.currency,
   });
 
   @override
@@ -277,7 +285,7 @@ class _TrendBar extends StatelessWidget {
           child: isCurrent
               ? Center(
                   child: Text(
-                    formatRupeesCompact(month.totalPaise),
+                    formatRupeesCompact(month.totalPaise, currency: currency),
                     style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
@@ -291,7 +299,9 @@ class _TrendBar extends StatelessWidget {
           height: barHeight,
           margin: const EdgeInsets.symmetric(horizontal: 3),
           decoration: BoxDecoration(
-            color: isCurrent ? colors.brand : colors.data.withValues(alpha: 0.42),
+            color: isCurrent
+                ? colors.brand
+                : colors.data.withValues(alpha: 0.42),
             borderRadius: const BorderRadius.only(
               topLeft: Radius.circular(6),
               topRight: Radius.circular(6),
@@ -323,6 +333,7 @@ class _StatTilesRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final currency = ref.watch(activeCurrencyProvider);
     final txAsync = ref.watch(transactionsForMonthProvider(month));
 
     return txAsync.when(
@@ -344,7 +355,8 @@ class _StatTilesRow extends ConsumerWidget {
         final total = matching.fold<int>(0, (sum, t) => sum + t.amountPaise);
 
         final now = DateTime.now();
-        final isCurrentMonth = month.year == now.year && month.month == now.month;
+        final isCurrentMonth =
+            month.year == now.year && month.month == now.month;
         final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
         final daysElapsed = isCurrentMonth ? now.day : daysInMonth;
         final dailyAvg = daysElapsed > 0 ? total ~/ daysElapsed : 0;
@@ -359,7 +371,7 @@ class _StatTilesRow extends ConsumerWidget {
               Expanded(
                 child: _StatTile(
                   label: 'Daily avg',
-                  value: formatRupees(dailyAvg),
+                  value: formatRupees(dailyAvg, currency: currency),
                 ),
               ),
               const SizedBox(width: 12),
@@ -368,7 +380,7 @@ class _StatTilesRow extends ConsumerWidget {
                   label: type == TransactionType.expense
                       ? 'Biggest spend'
                       : 'Biggest income',
-                  value: formatRupees(biggest),
+                  value: formatRupees(biggest, currency: currency),
                 ),
               ),
             ],
@@ -471,6 +483,7 @@ class _CategoryBreakdownCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final currency = ref.watch(activeCurrencyProvider);
 
     if (type == TransactionType.expense) {
       final spendAsync = ref.watch(spendByCategoryForMonthProvider(month));
@@ -492,7 +505,8 @@ class _CategoryBreakdownCard extends ConsumerWidget {
             ),
           ),
         ),
-        data: (spend) => _CategoryBars(rows: spend, colors: colors),
+        data: (spend) =>
+            _CategoryBars(rows: spend, colors: colors, currency: currency),
       );
     }
 
@@ -525,28 +539,31 @@ class _CategoryBreakdownCard extends ConsumerWidget {
         ifAbsent: () => t.amountPaise,
       );
     }
-    final rows =
-        [
-            for (final entry in totals.entries)
-              if (categoriesById[entry.key] != null)
-                CategorySpend(
-                  categoryId: entry.key,
-                  categoryName: categoriesById[entry.key]!.name,
-                  categoryColor: categoriesById[entry.key]!.color,
-                  totalPaise: entry.value,
-                ),
-          ]
-          ..sort((a, b) => b.totalPaise.compareTo(a.totalPaise));
+    final rows = [
+      for (final entry in totals.entries)
+        if (categoriesById[entry.key] != null)
+          CategorySpend(
+            categoryId: entry.key,
+            categoryName: categoriesById[entry.key]!.name,
+            categoryColor: categoriesById[entry.key]!.color,
+            totalPaise: entry.value,
+          ),
+    ]..sort((a, b) => b.totalPaise.compareTo(a.totalPaise));
 
-    return _CategoryBars(rows: rows, colors: colors);
+    return _CategoryBars(rows: rows, colors: colors, currency: currency);
   }
 }
 
 class _CategoryBars extends StatelessWidget {
   final List<CategorySpend> rows;
   final StaxColors colors;
+  final Currency currency;
 
-  const _CategoryBars({required this.rows, required this.colors});
+  const _CategoryBars({
+    required this.rows,
+    required this.colors,
+    required this.currency,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -575,6 +592,7 @@ class _CategoryBars extends StatelessWidget {
                 spend: rows[i],
                 fraction: maxValue > 0 ? rows[i].totalPaise / maxValue : 0,
                 colors: colors,
+                currency: currency,
               ),
             ),
         ],
@@ -587,11 +605,13 @@ class _CategoryBarRow extends StatelessWidget {
   final CategorySpend spend;
   final double fraction;
   final StaxColors colors;
+  final Currency currency;
 
   const _CategoryBarRow({
     required this.spend,
     required this.fraction,
     required this.colors,
+    required this.currency,
   });
 
   @override
@@ -627,7 +647,7 @@ class _CategoryBarRow extends StatelessWidget {
               ),
             ),
             Text(
-              formatRupees(spend.totalPaise),
+              formatRupees(spend.totalPaise, currency: currency),
               style: tabularFigures(
                 TextStyle(
                   fontSize: 12.5,
@@ -639,7 +659,11 @@ class _CategoryBarRow extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 6),
-        ProgressBar(fraction: fraction, color: visual.color, trackColor: colors.card2),
+        ProgressBar(
+          fraction: fraction,
+          color: visual.color,
+          trackColor: colors.card2,
+        ),
       ],
     );
   }
