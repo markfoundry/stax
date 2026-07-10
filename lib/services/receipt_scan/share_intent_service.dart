@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -6,18 +7,18 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/ui/screens/add/add_screen.dart';
 
-import 'ocr_service.dart';
 import 'parsed_receipt.dart';
 import 'receipt_draft_builder.dart';
+import 'receipt_image_store.dart';
 
 /// Listens for content shared into Stax from the Android share sheet (a
 /// receipt image, or plain text from a UPI/payments app) and routes it to a
-/// prefilled Add screen. Wired once from main.dart with the app's navigator
-/// key, since the cold-start case fires before any screen's own context
-/// exists yet.
+/// prefilled Add screen. There's no OCR anymore - a shared image can't be
+/// auto-read, so it degrades to a manual entry with the image attached.
+/// Wired once from main.dart with the app's navigator key, since the
+/// cold-start case fires before any screen's own context exists yet.
 class ShareIntentService {
   final GlobalKey<NavigatorState> navigatorKey;
-  final OcrService _ocr = OcrService();
   StreamSubscription<List<SharedMediaFile>>? _subscription;
 
   ShareIntentService(this.navigatorKey);
@@ -50,10 +51,10 @@ class ShareIntentService {
         shared.path,
         source: TransactionSource.share,
       ),
-      SharedMediaType.image => await buildDraftFromImage(
-        shared.path,
-        ocr: _ocr,
+      // No OCR - just attach the image and let the user fill in the rest.
+      SharedMediaType.image => ParsedReceipt(
         source: TransactionSource.share,
+        receiptPath: await saveReceiptImage(File(shared.path)),
       ),
       // Video/file/url shares aren't a receipt - nothing to prefill.
       _ => null,
@@ -62,15 +63,21 @@ class ShareIntentService {
   }
 
   Future<void> _pushAddScreen(ParsedReceipt draft) async {
-    var navigator = navigatorKey.currentState;
-    if (navigator == null) {
-      // Cold start: the first frame may not have attached the navigator
-      // yet - wait for it once rather than silently dropping the share.
-      await SchedulerBinding.instance.endOfFrame;
-      navigator = navigatorKey.currentState;
-    }
+    final navigator = await _readyNavigator();
     navigator?.push(
       MaterialPageRoute(builder: (_) => AddScreen(prefill: draft)),
     );
+  }
+
+  /// Waits one frame for the navigator to attach on a cold start (the first
+  /// frame may not have done so yet) rather than silently dropping the
+  /// share.
+  Future<NavigatorState?> _readyNavigator() async {
+    var navigator = navigatorKey.currentState;
+    if (navigator == null) {
+      await SchedulerBinding.instance.endOfFrame;
+      navigator = navigatorKey.currentState;
+    }
+    return navigator;
   }
 }

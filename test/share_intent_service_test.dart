@@ -1,9 +1,10 @@
 // Cold/warm-start routing coverage for ShareIntentService, using the
 // receive_sharing_intent plugin's own setMockValues() test seam (see its
 // example app's main.dart for the same pattern). Only text shares are
-// exercised here - an image share would need OCR, which has no platform
-// to respond to a MethodChannel in a widget test; that path is instead
-// proven by `flutter build apk` actually integrating the native plugin.
+// exercised here - an image share saves a copy via path_provider, a
+// platform channel with no responder in a widget test; that path is
+// instead proven by `flutter build apk` actually integrating the native
+// plugins.
 
 import 'dart:async';
 
