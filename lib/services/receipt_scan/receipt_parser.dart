@@ -92,10 +92,19 @@ _AmountMatch? _extractAmount(String text) {
   final anywhere = _matchAmountInLine(text);
   if (anywhere != null) return anywhere;
 
-  // No currency marker anywhere - fall back to the largest plausible bare
-  // number, skipping obvious non-amounts (long IDs, bare 4-digit years).
+  // No currency marker anywhere (e.g. OCR dropped the ₹ glyph) - first strip
+  // the things most often mistaken for the amount in a payment screenshot:
+  // masked account/card numbers (XXXX3847), clock times (04:48), ordinal and
+  // apostrophe-year date bits (10th, '26), and long transaction ids. Then
+  // take the largest plausible bare number that survives.
+  final denoised = text
+      .replaceAll(RegExp(r'[X*x]{2,}\s*\d+'), ' ')
+      .replaceAll(RegExp(r'\b\d{1,2}:\d{2}\b'), ' ')
+      .replaceAll(RegExp(r'\b\d{1,2}(?:st|nd|rd|th)\b', caseSensitive: false), ' ')
+      .replaceAll(RegExp(r"['’]\d{2}\b"), ' ')
+      .replaceAll(RegExp(r'\b\d{7,}\b'), ' ');
   double? best;
-  for (final match in _bareNumber.allMatches(text)) {
+  for (final match in _bareNumber.allMatches(denoised)) {
     final raw = match.group(0)!;
     final looksFormatted = raw.contains(',') || raw.contains('.');
     final digitsOnly = raw.replaceAll(RegExp(r'[.,]'), '');
@@ -158,7 +167,12 @@ const _monthAbbrev = {
   'dec': 12,
 };
 
-final _monthNameDate = RegExp(r'\b(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})\b');
+// Accepts an optional ordinal ("10th") and an apostrophe/short year ("jul'26"
+// or "jul 26") as well as the plain "10 July 2026" form.
+final _monthNameDate = RegExp(
+  r"\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,})[\s'’]*(\d{2,4})\b",
+  caseSensitive: false,
+);
 final _numericDate = RegExp(r'\b(\d{1,2})[/\-](\d{1,2})[/\-](\d{2,4})\b');
 final _amPmTime = RegExp(r'\b(\d{1,2}):(\d{2})\s?([AaPp][Mm])\b');
 final _bareTime = RegExp(r'\b([01]?\d|2[0-3]):([0-5]\d)\b');
@@ -169,15 +183,19 @@ final _bareTime = RegExp(r'\b([01]?\d|2[0-3]):([0-5]\d)\b');
 DateTime? _extractOccurredAt(String text) {
   int? year, month, day;
 
-  final monthNameMatch = _monthNameDate.firstMatch(text);
-  if (monthNameMatch != null) {
+  // Iterate matches (not just the first): the looser pattern can match
+  // non-dates like "80 SUCCESSFUL 04" whose "month" isn't real - skip those
+  // and keep looking for one that resolves to an actual month.
+  for (final monthNameMatch in _monthNameDate.allMatches(text)) {
     final month3 = monthNameMatch.group(2)!.toLowerCase().substring(0, 3);
     final resolvedMonth = _monthAbbrev[month3];
-    if (resolvedMonth != null) {
-      day = int.parse(monthNameMatch.group(1)!);
-      month = resolvedMonth;
-      year = int.parse(monthNameMatch.group(3)!);
-    }
+    if (resolvedMonth == null) continue;
+    day = int.parse(monthNameMatch.group(1)!);
+    month = resolvedMonth;
+    var parsedYear = int.parse(monthNameMatch.group(3)!);
+    if (parsedYear < 100) parsedYear += 2000;
+    year = parsedYear;
+    break;
   }
   if (year == null) {
     final numericMatch = _numericDate.firstMatch(text);
@@ -216,6 +234,11 @@ DateTime? _extractOccurredAt(String text) {
 // --- Payee ---------------------------------------------------------------
 
 final _payeePatterns = [
+  // UPI/payment-app phrasing, e.g. CRED's "send money to <merchant>
+  // instantly" footer - a specific, reliable signal, so it wins over the
+  // generic "from ..." pattern below (which would otherwise grab "from your
+  // BANK OF INDIA account").
+  RegExp(r'\bsend money to\s+([^\n]+?)\s+instantly', caseSensitive: false),
   // Explicit destination phrasing ("paid to Swiggy"). The \n alternative is
   // required: bare $ anchors end-of-*string*, not end-of-line, and [^\n]
   // can never consume the newline itself to reach it.
@@ -253,7 +276,7 @@ String? _extractPayee(String text) {
   final firstLine = text
       .split('\n')
       .map((line) => line.trim())
-      .firstWhere((line) => line.isNotEmpty, orElse: () => '');
+      .firstWhere((line) => line.length >= 3, orElse: () => '');
   if (firstLine.isEmpty || firstLine.length > 40) return null;
   final isPureAmountLine =
       _bareNumber.hasMatch(firstLine) &&

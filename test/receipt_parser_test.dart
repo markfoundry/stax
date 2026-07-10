@@ -174,6 +174,40 @@ Total ₹480.00
       );
       expect(parsed.type, TransactionType.expense);
     });
+
+    test('parses a CRED-style UPI payment screenshot (vendor/amount/time)', () {
+      const text =
+          "S\n"
+          "Staples Enterprises\n"
+          "₹80\n"
+          "SUCCESSFUL\n"
+          "04:48pm, 10th jul'26\n"
+          "Paid via CRED\n"
+          "BANK OF INDIA\n"
+          "XXXXXXXXXXX3847 UPI\n"
+          "payment initiated from your BANK OF INDIA account\n"
+          "amount deducted from Priyanshu's bank\n"
+          "paying them again?\n"
+          "send money to Staples Enterprises instantly\n"
+          "CRED transaction ID\n";
+      final parsed = parseReceipt(text, source: TransactionSource.share);
+      expect(parsed.amountPaise, 8000);
+      expect(parsed.payee, 'Staples Enterprises');
+      expect(parsed.occurredAt?.day, 10);
+      expect(parsed.occurredAt?.hour, 16);
+    });
+
+    test('picks the amount over a masked account number when the ₹ is dropped', () {
+      const text =
+          "Staples Enterprises\n"
+          "80\n"
+          "04:48pm, 10th jul'26\n"
+          "XXXXXXXXXXX3847 UPI\n"
+          "send money to Staples Enterprises instantly\n";
+      final parsed = parseReceipt(text, source: TransactionSource.share);
+      expect(parsed.amountPaise, 8000);
+      expect(parsed.payee, 'Staples Enterprises');
+    });
   });
 
   group('resolveCategoryId', () {
