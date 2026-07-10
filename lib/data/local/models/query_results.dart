@@ -39,6 +39,32 @@ class MonthSpend {
       'MonthSpend(year: $year, month: $month, totalPaise: $totalPaise)';
 }
 
+/// How many rows currently reference a category - backs the delete
+/// confirmation copy in Settings > Categories (see
+/// CategoryRepository.usageOf / deleteCategoryReassigningTo). All zero means
+/// a plain delete; anything nonzero means those rows move to "Other" first.
+class CategoryUsage {
+  final int transactionCount;
+  final int budgetCount;
+  final int recurringRuleCount;
+
+  const CategoryUsage({
+    required this.transactionCount,
+    required this.budgetCount,
+    required this.recurringRuleCount,
+  });
+
+  bool get isEmpty =>
+      transactionCount == 0 && budgetCount == 0 && recurringRuleCount == 0;
+
+  int get totalCount => transactionCount + budgetCount + recurringRuleCount;
+
+  @override
+  String toString() =>
+      'CategoryUsage(transactionCount: $transactionCount, '
+      'budgetCount: $budgetCount, recurringRuleCount: $recurringRuleCount)';
+}
+
 /// One budget line joined with how much was actually spent against it in a
 /// given month. Backs the Budgets screen.
 class BudgetVsSpent {
