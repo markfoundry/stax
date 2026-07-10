@@ -14,6 +14,7 @@ import '../../theme/category_visuals.dart';
 import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable_scale.dart';
+import '../../widgets/swatch_icon_pickers.dart';
 
 /// Categories screen, reached from Settings: browse, create, edit and
 /// delete categories. Deleting one that's still in use doesn't orphan
@@ -341,7 +342,7 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
               const SizedBox(height: 16),
               Text('COLOR', style: _sectionLabelStyle(colors)),
               const SizedBox(height: 8),
-              _ColorPicker(
+              ColorSwatchPicker(
                 swatches: colors.categories.swatches,
                 selected: _color,
                 onSelected: (c) => setState(() => _color = c),
@@ -349,7 +350,7 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
               const SizedBox(height: 16),
               Text('ICON', style: _sectionLabelStyle(colors)),
               const SizedBox(height: 8),
-              _IconPicker(
+              CuratedIconPicker(
                 selectedKey: _iconKey,
                 swatchColor: _color,
                 onSelected: (key) => setState(() => _iconKey = key),
@@ -492,92 +493,3 @@ class _KindSegmented extends StatelessWidget {
   }
 }
 
-/// Swatch grid for [CategoryPalette.swatches] - "the app palette" the
-/// colour picker offers. The selected swatch gets a ring border plus a
-/// checkmark in whichever of black/white reads better on it.
-class _ColorPicker extends StatelessWidget {
-  final List<Color> swatches;
-  final Color selected;
-  final ValueChanged<Color> onSelected;
-
-  const _ColorPicker({required this.swatches, required this.selected, required this.onSelected});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Wrap(
-      spacing: 12,
-      runSpacing: 12,
-      children: [
-        for (final swatch in swatches)
-          GestureDetector(
-            onTap: () => onSelected(swatch),
-            child: Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: swatch,
-                shape: BoxShape.circle,
-                border: _sameColor(swatch, selected) ? Border.all(color: colors.ink, width: 2.5) : null,
-              ),
-              child: _sameColor(swatch, selected)
-                  ? Icon(
-                      Icons.check,
-                      size: 18,
-                      color: swatch.computeLuminance() > 0.5 ? Colors.black : Colors.white,
-                    )
-                  : null,
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-bool _sameColor(Color a, Color b) => a.toARGB32() == b.toARGB32();
-
-/// Icon grid for [curatedCategoryIcons]. The selected icon is shown tinted
-/// in the currently-picked color, on a matching tinted circle - the same
-/// "colored glyph on a tint circle" motif [CategoryIconBubble] uses
-/// elsewhere, so the picker previews exactly what the category will look
-/// like once saved.
-class _IconPicker extends StatelessWidget {
-  final String selectedKey;
-  final Color swatchColor;
-  final ValueChanged<String> onSelected;
-
-  const _IconPicker({
-    required this.selectedKey,
-    required this.swatchColor,
-    required this.onSelected,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      children: [
-        for (final entry in curatedCategoryIcons.entries)
-          GestureDetector(
-            onTap: () => onSelected(entry.key),
-            child: Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: entry.key == selectedKey ? tintOnCard(swatchColor, colors.card) : colors.card2,
-                shape: BoxShape.circle,
-                border: entry.key == selectedKey ? Border.all(color: swatchColor, width: 1.5) : null,
-              ),
-              child: Icon(
-                entry.value,
-                size: 19,
-                color: entry.key == selectedKey ? swatchColor : colors.ink2,
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
