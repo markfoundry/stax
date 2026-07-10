@@ -1,4 +1,6 @@
+import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../widgets/app_bottom_nav.dart';
 import '../add/add_screen.dart';
@@ -12,6 +14,14 @@ import '../transactions/transactions_screen.dart';
 /// or re-run their providers from scratch. Add is not a tab body - tapping
 /// it pushes [AddScreen] as its own full-screen route (it has a close
 /// button, matching the wireframe), then returns to whichever tab was open.
+///
+/// This is also the bottom (only) route on the root Navigator, so it owns
+/// back-gesture handling: pushed screens above it (Add/Settings/Categories/
+/// Recurring, any sheet) already pop correctly via Flutter's default
+/// Navigator behavior and need no special handling. What needs its own
+/// [PopScope] is *this* route, since IndexedStack tabs are just internal
+/// state, not separate routes - without it, back would exit the app from
+/// any tab, not just Home.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -19,10 +29,33 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell>
+    with SingleTickerProviderStateMixin {
   AppTab _tab = AppTab.home;
+  DateTime? _lastBackPressAt;
 
-  void _selectTab(AppTab tab) => setState(() => _tab = tab);
+  /// Drives a fade+scale reveal of whichever tab body just became active
+  /// (see [FadeScaleTransition] below). Starts settled at 1 so the first
+  /// paint isn't a fade-in from blank - only tab switches restart it.
+  late final AnimationController _tabFade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+    value: 1,
+  );
+
+  @override
+  void dispose() {
+    _tabFade.dispose();
+    super.dispose();
+  }
+
+  void _selectTab(AppTab tab) {
+    if (tab == _tab) return;
+    setState(() => _tab = tab);
+    _tabFade
+      ..value = 0
+      ..forward();
+  }
 
   Future<void> _openAdd() async {
     await Navigator.of(context).push<void>(
@@ -33,25 +66,61 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  /// Off Home, back switches to Home instead of exiting. On Home, back
+  /// needs a second press within 2s to actually exit (SystemNavigator.pop
+  /// rather than letting the pop through, so the guard applies uniformly
+  /// regardless of Android's predictive-back preview timing).
+  void _handlePopInvoked(bool didPop, Object? result) {
+    if (didPop) return;
+
+    if (_tab != AppTab.home) {
+      _selectTab(AppTab.home);
+      return;
+    }
+
+    final now = DateTime.now();
+    final last = _lastBackPressAt;
+    if (last != null && now.difference(last) < const Duration(seconds: 2)) {
+      SystemNavigator.pop();
+      return;
+    }
+    _lastBackPressAt = now;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Press back again to exit'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: IndexedStack(
-        index: _tab.index,
-        children: [
-          HomeScreen(
-            onSeeAllTransactions: () => _selectTab(AppTab.transactions),
-            onOpenAnalytics: () => _selectTab(AppTab.stats),
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: _handlePopInvoked,
+      child: Scaffold(
+        body: FadeScaleTransition(
+          animation: _tabFade,
+          child: IndexedStack(
+            index: _tab.index,
+            children: [
+              HomeScreen(
+                onSeeAllTransactions: () => _selectTab(AppTab.transactions),
+                onOpenAnalytics: () => _selectTab(AppTab.stats),
+              ),
+              const TransactionsScreen(),
+              const AnalyticsScreen(),
+              const BudgetsScreen(),
+            ],
           ),
-          const TransactionsScreen(),
-          const AnalyticsScreen(),
-          const BudgetsScreen(),
-        ],
-      ),
-      bottomNavigationBar: AppBottomNav(
-        currentTab: _tab,
-        onTabSelected: _selectTab,
-        onAddTap: _openAdd,
+        ),
+        bottomNavigationBar: AppBottomNav(
+          currentTab: _tab,
+          onTabSelected: _selectTab,
+          onAddTap: _openAdd,
+        ),
       ),
     );
   }
