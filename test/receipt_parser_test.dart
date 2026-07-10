@@ -1,0 +1,200 @@
+// Pure Dart-level checks for the OCR/share-text heuristics - parseReceipt
+// and resolveCategoryId are plain functions over strings/a category list,
+// no widget pumping or DB needed (see category_visuals_test.dart for the
+// same style).
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/enums.dart';
+import 'package:stax/services/receipt_scan/receipt_parser.dart';
+
+Category _category(int id, String name) => Category(
+  id: id,
+  name: name,
+  color: '#000000',
+  icon: 'category',
+  kind: CategoryKind.expense,
+  sortOrder: 0,
+  archived: false,
+);
+
+void main() {
+  group('parseReceipt: amount', () {
+    test('extracts a leading-currency amount from shared UPI text', () {
+      final parsed = parseReceipt(
+        '₹250 paid to Swiggy\n09 Jul 2026, 8:40 pm',
+        source: TransactionSource.share,
+      );
+      expect(parsed.amountPaise, 25000);
+      expect(parsed.currencyCode, 'INR');
+    });
+
+    test(
+      'prefers a Total line over Subtotal/Delivery Fee on an OCR receipt',
+      () {
+        final parsed = parseReceipt('''
+Swiggy
+Subtotal ₹430.00
+Delivery Fee ₹20.00
+Total ₹480.00
+''', source: TransactionSource.scan);
+        expect(parsed.amountPaise, 48000);
+      },
+    );
+
+    test('handles Indian digit grouping (lakhs, 2-2-3)', () {
+      final parsed = parseReceipt(
+        'Bill Amount: Rs. 1,240.00',
+        source: TransactionSource.scan,
+      );
+      expect(parsed.amountPaise, 124000);
+    });
+
+    test('supports a trailing currency code with no symbol', () {
+      final parsed = parseReceipt(
+        'Total Due 480.00 USD',
+        source: TransactionSource.scan,
+      );
+      expect(parsed.amountPaise, 48000);
+      expect(parsed.currencyCode, 'USD');
+    });
+
+    test('finds nothing in text with no amount at all', () {
+      final parsed = parseReceipt(
+        'no numbers here',
+        source: TransactionSource.share,
+      );
+      expect(parsed.amountPaise, isNull);
+      expect(parsed.currencyCode, isNull);
+    });
+  });
+
+  group('parseReceipt: date/time', () {
+    test('combines a "dd Mon yyyy" date with a 12h time', () {
+      final parsed = parseReceipt(
+        '₹250 paid to Swiggy\n09 Jul 2026, 8:40 pm',
+        source: TransactionSource.share,
+      );
+      expect(parsed.occurredAt, DateTime(2026, 7, 9, 20, 40));
+    });
+
+    test('parses dd-mm-yy with no time as noon', () {
+      final parsed = parseReceipt(
+        'Rs.500 debited on 10-07-26',
+        source: TransactionSource.share,
+      );
+      expect(parsed.occurredAt, DateTime(2026, 7, 10, 12, 0));
+    });
+
+    test('is null when neither a date nor a time is present', () {
+      final parsed = parseReceipt(
+        'no dates here',
+        source: TransactionSource.share,
+      );
+      expect(parsed.occurredAt, isNull);
+    });
+  });
+
+  group('parseReceipt: payee', () {
+    test('reads "paid to <name>" from shared UPI text', () {
+      final parsed = parseReceipt(
+        '₹250 paid to Swiggy\n09 Jul 2026, 8:40 pm',
+        source: TransactionSource.share,
+      );
+      expect(parsed.payee, 'Swiggy');
+    });
+
+    test('reads "from <name>" for received-money text, as income', () {
+      final parsed = parseReceipt(
+        'You received ₹1,500.00 from Rahul Sharma\n10 Jul 2026 11:05 AM',
+        source: TransactionSource.share,
+      );
+      expect(parsed.payee, 'Rahul Sharma');
+      expect(parsed.type, TransactionType.income);
+    });
+
+    test('does not mistake a bank-SMS source account for the payee', () {
+      final parsed = parseReceipt(
+        'Rs.500 debited from A/c XX1234\nto VPA bigbasket@icici on 10-07-26',
+        source: TransactionSource.share,
+      );
+      expect(parsed.payee, 'bigbasket@icici');
+    });
+
+    test('falls back to the first line for an OCR receipt', () {
+      final parsed = parseReceipt('''
+Swiggy
+Total ₹480.00
+''', source: TransactionSource.scan);
+      expect(parsed.payee, 'Swiggy');
+    });
+  });
+
+  group('parseReceipt: category guess', () {
+    test('guesses food for a known food-delivery merchant', () {
+      final parsed = parseReceipt(
+        '₹250 paid to Swiggy',
+        source: TransactionSource.share,
+      );
+      expect(parsed.categoryGuess, 'food');
+    });
+
+    test('guesses groceries for a known grocery merchant', () {
+      final parsed = parseReceipt(
+        'Rs.500 debited from A/c XX1234\nto VPA bigbasket@icici on 10-07-26',
+        source: TransactionSource.share,
+      );
+      expect(parsed.categoryGuess, 'grocer');
+    });
+
+    test('is null for an unrecognized merchant', () {
+      final parsed = parseReceipt(
+        '₹250 paid to Some Random Shop',
+        source: TransactionSource.share,
+      );
+      expect(parsed.categoryGuess, isNull);
+    });
+  });
+
+  group('parseReceipt: source and receiptPath', () {
+    test('carries through the given source and receiptPath', () {
+      final parsed = parseReceipt(
+        '₹250 paid to Swiggy',
+        source: TransactionSource.scan,
+        receiptPath: '/tmp/receipt.jpg',
+      );
+      expect(parsed.source, TransactionSource.scan);
+      expect(parsed.receiptPath, '/tmp/receipt.jpg');
+    });
+
+    test('defaults to expense type when there is no income language', () {
+      final parsed = parseReceipt(
+        '₹250 paid to Swiggy',
+        source: TransactionSource.share,
+      );
+      expect(parsed.type, TransactionType.expense);
+    });
+  });
+
+  group('resolveCategoryId', () {
+    final categories = [
+      _category(1, 'Food & Dining'),
+      _category(2, 'Transport'),
+      _category(3, 'Groceries'),
+      _category(4, 'Other'),
+    ];
+
+    test('matches a guess keyword against a real category name', () {
+      expect(resolveCategoryId('food', categories), 1);
+      expect(resolveCategoryId('grocer', categories), 3);
+    });
+
+    test('returns null for a guess with no matching category', () {
+      expect(resolveCategoryId('entertain', categories), isNull);
+    });
+
+    test('returns null when there is no guess at all', () {
+      expect(resolveCategoryId(null, categories), isNull);
+    });
+  });
+}

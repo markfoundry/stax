@@ -7,11 +7,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/services/home_widget_service.dart';
+import 'package:stax/services/receipt_scan/share_intent_service.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/state/settings_providers.dart';
 import 'package:stax/state/transaction_providers.dart';
 import 'package:stax/ui/screens/shell/app_shell.dart';
 import 'package:stax/ui/theme/app_theme.dart';
+
+/// Shared with [ShareIntentService] so it can push a prefilled Add screen
+/// on a share intent without needing a BuildContext of its own.
+final _navigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -44,6 +49,11 @@ Future<void> main() async {
       child: const StaxApp(),
     ),
   );
+
+  // Fire-and-forget, same as the widget sync above: awaits the platform
+  // channel for any share Stax was opened with, then routes to a prefilled
+  // Add screen. See ShareIntentService for cold vs warm start handling.
+  unawaited(ShareIntentService(_navigatorKey).start());
 }
 
 class StaxApp extends ConsumerWidget {
@@ -74,6 +84,7 @@ class StaxApp extends ConsumerWidget {
     return MaterialApp(
       title: 'Stax',
       debugShowCheckedModeBanner: false,
+      navigatorKey: _navigatorKey,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: themeMode,
@@ -115,7 +126,11 @@ Future<void> _seedDevData(AppDatabase db) async {
     final maxDay = now.day;
     final day = (total <= 1 || maxDay <= 1)
         ? 1
-        : 1 + ((index * (maxDay - 1)) / (total - 1)).round().clamp(0, maxDay - 1);
+        : 1 +
+              ((index * (maxDay - 1)) / (total - 1)).round().clamp(
+                0,
+                maxDay - 1,
+              );
     return DateTime(now.year, now.month, day, hour, minute);
   }
 
