@@ -1,3 +1,5 @@
+import 'dart:ui' show Color, Size;
+
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 
@@ -7,11 +9,17 @@ import '../data/local/models/query_results.dart';
 import '../state/transaction_providers.dart' show currentMonthKey;
 import '../ui/utils/currency.dart';
 import '../ui/utils/formatters.dart';
+import 'home_widget_sparkline.dart';
 
-/// Pushes this month's numbers to the two Android home-screen widgets -
-/// "This Month" ([ThisMonthWidgetProvider][kt-a]) and "Budget ring"
-/// ([BudgetRingWidgetProvider][kt-b]) - via the home_widget plugin's
-/// SharedPreferences bridge.
+/// Pushes this month's numbers to Stax's Android home-screen widgets via the
+/// home_widget plugin's SharedPreferences bridge:
+///
+/// - "This Month", 4x2 ([ThisMonthWidgetProvider][kt-month]) and 2x2
+///   ([ThisMonthCompactWidgetProvider][kt-month-cmp])
+/// - "Compact" overall-budget readout, 2x1 ([BudgetCompactWidgetProvider][kt-budget])
+///   and 2x2 ([BudgetCompactSquareWidgetProvider][kt-budget-sq])
+/// - "Spend trend" sparkline, 4x2 ([SpendTrendWidgetProvider][kt-trend]) and
+///   2x2 ([SpendTrendCompactWidgetProvider][kt-trend-cmp])
 ///
 /// All currency/percent formatting happens here, reusing the exact same
 /// [formatRupees]/[formatRupeesCompact] the in-app screens use, so the
@@ -19,24 +27,39 @@ import '../ui/utils/formatters.dart';
 /// symbol - it only ever displays strings this service already finished
 /// formatting.
 ///
-/// [kt-a]: android/app/src/main/kotlin/in/stax/stax/ThisMonthWidgetProvider.kt
-/// [kt-b]: android/app/src/main/kotlin/in/stax/stax/BudgetRingWidgetProvider.kt
+/// [kt-month]: android/app/src/main/kotlin/in/stax/stax/ThisMonthWidgetProvider.kt
+/// [kt-month-cmp]: android/app/src/main/kotlin/in/stax/stax/ThisMonthCompactWidgetProvider.kt
+/// [kt-budget]: android/app/src/main/kotlin/in/stax/stax/BudgetCompactWidgetProvider.kt
+/// [kt-budget-sq]: android/app/src/main/kotlin/in/stax/stax/BudgetCompactSquareWidgetProvider.kt
+/// [kt-trend]: android/app/src/main/kotlin/in/stax/stax/SpendTrendWidgetProvider.kt
+/// [kt-trend-cmp]: android/app/src/main/kotlin/in/stax/stax/SpendTrendCompactWidgetProvider.kt
 class HomeWidgetService {
   const HomeWidgetService();
 
   /// Must match the Kotlin AppWidgetProvider class names exactly - see
   /// [HomeWidget.updateWidget]'s `androidName` doc.
   static const _thisMonthProvider = 'ThisMonthWidgetProvider';
-  static const _budgetRingProvider = 'BudgetRingWidgetProvider';
+  static const _thisMonthCompactProvider = 'ThisMonthCompactWidgetProvider';
+  static const _budgetCompactProvider = 'BudgetCompactWidgetProvider';
+  static const _budgetCompactSquareProvider = 'BudgetCompactSquareWidgetProvider';
+  static const _spendTrendProvider = 'SpendTrendWidgetProvider';
+  static const _spendTrendCompactProvider = 'SpendTrendCompactWidgetProvider';
+
+  static const _trendLineColor = Color(0xFF8983F2); // stax_data
+  static const _spark4x2Size = Size(220, 54);
+  static const _spark2x2Size = Size(80, 34);
 
   /// Recomputes this month's spend/income/budget state directly from the
   /// repos (not from any cached Riverpod provider - this is called both
   /// before `runApp` in main() and from a provider listener, so it can't
-  /// assume a [WidgetRef] is available) and pushes it to both widgets.
+  /// assume a [WidgetRef] is available) and pushes it to every widget.
   ///
-  /// The overall (categoryId == null) budget is the only one either widget
+  /// The overall (categoryId == null) budget is the only one any widget
   /// shows - matching the home screen's hero card and the Budgets screen's
-  /// ring, both of which are scoped to the overall monthly budget too.
+  /// ring, both of which are scoped to the overall monthly budget too. The
+  /// top-3 category split and the spend amount are pushed regardless of
+  /// whether that overall budget exists, so "This Month" always has real
+  /// content instead of going blank whenever there's no budget set yet.
   Future<void> sync({
     required TransactionRepository transactionRepository,
     required BudgetRepository budgetRepository,
@@ -56,6 +79,10 @@ class HomeWidgetService {
       month.year,
       month.month,
     );
+    final topCategories = (await transactionRepository.spendByCategoryForMonth(
+      month.year,
+      month.month,
+    )).take(3).toList();
 
     BudgetVsSpent? overall;
     for (final b in budgets) {
@@ -86,7 +113,7 @@ class HomeWidgetService {
           'spent_this_month_text',
           formatRupees(spentPaise, currency: currency),
         ),
-        // Not shown by either widget today, but computed and pushed for
+        // Not shown by any widget today, but computed and pushed for
         // parity with the repos this service is built on (totalIncomeForMonth)
         // in case a future widget wants it.
         HomeWidget.saveWidgetData<String>(
@@ -96,9 +123,13 @@ class HomeWidgetService {
         HomeWidget.saveWidgetData<int>('budget_progress_pct', progressPct),
         HomeWidget.saveWidgetData<bool>('over_budget', isOverBudget),
         HomeWidget.saveWidgetData<String>(
+          'budget_percent_text',
+          hasBudget ? '$progressPct%' : '—',
+        ),
+        HomeWidget.saveWidgetData<String>(
           'spent_vs_budget_text',
           hasBudget
-              ? '$progressPct% of ${formatRupeesCompact(budgetPaise, currency: currency)}'
+              ? '$progressPct% of ${formatRupees(budgetPaise, currency: currency)}'
               : 'No budget set',
         ),
         HomeWidget.saveWidgetData<String>(
@@ -117,15 +148,30 @@ class HomeWidgetService {
               ? '${formatRupeesCompact(remainingPaise, currency: currency)} over'
               : '${formatRupeesCompact(remainingPaise, currency: currency)} left',
         ),
-        HomeWidget.saveWidgetData<String>(
-          'ring_percent_text',
-          hasBudget ? '$progressPct%' : '—',
-        ),
+        HomeWidget.saveWidgetData<int>('category_count', topCategories.length),
+        for (var i = 0; i < 3; i++) ...[
+          HomeWidget.saveWidgetData<String>(
+            'category_${i + 1}_name',
+            i < topCategories.length ? topCategories[i].categoryName : '',
+          ),
+          HomeWidget.saveWidgetData<String>(
+            'category_${i + 1}_color',
+            i < topCategories.length ? topCategories[i].categoryColor : '',
+          ),
+          HomeWidget.saveWidgetData<String>(
+            'category_${i + 1}_pct_text',
+            i < topCategories.length
+                ? '${_pctOf(topCategories[i].totalPaise, spentPaise)}%'
+                : '',
+          ),
+        ],
       ]);
 
       await Future.wait([
         HomeWidget.updateWidget(androidName: _thisMonthProvider),
-        HomeWidget.updateWidget(androidName: _budgetRingProvider),
+        HomeWidget.updateWidget(androidName: _thisMonthCompactProvider),
+        HomeWidget.updateWidget(androidName: _budgetCompactProvider),
+        HomeWidget.updateWidget(androidName: _budgetCompactSquareProvider),
       ]);
     } on Exception catch (e) {
       // Widgets are a best-effort surface fed from the main app; a
@@ -133,5 +179,107 @@ class HomeWidgetService {
       // app or block whatever change (a save, a budget edit) triggered it.
       debugPrint('HomeWidgetService.sync: failed to push widget data ($e)');
     }
+
+    // Kept in its own try/catch, deliberately separate from the block
+    // above: renderFlutterWidget spins up its own render tree (see the
+    // home_widget package's source) and is the one part of this sync that
+    // can plausibly fail on its own - e.g. if this runs very early, before
+    // the engine's implicit view exists. A failure here should only leave
+    // the trend widgets on stale data, never take the reliable text-only
+    // widgets synced above down with it.
+    try {
+      await _syncSpendTrend(
+        transactionRepository: transactionRepository,
+        month: month,
+        spentPaise: spentPaise,
+        currency: currency,
+      );
+      await Future.wait([
+        HomeWidget.updateWidget(androidName: _spendTrendProvider),
+        HomeWidget.updateWidget(androidName: _spendTrendCompactProvider),
+      ]);
+    } on Exception catch (e) {
+      debugPrint('HomeWidgetService.sync: failed to push spend-trend widget data ($e)');
+    }
   }
+
+  /// Renders the daily-spend sparkline (in both widget sizes) and pushes
+  /// the month-over-month delta text/color for the "Spend trend" widget.
+  Future<void> _syncSpendTrend({
+    required TransactionRepository transactionRepository,
+    required ({int year, int month}) month,
+    required int spentPaise,
+    required Currency currency,
+  }) async {
+    final daily = await transactionRepository.dailySpendForMonth(
+      month.year,
+      month.month,
+    );
+    final today = DateTime.now().day.clamp(1, daily.length);
+    final soFar = daily.sublist(0, today);
+
+    final lastMonth = DateTime(month.year, month.month - 1);
+    final lastMonthTotalPaise = await transactionRepository.totalSpentForMonth(
+      lastMonth.year,
+      lastMonth.month,
+    );
+
+    final String deltaText;
+    final String direction;
+    if (lastMonthTotalPaise == 0) {
+      deltaText = spentPaise == 0 ? 'No spend yet' : 'New';
+      direction = 'flat';
+    } else {
+      final deltaPct = (((spentPaise - lastMonthTotalPaise) / lastMonthTotalPaise) * 100)
+          .round();
+      if (deltaPct > 0) {
+        deltaText = '↑$deltaPct%';
+        direction = 'up';
+      } else if (deltaPct < 0) {
+        deltaText = '↓${deltaPct.abs()}%';
+        direction = 'down';
+      } else {
+        deltaText = '0%';
+        direction = 'flat';
+      }
+    }
+
+    await Future.wait([
+      HomeWidget.renderFlutterWidget(
+        HomeWidgetSparkline(
+          values: soFar,
+          lineColor: _trendLineColor,
+          size: _spark4x2Size,
+        ),
+        key: 'trend_spark_4x2',
+        logicalSize: _spark4x2Size,
+        pixelRatio: 3,
+      ),
+      HomeWidget.renderFlutterWidget(
+        HomeWidgetSparkline(
+          values: soFar,
+          lineColor: _trendLineColor,
+          size: _spark2x2Size,
+        ),
+        key: 'trend_spark_2x2',
+        logicalSize: _spark2x2Size,
+        pixelRatio: 3,
+      ),
+      HomeWidget.saveWidgetData<String>(
+        'trend_amount_text',
+        '${formatRupees(spentPaise, currency: currency)} spent this month',
+      ),
+      HomeWidget.saveWidgetData<String>(
+        'trend_amount_short_text',
+        formatRupees(spentPaise, currency: currency),
+      ),
+      HomeWidget.saveWidgetData<String>('trend_delta_text', deltaText),
+      HomeWidget.saveWidgetData<String>('trend_direction', direction),
+    ]);
+  }
+
+  /// Rounds [part] as a percentage of [whole], 0 if [whole] is 0 rather
+  /// than dividing by it - a category can only have spend in a month that
+  /// had any spend at all, but this stays defensive either way.
+  int _pctOf(int part, int whole) => whole > 0 ? (part * 100 / whole).round() : 0;
 }
