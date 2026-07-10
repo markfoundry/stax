@@ -55,6 +55,49 @@ final savingsGoalsProvider = StreamProvider<List<SavingsGoal>>(
   (ref) => ref.watch(savingsGoalRepositoryProvider).watchAll(),
 );
 
+/// All tags. Backs Settings' Tags screen and the tag picker in AddScreen.
+final tagsProvider = StreamProvider<List<Tag>>(
+  (ref) => ref.watch(tagRepositoryProvider).watchAll(),
+);
+
+/// Every transaction-tag link, across every transaction.
+final transactionTagLinksProvider = StreamProvider<List<TransactionTag>>(
+  (ref) => ref.watch(tagRepositoryProvider).watchAllLinks(),
+);
+
+/// transactionId -> its tags (name-ordered), derived from [tagsProvider] +
+/// [transactionTagLinksProvider] - the tag equivalent of the
+/// categoriesById/accountsById maps the Transactions screen already builds
+/// locally for itself, just shared here since Transactions and Home's
+/// recent row both want it. A transaction with no tags simply has no entry.
+final tagsByTransactionProvider = Provider<Map<int, List<Tag>>>((ref) {
+  final allTags = ref.watch(tagsProvider).value ?? const <Tag>[];
+  final links = ref.watch(transactionTagLinksProvider).value ?? const [];
+  final tagsById = {for (final tag in allTags) tag.id: tag};
+
+  final result = <int, List<Tag>>{};
+  for (final link in links) {
+    final tag = tagsById[link.tagId];
+    if (tag == null) continue;
+    result.putIfAbsent(link.transactionId, () => []).add(tag);
+  }
+  return result;
+});
+
+/// Tag ids attached to one transaction - a one-shot fetch rather than the
+/// reactive [tagsByTransactionProvider] map, so AddScreen can tell "not
+/// loaded yet" (null) apart from "genuinely no tags" (an empty list) when
+/// seeding its local tag selection exactly once for an existing transaction.
+final transactionTagIdsProvider = FutureProvider.family<List<int>, int>((
+  ref,
+  transactionId,
+) async {
+  final tags = await ref
+      .watch(tagRepositoryProvider)
+      .tagsForTransaction(transactionId);
+  return [for (final tag in tags) tag.id];
+});
+
 /// All transactions, newest first. Backs the Transactions screen, which
 /// shows every transaction (not just the current month) with search/filter
 /// applied client-side on top of this reactive stream.
