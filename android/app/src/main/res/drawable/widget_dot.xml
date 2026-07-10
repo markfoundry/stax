@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plain white circle for a category chip's color dot (This Month widget's
+     mini-cats row) - the ImageView using this tints it per-category at
+     bind time via setColorFilter, so the fill here just needs to be solid
+     white for that tint to read as the true category color. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="#FFFFFFFF" />
+</shape>
