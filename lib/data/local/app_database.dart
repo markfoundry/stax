@@ -29,6 +29,7 @@ part 'app_database.g.dart';
     Tags,
     TransactionTags,
     Settings,
+    SavingsGoals,
   ],
   daos: [
     CategoryRepository,
@@ -72,6 +73,7 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(settings, settings.budgetAlertsEnabled);
         await m.addColumn(settings, settings.billRemindersEnabled);
         await m.addColumn(settings, settings.billReminderLeadDays);
+        await m.createTable(savingsGoals);
       }
     },
     beforeOpen: (details) async {

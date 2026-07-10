@@ -201,3 +201,28 @@ class Settings extends Table {
   @override
   Set<Column> get primaryKey => {id};
 }
+
+/// A savings target the user is putting money toward (e.g. "New laptop").
+@DataClassName('SavingsGoal')
+class SavingsGoals extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 64)();
+
+  /// Target amount in paise (1/100 rupee).
+  IntColumn get targetPaise => integer()();
+
+  /// Amount put toward the goal so far, in paise.
+  IntColumn get savedPaise => integer().withDefault(const Constant(0))();
+
+  /// Optional target date to hit [targetPaise] by.
+  DateTimeColumn get deadline => dateTime().nullable()();
+
+  /// Hex color, e.g. `#FF7043`.
+  TextColumn get color => text()();
+
+  /// Icon lookup key resolved to a widget by the (future) UI layer.
+  TextColumn get icon => text()();
+
+  DateTimeColumn get createdAt =>
+      dateTime().clientDefault(() => DateTime.now())();
+}
