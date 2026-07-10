@@ -50,6 +50,11 @@ final recurringRulesProvider = StreamProvider<List<RecurringRule>>(
   (ref) => ref.watch(recurringRuleRepositoryProvider).watchAll(),
 );
 
+/// All savings goals. Backs the (future) Savings Goals screen.
+final savingsGoalsProvider = StreamProvider<List<SavingsGoal>>(
+  (ref) => ref.watch(savingsGoalRepositoryProvider).watchAll(),
+);
+
 /// All transactions, newest first. Backs the Transactions screen, which
 /// shows every transaction (not just the current month) with search/filter
 /// applied client-side on top of this reactive stream.

@@ -4,6 +4,7 @@ import 'package:stax/data/local/daos/account_repository.dart';
 import 'package:stax/data/local/daos/budget_repository.dart';
 import 'package:stax/data/local/daos/category_repository.dart';
 import 'package:stax/data/local/daos/recurring_rule_repository.dart';
+import 'package:stax/data/local/daos/savings_goal_repository.dart';
 import 'package:stax/data/local/daos/settings_repository.dart';
 import 'package:stax/data/local/daos/transaction_repository.dart';
 
@@ -43,4 +44,8 @@ final recurringRuleRepositoryProvider = Provider<RecurringRuleRepository>(
 
 final settingsRepositoryProvider = Provider<SettingsRepository>(
   (ref) => ref.watch(databaseProvider).settingsRepository,
+);
+
+final savingsGoalRepositoryProvider = Provider<SavingsGoalRepository>(
+  (ref) => ref.watch(databaseProvider).savingsGoalRepository,
 );
