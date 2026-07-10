@@ -43,6 +43,18 @@ class SettingsController {
     SettingsCompanion(themeMode: Value(_themeModeToDb(mode))),
   );
 
+  Future<void> updateBudgetAlertsEnabled(bool enabled) => _repo.updateSettings(
+    SettingsCompanion(budgetAlertsEnabled: Value(enabled)),
+  );
+
+  Future<void> updateBillRemindersEnabled(bool enabled) => _repo.updateSettings(
+    SettingsCompanion(billRemindersEnabled: Value(enabled)),
+  );
+
+  Future<void> updateBillReminderLeadDays(int days) => _repo.updateSettings(
+    SettingsCompanion(billReminderLeadDays: Value(days)),
+  );
+
   /// Called once, from the last step of onboarding.
   Future<void> completeOnboarding({
     required String? displayName,
