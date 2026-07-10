@@ -16,6 +16,7 @@ import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable_scale.dart';
+import '../settings/tags_screen.dart';
 
 /// Full-screen "New entry" / "Edit" route (pushed from the bottom nav's Add
 /// button, or by tapping a transaction row on the Transactions screen - not
@@ -56,6 +57,13 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   DateTime _occurredAt = DateTime.now();
   bool _saving = false;
   bool _accountTouched = false;
+  Set<int> _selectedTagIds = {};
+
+  /// Whether [_selectedTagIds] has been seeded from the transaction being
+  /// edited yet - stays false until transactionTagIdsProvider resolves (see
+  /// build()), so a user's own toggles never get clobbered by a late-arriving
+  /// fetch. Creating a new entry has nothing to seed, so this starts true.
+  bool _tagsSeeded = false;
 
   /// Category keyword guessed by a share prefill, resolved against the
   /// real category list at read-time (see [_resolvedCategoryId]) rather
@@ -85,6 +93,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       _occurredAt = editing.occurredAt;
       return;
     }
+    _tagsSeeded = true;
     final prefill = widget.prefill;
     if (prefill != null) _seedFromDraft(prefill);
   }
@@ -232,11 +241,13 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final payee = _nullIfBlank(_payeeController.text);
     final note = _nullIfBlank(_noteController.text);
 
+    final tagIds = _selectedTagIds.toList();
+
     setState(() => _saving = true);
     try {
       final repo = ref.read(transactionRepositoryProvider);
       if (_isEditing) {
-        await repo.updateTransaction(
+        await repo.updateTransactionWithTags(
           widget.editing!.id,
           TransactionsCompanion(
             amountPaise: Value(amountPaise),
@@ -247,9 +258,10 @@ class _AddScreenState extends ConsumerState<AddScreen> {
             note: Value(note),
             occurredAt: Value(_occurredAt),
           ),
+          tagIds,
         );
       } else {
-        await repo.create(
+        await repo.createWithTags(
           TransactionsCompanion.insert(
             amountPaise: amountPaise,
             type: _type,
@@ -261,6 +273,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
             source: Value(_source),
             receiptPath: Value(_receiptPath),
           ),
+          tagIds,
         );
       }
     } finally {
@@ -284,11 +297,21 @@ class _AddScreenState extends ConsumerState<AddScreen> {
         _source = TransactionSource.manual;
         _receiptPath = null;
         _categoryGuess = null;
+        _selectedTagIds = {};
       });
       _showMessage('Saved');
     } else {
       Navigator.of(context).pop();
     }
+  }
+
+  /// Opens the same create sheet Settings > Tags uses, then selects the new
+  /// tag immediately - so creating a tag mid-entry doesn't cost an extra
+  /// trip back to select it.
+  Future<void> _createTagInline() async {
+    final newTagId = await openTagSheet(context);
+    if (newTagId == null || !mounted) return;
+    setState(() => _selectedTagIds = {..._selectedTagIds, newTagId});
   }
 
   Future<void> _delete() async {
@@ -342,8 +365,21 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final colors = context.colors;
     final categoriesAsync = ref.watch(categoriesProvider);
     final accountsAsync = ref.watch(accountsProvider);
+    final tagsAsync = ref.watch(tagsProvider);
     final currency = ref.watch(activeCurrencyProvider);
     final isExpense = _type == TransactionType.expense;
+
+    // One-time seed of the tag selection once the edited transaction's tags
+    // load - see _tagsSeeded's doc comment. A plain field write (no
+    // setState) is safe here: it's read straight back below, in this same
+    // build.
+    if (!_tagsSeeded && _isEditing) {
+      final loadedTagIds = ref.watch(transactionTagIdsProvider(widget.editing!.id)).value;
+      if (loadedTagIds != null) {
+        _selectedTagIds = loadedTagIds.toSet();
+        _tagsSeeded = true;
+      }
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -456,6 +492,33 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                     hint: 'Add a note (optional)',
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 8),
+              child: Text(
+                'tags'.toUpperCase(),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.5,
+                  color: colors.ink3,
+                ),
+              ),
+            ),
+            tagsAsync.when(
+              loading: () => const SizedBox.shrink(),
+              error: (err, st) => const SizedBox.shrink(),
+              data: (allTags) => _TagsField(
+                allTags: allTags,
+                selectedIds: _selectedTagIds,
+                onToggle: (id) => setState(() {
+                  final updated = {..._selectedTagIds};
+                  if (!updated.remove(id)) updated.add(id);
+                  _selectedTagIds = updated;
+                }),
+                onCreateNew: _createTagInline,
               ),
             ),
             // Save / Save & add another live in the pinned bottom bar now
@@ -972,6 +1035,114 @@ class _InlineField extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Multi-select tag chips, plus a trailing "+ New tag" chip that opens the
+/// same create sheet Settings > Tags uses - so a user isn't forced to leave
+/// the Add flow just to create their first tag.
+class _TagsField extends StatelessWidget {
+  final List<Tag> allTags;
+  final Set<int> selectedIds;
+  final ValueChanged<int> onToggle;
+  final VoidCallback onCreateNew;
+
+  const _TagsField({
+    required this.allTags,
+    required this.selectedIds,
+    required this.onToggle,
+    required this.onCreateNew,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final tag in allTags)
+          _TagChip(
+            key: ValueKey('add-tag-chip-${tag.id}'),
+            tag: tag,
+            selected: selectedIds.contains(tag.id),
+            onTap: () => onToggle(tag.id),
+          ),
+        GestureDetector(
+          key: const ValueKey('add-tag-new-btn'),
+          onTap: onCreateNew,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: colors.line),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.add, size: 14, color: colors.ink2),
+                const SizedBox(width: 4),
+                Text(
+                  'New tag',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: colors.ink2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TagChip extends StatelessWidget {
+  final Tag tag;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _TagChip({
+    super.key,
+    required this.tag,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final tagColor = colorFromHex(tag.color) ?? colors.categories.other;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? tintOnCard(tagColor, colors.card) : colors.card,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: selected ? tagColor : colors.line),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (selected) ...[
+              Icon(Icons.check, size: 13, color: tagColor),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              tag.name,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: selected ? tagColor : colors.ink2,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
