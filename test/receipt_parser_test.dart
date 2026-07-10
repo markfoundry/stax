@@ -208,6 +208,16 @@ Total ₹480.00
       expect(parsed.amountPaise, 8000);
       expect(parsed.payee, 'Staples Enterprises');
     });
+
+    test('parses a Google Pay share filename for amount and payer', () {
+      // GPay names the shared image with the details in the file name itself,
+      // e.g. "1783148363 - 300.00 From Manali garge on Google Pay.png"; we
+      // parse the name, not the pixels (no OCR).
+      const name = '1783148363 - 300.00 From Manali garge on Google Pay';
+      final parsed = parseReceipt(name, source: TransactionSource.share);
+      expect(parsed.amountPaise, 30000);
+      expect(parsed.payee, 'Manali garge');
+    });
   });
 
   group('resolveCategoryId', () {

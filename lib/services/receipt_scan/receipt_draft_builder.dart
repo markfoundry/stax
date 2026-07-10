@@ -1,3 +1,4 @@
+import 'package:path/path.dart' as p;
 import 'package:stax/data/local/enums.dart';
 
 import 'parsed_receipt.dart';
@@ -9,4 +10,22 @@ ParsedReceipt buildDraftFromText(
   required TransactionSource source,
 }) {
   return parseReceipt(text, source: source);
+}
+
+/// Parses a shared IMAGE's filename for transaction details - still no OCR.
+/// Apps like Google Pay name the shared receipt with the amount and payer in
+/// the file name itself (e.g. "300.00 From Manali garge on Google Pay.png"),
+/// so the name alone is often enough to prefill. Ones that name it generically
+/// (CRED's "screenshot.jpg") just yield nothing, leaving a blank draft with
+/// only the image attached for the user to fill in.
+ParsedReceipt buildDraftFromImageName(
+  String imagePath, {
+  required TransactionSource source,
+  required String receiptPath,
+}) {
+  return parseReceipt(
+    p.basenameWithoutExtension(imagePath),
+    source: source,
+    receiptPath: receiptPath,
+  );
 }

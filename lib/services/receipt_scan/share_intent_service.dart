@@ -55,8 +55,10 @@ class ShareIntentService {
         shared.path,
         source: TransactionSource.share,
       ),
-      // No OCR - just attach the image and let the user fill in the rest.
-      SharedMediaType.image => ParsedReceipt(
+      // No OCR - parse the image's file name (Google Pay etc. put the amount
+      // and payer there), and attach the image regardless.
+      SharedMediaType.image => buildDraftFromImageName(
+        shared.path,
         source: TransactionSource.share,
         receiptPath: await saveReceiptImage(File(shared.path)),
       ),
