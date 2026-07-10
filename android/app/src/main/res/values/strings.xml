@@ -2,9 +2,7 @@
 <resources>
     <!-- Widget picker labels/descriptions. -->
     <string name="widget_this_month_label">Stax – This Month</string>
-    <string name="widget_this_month_description">This month\'s spend vs your budget.</string>
-    <string name="widget_budget_ring_label">Stax – Budget Ring</string>
-    <string name="widget_budget_ring_description">Compact view of your monthly budget usage.</string>
+    <string name="widget_this_month_description">This month\'s spend vs your budget, plus your top categories.</string>
 
     <!-- Static defaults baked into the layouts themselves: shown in the
          widget-picker preview (android:previewLayout) and, briefly, before
@@ -13,6 +11,4 @@
     <string name="widget_this_month_default_spent">₹0</string>
     <string name="widget_this_month_default_budget_note">No budget set</string>
     <string name="widget_this_month_default_left">Open Stax to sync</string>
-    <string name="widget_ring_default_percent">—</string>
-    <string name="widget_ring_default_left">No data</string>
 </resources>
