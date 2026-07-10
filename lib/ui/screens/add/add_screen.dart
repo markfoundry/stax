@@ -373,17 +373,36 @@ class _AddScreenState extends ConsumerState<AddScreen> {
               isExpense: isExpense,
               currency: currency,
             ),
+            Padding(
+              padding: const EdgeInsets.only(left: 4, top: 4, bottom: 8),
+              child: Text(
+                'category'.toUpperCase(),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.5,
+                  color: colors.ink3,
+                ),
+              ),
+            ),
             categoriesAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (err, st) => Text(
                 'Could not load categories',
                 style: TextStyle(color: colors.crit),
               ),
-              data: (categories) => _CategoryGrid(
-                categories: _categoriesForType(categories),
-                selectedId: _resolvedCategoryId(categories),
-                onSelect: (id) => setState(() => _selectedCategoryId = id),
-              ),
+              data: (categories) {
+                final categoriesForType = _categoriesForType(categories);
+                final resolvedId = _resolvedCategoryId(categories);
+                final matches = categoriesForType.where(
+                  (c) => c.id == resolvedId,
+                );
+                return _CategoryField(
+                  categories: categoriesForType,
+                  selected: matches.isEmpty ? null : matches.first,
+                  onSelect: (id) => setState(() => _selectedCategoryId = id),
+                );
+              },
             ),
             const SizedBox(height: 12),
             Container(
@@ -641,14 +660,18 @@ class _AmountField extends StatelessWidget {
   }
 }
 
-class _CategoryGrid extends StatelessWidget {
+/// The category select field: a tappable closed row (tinted-circle icon +
+/// name + chevron) that opens a floating [MenuAnchor] listing every category
+/// for the current type - a native "form select" instead of the old
+/// always-visible grid, freeing up space above the fold.
+class _CategoryField extends StatelessWidget {
   final List<Category> categories;
-  final int? selectedId;
+  final Category? selected;
   final ValueChanged<int> onSelect;
 
-  const _CategoryGrid({
+  const _CategoryField({
     required this.categories,
-    required this.selectedId,
+    required this.selected,
     required this.onSelect,
   });
 
@@ -656,88 +679,184 @@ class _CategoryGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     if (categories.isEmpty) return const SizedBox.shrink();
     final colors = context.colors;
-    return GridView.count(
-      crossAxisCount: 4,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 9,
-      crossAxisSpacing: 9,
-      childAspectRatio: 0.86,
-      children: [
-        for (final category in categories)
-          _CategoryTile(
-            category: category,
-            selected: category.id == selectedId,
-            onTap: () => onSelect(category.id),
-            colors: colors,
+    const panelPadding = 6.0;
+
+    // A LayoutBuilder rather than a fixed width - the menu panel otherwise
+    // sizes to its widest row instead of matching the field it hangs off.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return MenuAnchor(
+          alignmentOffset: const Offset(0, 8),
+          style: MenuStyle(
+            backgroundColor: WidgetStatePropertyAll(colors.card),
+            surfaceTintColor: const WidgetStatePropertyAll(
+              Colors.transparent,
+            ),
+            shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            ),
+            padding: const WidgetStatePropertyAll(
+              EdgeInsets.all(panelPadding),
+            ),
           ),
-      ],
+          menuChildren: [
+            for (final category in categories)
+              SizedBox(
+                width: constraints.maxWidth - panelPadding * 2,
+                child: _CategoryMenuItem(
+                  category: category,
+                  selected: category.id == selected?.id,
+                  colors: colors,
+                  onSelect: () => onSelect(category.id),
+                ),
+              ),
+          ],
+          builder: (context, controller, _) {
+            final isOpen = controller.isOpen;
+            return PressableScale(
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  key: const ValueKey('add-category-field'),
+                  onTap: () =>
+                      isOpen ? controller.close() : controller.open(),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 15,
+                      vertical: 13,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.card,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isOpen ? colors.brand : colors.line2,
+                        width: isOpen ? 2 : 1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        _CategoryIcon(category: selected, colors: colors),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            selected?.name ?? 'Select category',
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              color: selected == null
+                                  ? colors.ink3
+                                  : colors.ink,
+                            ),
+                          ),
+                        ),
+                        AnimatedRotation(
+                          turns: isOpen ? 0.5 : 0,
+                          duration: const Duration(milliseconds: 200),
+                          child: Icon(
+                            Icons.keyboard_arrow_down,
+                            color: isOpen ? colors.brand : colors.ink3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }
 
-class _CategoryTile extends StatelessWidget {
+/// One row in the open category menu: tinted-circle icon + name, with a
+/// checkmark and brand-soft highlight on whichever category is selected.
+class _CategoryMenuItem extends StatelessWidget {
   final Category category;
   final bool selected;
-  final VoidCallback onTap;
   final StaxColors colors;
+  final VoidCallback onSelect;
 
-  const _CategoryTile({
+  const _CategoryMenuItem({
     required this.category,
     required this.selected,
-    required this.onTap,
     required this.colors,
+    required this.onSelect,
   });
 
   @override
   Widget build(BuildContext context) {
-    final visual = categoryVisual(category, colors);
-    return PressableScale(
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 3),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              color: selected ? colors.brandSoft : Colors.transparent,
-              border: Border.all(
-                color: selected ? colors.brand : Colors.transparent,
-                width: 1.5,
+    return MenuItemButton(
+      onPressed: onSelect,
+      style: ButtonStyle(
+        backgroundColor: WidgetStatePropertyAll(
+          selected ? colors.brandSoft : Colors.transparent,
+        ),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        ),
+        alignment: Alignment.centerLeft,
+      ),
+      child: Row(
+        children: [
+          _CategoryIcon(category: category, colors: colors),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              category.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                color: selected ? colors.brand : colors.ink,
               ),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: tintOnCard(visual.color, colors.card),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(visual.icon, size: 19, color: visual.color),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  category.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                    color: selected ? colors.brand : colors.ink2,
-                  ),
-                ),
-              ],
-            ),
           ),
-        ),
+          if (selected) Icon(Icons.check, size: 18, color: colors.brand),
+        ],
       ),
+    );
+  }
+}
+
+/// The tinted-circle category glyph shared by the closed field and every
+/// menu row - a neutral card2 circle when [category] is null (nothing
+/// resolved yet, e.g. no categories exist for the current type).
+class _CategoryIcon extends StatelessWidget {
+  final Category? category;
+  final StaxColors colors;
+
+  const _CategoryIcon({required this.category, required this.colors});
+
+  @override
+  Widget build(BuildContext context) {
+    final category = this.category;
+    if (category == null) {
+      return Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: colors.card2,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(Icons.category_outlined, size: 18, color: colors.ink3),
+      );
+    }
+    final visual = categoryVisual(category, colors);
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: tintOnCard(visual.color, colors.card),
+        shape: BoxShape.circle,
+      ),
+      child: Icon(visual.icon, size: 18, color: visual.color),
     );
   }
 }
