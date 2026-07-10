@@ -13,6 +13,7 @@ class CategoryPalette {
   final Color bills;
   final Color groceries;
   final Color health;
+  final Color entertainment;
   final Color other;
 
   const CategoryPalette({
@@ -22,8 +23,25 @@ class CategoryPalette {
     required this.bills,
     required this.groceries,
     required this.health,
+    required this.entertainment,
     required this.other,
   });
+
+  /// Every curated category color, in the app's canonical category order.
+  /// This *is* "the app palette" the category create/edit color picker
+  /// offers (see CategoriesScreen) - keeping it a getter here (rather than a
+  /// literal list built at the call site) means the picker can never drift
+  /// out of sync with this class's fields.
+  List<Color> get swatches => [
+    food,
+    shopping,
+    transport,
+    bills,
+    groceries,
+    health,
+    entertainment,
+    other,
+  ];
 }
 
 /// Design tokens pulled 1:1 from design/wireframes-v3.html's CSS custom
@@ -113,6 +131,10 @@ class StaxColors extends ThemeExtension<StaxColors> {
       bills: Color(0xFF28AB28),
       groceries: Color(0xFF1FB488),
       health: Color(0xFFD59A1E),
+      // Purple, hue ~286°: roughly equidistant from food's pink (335°) and
+      // from the indigo `data` accent (#8983F2, 243°) - see the audit note
+      // on the light palette below for the full 8-color hue map.
+      entertainment: Color(0xFFB83ADF),
       other: Color(0xFFE66767),
     ),
   );
@@ -144,6 +166,19 @@ class StaxColors extends ThemeExtension<StaxColors> {
       bills: Color(0xFF1A8A1A),
       groceries: Color(0xFF1BAF7A),
       health: Color(0xFFC98500),
+      // Same purple hue as dark's `entertainment` (~286°), darkened/desaturated
+      // to match how every other category color shifts between themes.
+      //
+      // Full 8-color hue audit (dark theme; light shares the same hues):
+      // other 0°, transport 18°, health 41°, bills 120°, groceries 162°,
+      // shopping 213°, entertainment 286° (new), food 335°. Closest pair is
+      // now entertainment<->food at 49° apart (was 0° - an exact duplicate
+      // of "other") and entertainment<->data(243°) at 43° apart. transport/
+      // health/other sit closer together (18-23°) but are pre-existing,
+      // pixel-exact wireframe tokens in a deliberately warm orange/gold/red
+      // family, distinguished by saturation+lightness, not a duplicate like
+      // entertainment/other was - left as-is.
+      entertainment: Color(0xFFA72ECC),
       other: Color(0xFFE34948),
     ),
   );

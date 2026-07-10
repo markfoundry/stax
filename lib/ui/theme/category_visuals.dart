@@ -23,11 +23,14 @@ class CategoryVisual {
 /// lib/data/local/seed_data.dart), which we deliberately leave untouched.
 ///
 /// So: every category this app seeds by default (lib/data/local/seed_data.dart)
-/// is matched by name to a curated wireframe token, including the ones
-/// outside v3's original 7-color palette ("Entertainment", "Income" -
-/// folded onto the closest existing token rather than inventing new ones);
-/// only a future user-created category falls back to its own stored
-/// `color` + `icon` fields.
+/// is matched by name to a curated wireframe token. "Entertainment" gets its
+/// own [CategoryPalette.entertainment] accent (added post-v3, once sharing
+/// "other"'s coral turned out to make the two indistinguishable); "Income"
+/// still folds onto the app's existing green "money in" convention
+/// ([StaxColors.good]) rather than getting its own category-palette slot.
+/// Only a category outside this curated set - i.e. one a user creates
+/// through the category form - falls back to its own stored `color` +
+/// `icon` fields.
 CategoryVisual categoryVisual(Category category, StaxColors colors) {
   final name = category.name.toLowerCase();
   final palette = colors.categories;
@@ -57,9 +60,10 @@ CategoryVisual categoryVisual(Category category, StaxColors colors) {
     return CategoryVisual(color: palette.health, icon: Icons.local_hospital);
   }
   if (name.contains('entertain') || name.contains('movie')) {
-    // Not one of v3's curated 7 category hues - grouped under the "other"
-    // accent rather than falling back to its raw seed hex (#FFCA28).
-    return CategoryVisual(color: palette.other, icon: Icons.movie);
+    // Its own accent - previously grouped under the "other" accent, which
+    // made the two indistinguishable in every dot/bar/legend - rather than
+    // falling back to its raw seed hex (#FFCA28).
+    return CategoryVisual(color: palette.entertainment, icon: Icons.movie);
   }
   if (name.contains('income') || name.contains('salary')) {
     // Income shares the app's existing green "money in" convention (see
@@ -112,7 +116,7 @@ CategoryVisual categoryVisualForNameAndColor(
     return CategoryVisual(color: palette.health, icon: Icons.local_hospital);
   }
   if (lower.contains('entertain') || lower.contains('movie')) {
-    return CategoryVisual(color: palette.other, icon: Icons.movie);
+    return CategoryVisual(color: palette.entertainment, icon: Icons.movie);
   }
   if (lower.contains('income') || lower.contains('salary')) {
     return CategoryVisual(color: colors.good, icon: Icons.payments_rounded);
@@ -133,28 +137,49 @@ Color? _colorFromHex(String hex) {
   return parsed == null ? null : Color(parsed);
 }
 
-/// Maps the icon lookup keys used by lib/data/local/seed_data.dart to
-/// Material glyphs. Unknown keys (a future user-created category) fall back
-/// to a generic category glyph rather than crashing.
-IconData _iconForKey(String key) {
-  switch (key) {
-    case 'restaurant':
-      return Icons.restaurant;
-    case 'directions_car':
-      return Icons.directions_car;
-    case 'shopping_bag':
-      return Icons.shopping_bag;
-    case 'local_grocery_store':
-      return Icons.local_grocery_store;
-    case 'receipt_long':
-      return Icons.receipt_long;
-    case 'local_hospital':
-      return Icons.local_hospital;
-    case 'movie':
-      return Icons.movie;
-    case 'payments':
-      return Icons.payments_rounded;
-    default:
-      return Icons.category;
-  }
+/// Inverse of [_colorFromHex]: renders a picked [Color] back to the
+/// `#RRGGBB` string `Category.color` stores (the category create/edit form's
+/// color picker only ever offers exact [CategoryPalette.swatches] values, so
+/// this round-trips losslessly). Built on [Color.toARGB32] rather than the
+/// deprecated `.value`/`.red`/`.green`/`.blue` getters.
+String colorToHex(Color color) {
+  final argb = color.toARGB32() & 0xFFFFFF;
+  return '#${argb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
 }
+
+/// Lookup keys used by lib/data/local/seed_data.dart's defaults, plus every
+/// extra glyph the category create/edit icon picker offers (see
+/// CategoriesScreen) - one shared table so the picker and [_iconForKey] can
+/// never drift out of sync. Map order is the picker's display order.
+const Map<String, IconData> curatedCategoryIcons = {
+  'restaurant': Icons.restaurant,
+  'directions_car': Icons.directions_car,
+  'shopping_bag': Icons.shopping_bag,
+  'local_grocery_store': Icons.local_grocery_store,
+  'receipt_long': Icons.receipt_long,
+  'local_hospital': Icons.local_hospital,
+  'movie': Icons.movie,
+  'payments': Icons.payments_rounded,
+  'category': Icons.category,
+  'subscriptions': Icons.subscriptions,
+  'sports_esports': Icons.sports_esports,
+  'flight': Icons.flight,
+  'school': Icons.school,
+  'pets': Icons.pets,
+  'fitness_center': Icons.fitness_center,
+  'coffee': Icons.coffee,
+  'home': Icons.home_outlined,
+  'card_giftcard': Icons.card_giftcard,
+  'savings': Icons.savings,
+  'celebration': Icons.celebration,
+  'build': Icons.build,
+  'wifi': Icons.wifi,
+  'phone_iphone': Icons.phone_iphone,
+  'local_bar': Icons.local_bar,
+};
+
+/// Resolves a stored `Category.icon` key to a glyph. Unknown keys (shouldn't
+/// happen via the picker, which only ever writes a [curatedCategoryIcons]
+/// key, but stored data can outlive the app version that wrote it) fall back
+/// to a generic category glyph rather than crashing.
+IconData _iconForKey(String key) => curatedCategoryIcons[key] ?? Icons.category;
