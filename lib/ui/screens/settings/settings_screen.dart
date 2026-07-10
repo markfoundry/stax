@@ -6,24 +6,28 @@ import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/confirm_dialog.dart';
+import '../../widgets/currency_picker_sheet.dart';
 import '../../widgets/pressable_scale.dart';
+import '../profile/profile_screen.dart';
 import 'categories_screen.dart';
 import 'recurring_entries_screen.dart';
 
-/// Settings: currency (display-only, INR-only for now), a working
-/// System/Light/Dark theme toggle, a month-start display, a Categories
-/// entry, Export/Backup stubs, a Recurring entries entry, and a minimal
-/// privacy footer line (not a banner - see the wireframe caption).
+/// Settings: a Profile entry, currency + month-start pickers, a working
+/// System/Light/Dark theme toggle, a Categories entry, Export/Backup
+/// stubs, a Recurring entries entry, and a minimal privacy footer line
+/// (not a banner - see the wireframe caption).
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
+    final settings = ref.watch(settingsProvider).value;
+    final currency = ref.watch(activeCurrencyProvider);
     final recurringAsync = ref.watch(recurringRulesProvider);
-    final activeRecurring = recurringAsync.value
-        ?.where((r) => r.active)
-        .length;
+    final activeRecurring = recurringAsync.value?.where((r) => r.active).length;
+    final displayName = settings?.displayName?.trim();
+    final monthStartDay = settings?.monthStartDay ?? 1;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -35,10 +39,20 @@ class SettingsScreen extends ConsumerWidget {
               header: 'Preferences',
               children: [
                 _SettingsTile(
-                  icon: Icons.currency_rupee_rounded,
+                  icon: Icons.person_outline,
+                  label: 'Profile',
+                  value: (displayName == null || displayName.isEmpty)
+                      ? 'Add your name'
+                      : displayName,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                  ),
+                ),
+                _SettingsTile(
+                  icon: Icons.currency_exchange_rounded,
                   label: 'Currency',
-                  value: '₹ INR',
-                  onTap: () => _toast(context, 'INR is the only supported currency for now'),
+                  value: '${currency.symbol} ${currency.code}',
+                  onTap: () => _pickCurrency(context, ref, currency.code),
                 ),
                 _SettingsTile(
                   icon: Icons.brightness_6_outlined,
@@ -49,8 +63,9 @@ class SettingsScreen extends ConsumerWidget {
                 _SettingsTile(
                   icon: Icons.calendar_month_outlined,
                   label: 'Month start',
-                  value: '1st',
-                  onTap: () => _toast(context, 'Custom month-start is coming soon'),
+                  value: _ordinal(monthStartDay),
+                  onTap: () =>
+                      _showMonthStartSheet(context, ref, monthStartDay),
                 ),
                 _SettingsTile(
                   icon: Icons.category_outlined,
@@ -63,9 +78,13 @@ class SettingsScreen extends ConsumerWidget {
                 _SettingsTile(
                   icon: Icons.autorenew_rounded,
                   label: 'Recurring entries',
-                  value: activeRecurring == null ? '' : '$activeRecurring active',
+                  value: activeRecurring == null
+                      ? ''
+                      : '$activeRecurring active',
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const RecurringEntriesScreen()),
+                    MaterialPageRoute(
+                      builder: (_) => const RecurringEntriesScreen(),
+                    ),
                   ),
                 ),
               ],
@@ -83,7 +102,8 @@ class SettingsScreen extends ConsumerWidget {
                   icon: Icons.restore_page_outlined,
                   label: 'Backup & restore',
                   value: 'Soon',
-                  onTap: () => _toast(context, 'Backup & restore is coming soon'),
+                  onTap: () =>
+                      _toast(context, 'Backup & restore is coming soon'),
                 ),
                 _SettingsTile(
                   key: const ValueKey('settings-erase-all-data'),
@@ -146,7 +166,9 @@ void _showThemeSheet(BuildContext context, WidgetRef ref, ThemeMode current) {
         return ListTile(
           leading: Icon(icon, color: colors.ink2),
           title: Text(label),
-          trailing: current == mode ? Icon(Icons.check, color: colors.brand) : null,
+          trailing: current == mode
+              ? Icon(Icons.check, color: colors.brand)
+              : null,
           onTap: () {
             ref.read(themeModeProvider.notifier).set(mode);
             Navigator.of(sheetContext).pop();
@@ -164,7 +186,11 @@ void _showThemeSheet(BuildContext context, WidgetRef ref, ThemeMode current) {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'Theme',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: colors.ink),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: colors.ink,
+                  ),
                 ),
               ),
             ),
@@ -176,6 +202,125 @@ void _showThemeSheet(BuildContext context, WidgetRef ref, ThemeMode current) {
       );
     },
   );
+}
+
+Future<void> _pickCurrency(
+  BuildContext context,
+  WidgetRef ref,
+  String currentCode,
+) async {
+  final picked = await showCurrencyPickerSheet(
+    context,
+    selectedCode: currentCode,
+  );
+  if (picked == null) return;
+  await ref.read(settingsControllerProvider).updateCurrencyCode(picked.code);
+}
+
+/// 1st-28th only - restricting to days every month actually has keeps the
+/// picker simple and avoids "30th doesn't exist in February" edge cases.
+/// Stored for later use; today's month boundaries (Analytics/Budgets/Home)
+/// are still fixed to the calendar month regardless of this setting.
+void _showMonthStartSheet(BuildContext context, WidgetRef ref, int current) {
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) {
+      final colors = sheetContext.colors;
+      return SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Month starts on',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: colors.ink,
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (var day = 1; day <= 28; day++)
+                    _DayChip(
+                      day: day,
+                      selected: day == current,
+                      onTap: () {
+                        ref
+                            .read(settingsControllerProvider)
+                            .updateMonthStartDay(day);
+                        Navigator.of(sheetContext).pop();
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+String _ordinal(int day) {
+  if (day >= 11 && day <= 13) return '${day}th';
+  switch (day % 10) {
+    case 1:
+      return '${day}st';
+    case 2:
+      return '${day}nd';
+    case 3:
+      return '${day}rd';
+    default:
+      return '${day}th';
+  }
+}
+
+class _DayChip extends StatelessWidget {
+  final int day;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _DayChip({
+    required this.day,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 34,
+        height: 34,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? colors.brand : colors.card2,
+          shape: BoxShape.circle,
+        ),
+        child: Text(
+          '$day',
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: selected ? colors.brandOn : colors.ink2,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _SettingsGroup extends StatelessWidget {
@@ -260,20 +405,31 @@ class _SettingsTile extends StatelessWidget {
               Container(
                 width: 30,
                 height: 30,
-                decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(9)),
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  borderRadius: BorderRadius.circular(9),
+                ),
                 child: Icon(icon, size: 16, color: iconColor),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   label,
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: labelColor),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: labelColor,
+                  ),
                 ),
               ),
               if (value.isNotEmpty) ...[
                 Text(
                   value,
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.ink3),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: colors.ink3,
+                  ),
                 ),
                 const SizedBox(width: 4),
               ],
@@ -301,14 +457,22 @@ class _PrivacyFooter extends StatelessWidget {
             const SizedBox(width: 6),
             Text(
               'On-device only · no SMS · no account · no ads',
-              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: colors.ink3),
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: colors.ink3,
+              ),
             ),
           ],
         ),
         const SizedBox(height: 6),
         Text(
           'Stax v0.1 · made for you, not your data',
-          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: colors.ink3),
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: colors.ink3,
+          ),
         ),
       ],
     );

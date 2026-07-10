@@ -1,21 +1,96 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/daos/settings_repository.dart';
+
+import '../ui/utils/currency.dart';
+import 'database_providers.dart';
+
+/// The single settings row, live - every screen that reads or edits a
+/// preference (theme, currency, name, ...) watches this one stream rather
+/// than hitting [SettingsRepository] directly.
+final settingsProvider = StreamProvider<AppSettings>(
+  (ref) => ref.watch(settingsRepositoryProvider).watchSettings(),
+);
+
+/// The active currency, derived from [settingsProvider.currencyCode].
+/// Defaults to [defaultCurrency] (INR) while settings are still loading, so
+/// widgets can watch this instead of unwrapping an `AsyncValue` themselves.
+final activeCurrencyProvider = Provider<Currency>((ref) {
+  final settings = ref.watch(settingsProvider).value;
+  return settings == null
+      ? defaultCurrency
+      : currencyForCode(settings.currencyCode);
+});
+
+/// Named write operations on the settings row, so screens never build a raw
+/// [SettingsCompanion] themselves.
+class SettingsController {
+  SettingsController(this._repo);
+  final SettingsRepository _repo;
+
+  Future<void> updateDisplayName(String? name) =>
+      _repo.updateSettings(SettingsCompanion(displayName: Value(name)));
+
+  Future<void> updateCurrencyCode(String code) =>
+      _repo.updateSettings(SettingsCompanion(currencyCode: Value(code)));
+
+  Future<void> updateMonthStartDay(int day) =>
+      _repo.updateSettings(SettingsCompanion(monthStartDay: Value(day)));
+
+  Future<void> updateThemeMode(ThemeMode mode) => _repo.updateSettings(
+    SettingsCompanion(themeMode: Value(_themeModeToDb(mode))),
+  );
+
+  /// Called once, from the last step of onboarding.
+  Future<void> completeOnboarding({
+    required String? displayName,
+    required String currencyCode,
+  }) => _repo.updateSettings(
+    SettingsCompanion(
+      displayName: Value(displayName),
+      currencyCode: Value(currencyCode),
+      onboardingComplete: const Value(true),
+    ),
+  );
+}
+
+final settingsControllerProvider = Provider<SettingsController>(
+  (ref) => SettingsController(ref.watch(settingsRepositoryProvider)),
+);
 
 /// The user's light/dark/system preference, read by [StaxApp]'s
-/// `MaterialApp.themeMode` and written from the Settings screen.
-///
-/// In-memory only for now - there's no settings table in the schema yet
-/// (see docs/DATA_MODEL.md), so this resets to [ThemeMode.dark] (the app's
-/// dark-first default, matching the previous hardcoded value in main.dart)
-/// on every cold start. Worth backing with real persistence once a
-/// settings table exists.
+/// `MaterialApp.themeMode` and written from the Settings screen - backed by
+/// the settings table (via [settingsProvider]/[SettingsController]) so it
+/// survives a cold start instead of resetting to dark every launch.
 class AppThemeMode extends Notifier<ThemeMode> {
   @override
-  ThemeMode build() => ThemeMode.dark;
+  ThemeMode build() {
+    final settings = ref.watch(settingsProvider).value;
+    return settings == null
+        ? ThemeMode.dark
+        : _themeModeFromDb(settings.themeMode);
+  }
 
-  void set(ThemeMode mode) => state = mode;
+  Future<void> set(ThemeMode mode) async {
+    state = mode; // optimistic - settingsProvider confirms it once written.
+    await ref.read(settingsControllerProvider).updateThemeMode(mode);
+  }
 }
 
 final themeModeProvider = NotifierProvider<AppThemeMode, ThemeMode>(
   AppThemeMode.new,
 );
+
+ThemeMode _themeModeFromDb(String value) => switch (value) {
+  'light' => ThemeMode.light,
+  'dark' => ThemeMode.dark,
+  _ => ThemeMode.system,
+};
+
+String _themeModeToDb(ThemeMode mode) => switch (mode) {
+  ThemeMode.light => 'light',
+  ThemeMode.dark => 'dark',
+  ThemeMode.system => 'system',
+};
