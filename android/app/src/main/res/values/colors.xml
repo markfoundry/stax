@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#131418</color>
+    <color name="ic_launcher_background">#a3e635</color>
 
     <!-- Home-screen widget palette - mirrors StaxColors.dark 1:1
          (lib/ui/theme/app_colors.dart). Widgets are always dark-styled
