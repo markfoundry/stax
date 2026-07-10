@@ -12,6 +12,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/budget_ring.dart';
+import '../../widgets/pressable_scale.dart';
 import '../../widgets/progress_bar.dart';
 
 /// Budgets: an overall indigo ring (spent vs the overall monthly budget),
@@ -204,12 +205,19 @@ class _OverallBudgetCard extends StatelessWidget {
     final budgetAmount = overall?.budgetedPaise ?? 0;
     final hasBudget = budgetAmount > 0;
 
-    return GestureDetector(
-      onTap: onTap,
-      child: _Card(
-        child: hasBudget
-            ? _OverallBudgetContent(month: month, overall: overall!)
-            : const _NoOverallBudget(),
+    return PressableScale(
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
+          child: _Card(
+            child: hasBudget
+                ? _OverallBudgetContent(month: month, overall: overall!)
+                : const _NoOverallBudget(),
+          ),
+        ),
       ),
     );
   }
@@ -384,39 +392,46 @@ class _CategoryBudgetRow extends StatelessWidget {
       noteColor = colors.ink3;
     }
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return PressableScale(
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 9,
-                height: 9,
-                decoration: BoxDecoration(color: visual.color, shape: BoxShape.circle),
+              Row(
+                children: [
+                  Container(
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(color: visual.color, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      name,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: colors.ink),
+                    ),
+                  ),
+                  Text(
+                    '${formatRupees(budget.spentPaise)} / ${formatRupees(budget.budgetedPaise)}',
+                    style: tabularFigures(
+                      TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: figColor),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  name,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: colors.ink),
-                ),
-              ),
-              Text(
-                '${formatRupees(budget.spentPaise)} / ${formatRupees(budget.budgetedPaise)}',
-                style: tabularFigures(
-                  TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: figColor),
-                ),
-              ),
+              const SizedBox(height: 8),
+              ProgressBar(fraction: fraction, color: barColor, trackColor: colors.card2),
+              const SizedBox(height: 6),
+              Text(note, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: noteColor)),
             ],
           ),
-          const SizedBox(height: 8),
-          ProgressBar(fraction: fraction, color: barColor, trackColor: colors.card2),
-          const SizedBox(height: 6),
-          Text(note, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: noteColor)),
-        ],
+        ),
       ),
     );
   }
@@ -675,27 +690,29 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
                 decoration: const InputDecoration(prefixText: '₹ '),
               ),
               const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: Material(
-                  color: colors.brand,
-                  borderRadius: BorderRadius.circular(999),
-                  child: InkWell(
-                    onTap: _saving ? null : _save,
+              PressableScale(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Material(
+                    color: colors.brand,
                     borderRadius: BorderRadius.circular(999),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 15),
-                      child: Center(
-                        child: _saving
-                            ? SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: colors.brandOn),
-                              )
-                            : Text(
-                                _isEditing ? 'Save changes' : 'Add budget',
-                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: colors.brandOn),
-                              ),
+                    child: InkWell(
+                      onTap: _saving ? null : _save,
+                      borderRadius: BorderRadius.circular(999),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 15),
+                        child: Center(
+                          child: _saving
+                              ? SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: colors.brandOn),
+                                )
+                              : Text(
+                                  _isEditing ? 'Save changes' : 'Add budget',
+                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: colors.brandOn),
+                                ),
+                        ),
                       ),
                     ),
                   ),

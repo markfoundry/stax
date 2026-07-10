@@ -10,6 +10,7 @@ import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
 import '../../utils/formatters.dart';
+import '../../widgets/pressable_scale.dart';
 
 /// Full-screen "New entry" route (pushed from the bottom nav's Add button,
 /// not a persistent tab - it has its own close button, matching the
@@ -582,43 +583,50 @@ class _CategoryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final visual = categoryVisual(category, colors);
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 3),
-        decoration: BoxDecoration(
+    return PressableScale(
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
           borderRadius: BorderRadius.circular(14),
-          color: selected ? colors.brandSoft : Colors.transparent,
-          border: Border.all(
-            color: selected ? colors.brand : Colors.transparent,
-            width: 1.5,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              color: selected ? colors.brandSoft : Colors.transparent,
+              border: Border.all(
+                color: selected ? colors.brand : Colors.transparent,
+                width: 1.5,
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: tintOnCard(visual.color, colors.card),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(visual.icon, size: 19, color: visual.color),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  category.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color: selected ? colors.brand : colors.ink2,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: tintOnCard(visual.color, colors.card),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(visual.icon, size: 19, color: visual.color),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              category.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: selected ? colors.brand : colors.ink2,
-              ),
-            ),
-          ],
         ),
       ),
     );
@@ -641,42 +649,44 @@ class _SettingsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        child: Row(
-          children: [
-            Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                color: colors.card2,
-                borderRadius: BorderRadius.circular(9),
+    return PressableScale(
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: colors.card2,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(icon, size: 16, color: colors.ink2),
               ),
-              child: Icon(icon, size: 16, color: colors.ink2),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: colors.ink,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: colors.ink,
+                  ),
                 ),
               ),
-            ),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: colors.ink3,
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: colors.ink3,
+                ),
               ),
-            ),
-            Icon(Icons.chevron_right, size: 16, color: colors.ink3),
-          ],
+              Icon(Icons.chevron_right, size: 16, color: colors.ink3),
+            ],
+          ),
         ),
       ),
     );
@@ -763,42 +773,44 @@ class _SaveButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return SizedBox(
-      width: double.infinity,
-      child: Material(
-        color: colors.brand,
-        borderRadius: BorderRadius.circular(999),
-        child: InkWell(
-          key: const ValueKey('add-save-btn'),
-          onTap: saving ? null : onTap,
+    return PressableScale(
+      child: SizedBox(
+        width: double.infinity,
+        child: Material(
+          color: colors.brand,
           borderRadius: BorderRadius.circular(999),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 15),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (saving)
-                  SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: colors.brandOn,
+          child: InkWell(
+            key: const ValueKey('add-save-btn'),
+            onTap: saving ? null : onTap,
+            borderRadius: BorderRadius.circular(999),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 15),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (saving)
+                    SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: colors.brandOn,
+                      ),
+                    )
+                  else ...[
+                    Icon(Icons.check, size: 18, color: colors.brandOn),
+                    const SizedBox(width: 8),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: colors.brandOn,
+                      ),
                     ),
-                  )
-                else ...[
-                  Icon(Icons.check, size: 18, color: colors.brandOn),
-                  const SizedBox(width: 8),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: colors.brandOn,
-                    ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

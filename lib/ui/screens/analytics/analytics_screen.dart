@@ -43,14 +43,24 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
               onChanged: (t) => setState(() => _type = t),
             ),
             const SizedBox(height: 14),
-            _TrendCard(month: month, type: _type),
-            const SizedBox(height: 12),
-            _StatTilesRow(month: month, type: _type),
-            _SectionHeader(
-              title: 'By category',
-              trailing: formatRupees(totalAsync.value ?? 0),
+            // Keyed by _type so switching Spending/Income eases the trend,
+            // stats and category breakdown in together instead of jump-cutting.
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              child: Column(
+                key: ValueKey(_type),
+                children: [
+                  _TrendCard(month: month, type: _type),
+                  const SizedBox(height: 12),
+                  _StatTilesRow(month: month, type: _type),
+                  _SectionHeader(
+                    title: 'By category',
+                    trailing: formatRupees(totalAsync.value ?? 0),
+                  ),
+                  _CategoryBreakdownCard(month: month, type: _type),
+                ],
+              ),
             ),
-            _CategoryBreakdownCard(month: month, type: _type),
           ],
         ),
       ),

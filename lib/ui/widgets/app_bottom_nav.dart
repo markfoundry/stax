@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'pressable_scale.dart';
 
 enum AppTab { home, transactions, stats, budget }
 
@@ -85,23 +86,31 @@ class _NavItem extends StatelessWidget {
     final colors = context.colors;
     final color = selected ? colors.brand : colors.ink3;
     return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 22, color: color),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                fontFamily: 'Nunito',
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                color: color,
+      child: PressableScale(
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TweenAnimationBuilder<Color?>(
+                tween: ColorTween(end: color),
+                duration: const Duration(milliseconds: 200),
+                builder: (context, animatedColor, _) =>
+                    Icon(icon, size: 22, color: animatedColor),
               ),
-            ),
-          ],
+              const SizedBox(height: 3),
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 200),
+                style: TextStyle(
+                  fontFamily: 'Nunito',
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                ),
+                child: Text(label),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -117,29 +126,32 @@ class _AddNavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Expanded(
-      child: InkWell(
-        key: const ValueKey('nav-add-item'),
-        onTap: onTap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(color: colors.brand, shape: BoxShape.circle),
-              child: Icon(Icons.add, size: 20, color: colors.brandOn),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              'Add',
-              style: TextStyle(
-                fontFamily: 'Nunito',
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                color: colors.brand,
+      child: PressableScale(
+        scale: 0.90,
+        child: InkWell(
+          key: const ValueKey('nav-add-item'),
+          onTap: onTap,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(color: colors.brand, shape: BoxShape.circle),
+                child: Icon(Icons.add, size: 20, color: colors.brandOn),
               ),
-            ),
-          ],
+              const SizedBox(height: 3),
+              Text(
+                'Add',
+                style: TextStyle(
+                  fontFamily: 'Nunito',
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: colors.brand,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

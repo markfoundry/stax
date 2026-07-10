@@ -134,29 +134,40 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   children: [
                     _SummaryStrip(spent: spentTotal, received: receivedTotal),
                     const SizedBox(height: 14),
-                    if (filtered.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 48),
-                        child: Center(
-                          child: Text(
-                            all.isEmpty
-                                ? 'No transactions yet'
-                                : 'No transactions match your search',
-                            style: TextStyle(
-                              color: colors.ink3,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      )
-                    else
-                      for (final day in groups.keys)
-                        _DayGroup(
-                          day: day,
-                          transactions: groups[day]!,
-                          categoriesById: categoriesById,
-                          accountsById: accountsById,
-                        ),
+                    // Keyed by filter only (not the search query) so tapping
+                    // All/Expense/Income eases the re-sort in, but typing in
+                    // the search box still updates every keystroke instantly.
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      child: Column(
+                        key: ValueKey(_filter),
+                        children: [
+                          if (filtered.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 48),
+                              child: Center(
+                                child: Text(
+                                  all.isEmpty
+                                      ? 'No transactions yet'
+                                      : 'No transactions match your search',
+                                  style: TextStyle(
+                                    color: colors.ink3,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            for (final day in groups.keys)
+                              _DayGroup(
+                                day: day,
+                                transactions: groups[day]!,
+                                categoriesById: categoriesById,
+                                accountsById: accountsById,
+                              ),
+                        ],
+                      ),
+                    ),
                   ],
                 );
               },

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/pressable_scale.dart';
 import 'categories_screen.dart';
 import 'recurring_entries_screen.dart';
 
@@ -208,34 +209,36 @@ class _SettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        child: Row(
-          children: [
-            Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(color: colors.card2, borderRadius: BorderRadius.circular(9)),
-              child: Icon(icon, size: 16, color: colors.ink2),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.ink),
+    return PressableScale(
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(color: colors.card2, borderRadius: BorderRadius.circular(9)),
+                child: Icon(icon, size: 16, color: colors.ink2),
               ),
-            ),
-            if (value.isNotEmpty) ...[
-              Text(
-                value,
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.ink3),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.ink),
+                ),
               ),
-              const SizedBox(width: 4),
+              if (value.isNotEmpty) ...[
+                Text(
+                  value,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.ink3),
+                ),
+                const SizedBox(width: 4),
+              ],
+              Icon(Icons.chevron_right, size: 16, color: colors.ink3),
             ],
-            Icon(Icons.chevron_right, size: 16, color: colors.ink3),
-          ],
+          ),
         ),
       ),
     );
