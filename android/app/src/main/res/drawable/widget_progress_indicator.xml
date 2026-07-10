@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Custom track+fill for the "This Month" widget's slim ProgressBar -
+     the standard layer-list recipe for recoloring a horizontal ProgressBar,
+     since RemoteViews can't host the app's own Flutter ProgressBar widget.
+     Colors match colors.dataTrack / colors.data (StaxColors.dark) - the
+     same indigo used for the in-app spent-vs-budget ring. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/stax_data_track" />
+            <corners android:radius="4dp" />
+        </shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <clip
+            android:clipOrientation="horizontal"
+            android:gravity="start">
+            <shape android:shape="rectangle">
+                <solid android:color="@color/stax_data" />
+                <corners android:radius="4dp" />
+            </shape>
+        </clip>
+    </item>
+</layer-list>

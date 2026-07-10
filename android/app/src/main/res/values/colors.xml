@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#131418</color>
+
+    <!-- Home-screen widget palette - mirrors StaxColors.dark 1:1
+         (lib/ui/theme/app_colors.dart). Widgets are always dark-styled
+         regardless of system light/dark mode, same as the rest of the
+         Stax brand surface. -->
+    <color name="stax_card">#1C1D23</color>
+    <color name="stax_line2">#212228</color>
+    <color name="stax_ink">#F2F2EE</color>
+    <color name="stax_ink2">#B0B0B8</color>
+    <color name="stax_ink3">#7F7F88</color>
+    <color name="stax_brand">#A3E635</color>
+    <color name="stax_data">#8983F2</color>
+    <color name="stax_data_track">#232340</color>
+    <color name="stax_crit">#E66767</color>
 </resources>
