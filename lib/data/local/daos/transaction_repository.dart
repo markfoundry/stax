@@ -39,6 +39,33 @@ class TransactionRepository extends DatabaseAccessor<AppDatabase>
   Future<int> deleteTransaction(int id) =>
       (delete(transactions)..where((t) => t.id.equals(id))).go();
 
+  /// [create] plus setting [tagIds] on the new row, in one drift transaction
+  /// (via [attachedDatabase.tagRepository] - drift routes DAO calls made
+  /// inside a transaction() callback through the same connection, so this
+  /// stays atomic without duplicating TagRepository.setTagsForTransaction's
+  /// logic here). Backs AddScreen's save, the only place a transaction is
+  /// created with user-picked tags.
+  Future<int> createWithTags(TransactionsCompanion entry, List<int> tagIds) {
+    return transaction(() async {
+      final id = await create(entry);
+      await attachedDatabase.tagRepository.setTagsForTransaction(id, tagIds);
+      return id;
+    });
+  }
+
+  /// [updateTransaction] plus replacing [id]'s tags with [tagIds] - the
+  /// edit-mode counterpart to [createWithTags].
+  Future<void> updateTransactionWithTags(
+    int id,
+    TransactionsCompanion entry,
+    List<int> tagIds,
+  ) {
+    return transaction(() async {
+      await updateTransaction(id, entry);
+      await attachedDatabase.tagRepository.setTagsForTransaction(id, tagIds);
+    });
+  }
+
   /// All transactions that occurred in [year]-[month], newest first.
   /// Backs the Transactions list screen.
   Stream<List<Transaction>> transactionsForMonth(int year, int month) {
