@@ -14,6 +14,7 @@ import '../../widgets/currency_picker_sheet.dart';
 import '../../widgets/pressable_scale.dart';
 import '../profile/profile_screen.dart';
 import 'categories_screen.dart';
+import 'monthly_report_sheet.dart';
 import 'recurring_entries_screen.dart';
 
 /// Settings: a Profile entry, currency + month-start pickers, a working
@@ -102,6 +103,13 @@ class SettingsScreen extends ConsumerWidget {
                   label: 'Export CSV',
                   value: '',
                   onTap: () => _exportCsv(context, ref),
+                ),
+                _SettingsTile(
+                  key: const ValueKey('settings-export-pdf-report'),
+                  icon: Icons.picture_as_pdf_outlined,
+                  label: 'Export monthly report (PDF)',
+                  value: '',
+                  onTap: () => _exportMonthlyReport(context),
                 ),
                 _SettingsTile(
                   key: const ValueKey('settings-import-csv'),
@@ -529,6 +537,17 @@ Future<void> _exportCsv(BuildContext context, WidgetRef ref) async {
   } catch (e) {
     if (context.mounted) _toast(context, 'Export failed: $e');
   }
+}
+
+/// Opens the month-picker + include-transactions sheet for the analytics
+/// PDF report - see monthly_report_sheet.dart for the actual generate flow.
+void _exportMonthlyReport(BuildContext context) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => const MonthlyReportSheet(),
+  );
 }
 
 void _showBackupSheet(BuildContext context, WidgetRef ref) {
