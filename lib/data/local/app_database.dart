@@ -52,7 +52,7 @@ class AppDatabase extends _$AppDatabase {
   final bool seedOnCreate;
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -67,6 +67,11 @@ class AppDatabase extends _$AppDatabase {
       if (from < 2) {
         await m.createTable(settings);
         await settingsRepository.ensureDefaultRow();
+      }
+      if (from < 3) {
+        await m.addColumn(settings, settings.budgetAlertsEnabled);
+        await m.addColumn(settings, settings.billRemindersEnabled);
+        await m.addColumn(settings, settings.billReminderLeadDays);
       }
     },
     beforeOpen: (details) async {

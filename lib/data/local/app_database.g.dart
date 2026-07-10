@@ -3282,6 +3282,45 @@ class $SettingsTable extends Settings
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _budgetAlertsEnabledMeta =
+      const VerificationMeta('budgetAlertsEnabled');
+  @override
+  late final GeneratedColumn<bool> budgetAlertsEnabled = GeneratedColumn<bool>(
+    'budget_alerts_enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("budget_alerts_enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _billRemindersEnabledMeta =
+      const VerificationMeta('billRemindersEnabled');
+  @override
+  late final GeneratedColumn<bool> billRemindersEnabled = GeneratedColumn<bool>(
+    'bill_reminders_enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("bill_reminders_enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _billReminderLeadDaysMeta =
+      const VerificationMeta('billReminderLeadDays');
+  @override
+  late final GeneratedColumn<int> billReminderLeadDays = GeneratedColumn<int>(
+    'bill_reminder_lead_days',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3290,6 +3329,9 @@ class $SettingsTable extends Settings
     monthStartDay,
     themeMode,
     onboardingComplete,
+    budgetAlertsEnabled,
+    billRemindersEnabled,
+    billReminderLeadDays,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3348,6 +3390,33 @@ class $SettingsTable extends Settings
         ),
       );
     }
+    if (data.containsKey('budget_alerts_enabled')) {
+      context.handle(
+        _budgetAlertsEnabledMeta,
+        budgetAlertsEnabled.isAcceptableOrUnknown(
+          data['budget_alerts_enabled']!,
+          _budgetAlertsEnabledMeta,
+        ),
+      );
+    }
+    if (data.containsKey('bill_reminders_enabled')) {
+      context.handle(
+        _billRemindersEnabledMeta,
+        billRemindersEnabled.isAcceptableOrUnknown(
+          data['bill_reminders_enabled']!,
+          _billRemindersEnabledMeta,
+        ),
+      );
+    }
+    if (data.containsKey('bill_reminder_lead_days')) {
+      context.handle(
+        _billReminderLeadDaysMeta,
+        billReminderLeadDays.isAcceptableOrUnknown(
+          data['bill_reminder_lead_days']!,
+          _billReminderLeadDaysMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3381,6 +3450,18 @@ class $SettingsTable extends Settings
         DriftSqlType.bool,
         data['${effectivePrefix}onboarding_complete'],
       )!,
+      budgetAlertsEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}budget_alerts_enabled'],
+      )!,
+      billRemindersEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}bill_reminders_enabled'],
+      )!,
+      billReminderLeadDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}bill_reminder_lead_days'],
+      )!,
     );
   }
 
@@ -3401,6 +3482,15 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
   /// `'system' | 'light' | 'dark'`.
   final String themeMode;
   final bool onboardingComplete;
+
+  /// Whether an over-budget notification fires when a budget is exceeded.
+  final bool budgetAlertsEnabled;
+
+  /// Whether upcoming recurring bills get a reminder notification.
+  final bool billRemindersEnabled;
+
+  /// How many days before a bill is due its reminder notification fires.
+  final int billReminderLeadDays;
   const AppSettings({
     required this.id,
     this.displayName,
@@ -3408,6 +3498,9 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
     required this.monthStartDay,
     required this.themeMode,
     required this.onboardingComplete,
+    required this.budgetAlertsEnabled,
+    required this.billRemindersEnabled,
+    required this.billReminderLeadDays,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3420,6 +3513,9 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
     map['month_start_day'] = Variable<int>(monthStartDay);
     map['theme_mode'] = Variable<String>(themeMode);
     map['onboarding_complete'] = Variable<bool>(onboardingComplete);
+    map['budget_alerts_enabled'] = Variable<bool>(budgetAlertsEnabled);
+    map['bill_reminders_enabled'] = Variable<bool>(billRemindersEnabled);
+    map['bill_reminder_lead_days'] = Variable<int>(billReminderLeadDays);
     return map;
   }
 
@@ -3433,6 +3529,9 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
       monthStartDay: Value(monthStartDay),
       themeMode: Value(themeMode),
       onboardingComplete: Value(onboardingComplete),
+      budgetAlertsEnabled: Value(budgetAlertsEnabled),
+      billRemindersEnabled: Value(billRemindersEnabled),
+      billReminderLeadDays: Value(billReminderLeadDays),
     );
   }
 
@@ -3448,6 +3547,15 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
       monthStartDay: serializer.fromJson<int>(json['monthStartDay']),
       themeMode: serializer.fromJson<String>(json['themeMode']),
       onboardingComplete: serializer.fromJson<bool>(json['onboardingComplete']),
+      budgetAlertsEnabled: serializer.fromJson<bool>(
+        json['budgetAlertsEnabled'],
+      ),
+      billRemindersEnabled: serializer.fromJson<bool>(
+        json['billRemindersEnabled'],
+      ),
+      billReminderLeadDays: serializer.fromJson<int>(
+        json['billReminderLeadDays'],
+      ),
     );
   }
   @override
@@ -3460,6 +3568,9 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
       'monthStartDay': serializer.toJson<int>(monthStartDay),
       'themeMode': serializer.toJson<String>(themeMode),
       'onboardingComplete': serializer.toJson<bool>(onboardingComplete),
+      'budgetAlertsEnabled': serializer.toJson<bool>(budgetAlertsEnabled),
+      'billRemindersEnabled': serializer.toJson<bool>(billRemindersEnabled),
+      'billReminderLeadDays': serializer.toJson<int>(billReminderLeadDays),
     };
   }
 
@@ -3470,6 +3581,9 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
     int? monthStartDay,
     String? themeMode,
     bool? onboardingComplete,
+    bool? budgetAlertsEnabled,
+    bool? billRemindersEnabled,
+    int? billReminderLeadDays,
   }) => AppSettings(
     id: id ?? this.id,
     displayName: displayName.present ? displayName.value : this.displayName,
@@ -3477,6 +3591,9 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
     monthStartDay: monthStartDay ?? this.monthStartDay,
     themeMode: themeMode ?? this.themeMode,
     onboardingComplete: onboardingComplete ?? this.onboardingComplete,
+    budgetAlertsEnabled: budgetAlertsEnabled ?? this.budgetAlertsEnabled,
+    billRemindersEnabled: billRemindersEnabled ?? this.billRemindersEnabled,
+    billReminderLeadDays: billReminderLeadDays ?? this.billReminderLeadDays,
   );
   AppSettings copyWithCompanion(SettingsCompanion data) {
     return AppSettings(
@@ -3494,6 +3611,15 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
       onboardingComplete: data.onboardingComplete.present
           ? data.onboardingComplete.value
           : this.onboardingComplete,
+      budgetAlertsEnabled: data.budgetAlertsEnabled.present
+          ? data.budgetAlertsEnabled.value
+          : this.budgetAlertsEnabled,
+      billRemindersEnabled: data.billRemindersEnabled.present
+          ? data.billRemindersEnabled.value
+          : this.billRemindersEnabled,
+      billReminderLeadDays: data.billReminderLeadDays.present
+          ? data.billReminderLeadDays.value
+          : this.billReminderLeadDays,
     );
   }
 
@@ -3505,7 +3631,10 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
           ..write('currencyCode: $currencyCode, ')
           ..write('monthStartDay: $monthStartDay, ')
           ..write('themeMode: $themeMode, ')
-          ..write('onboardingComplete: $onboardingComplete')
+          ..write('onboardingComplete: $onboardingComplete, ')
+          ..write('budgetAlertsEnabled: $budgetAlertsEnabled, ')
+          ..write('billRemindersEnabled: $billRemindersEnabled, ')
+          ..write('billReminderLeadDays: $billReminderLeadDays')
           ..write(')'))
         .toString();
   }
@@ -3518,6 +3647,9 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
     monthStartDay,
     themeMode,
     onboardingComplete,
+    budgetAlertsEnabled,
+    billRemindersEnabled,
+    billReminderLeadDays,
   );
   @override
   bool operator ==(Object other) =>
@@ -3528,7 +3660,10 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
           other.currencyCode == this.currencyCode &&
           other.monthStartDay == this.monthStartDay &&
           other.themeMode == this.themeMode &&
-          other.onboardingComplete == this.onboardingComplete);
+          other.onboardingComplete == this.onboardingComplete &&
+          other.budgetAlertsEnabled == this.budgetAlertsEnabled &&
+          other.billRemindersEnabled == this.billRemindersEnabled &&
+          other.billReminderLeadDays == this.billReminderLeadDays);
 }
 
 class SettingsCompanion extends UpdateCompanion<AppSettings> {
@@ -3538,6 +3673,9 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
   final Value<int> monthStartDay;
   final Value<String> themeMode;
   final Value<bool> onboardingComplete;
+  final Value<bool> budgetAlertsEnabled;
+  final Value<bool> billRemindersEnabled;
+  final Value<int> billReminderLeadDays;
   const SettingsCompanion({
     this.id = const Value.absent(),
     this.displayName = const Value.absent(),
@@ -3545,6 +3683,9 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
     this.monthStartDay = const Value.absent(),
     this.themeMode = const Value.absent(),
     this.onboardingComplete = const Value.absent(),
+    this.budgetAlertsEnabled = const Value.absent(),
+    this.billRemindersEnabled = const Value.absent(),
+    this.billReminderLeadDays = const Value.absent(),
   });
   SettingsCompanion.insert({
     this.id = const Value.absent(),
@@ -3553,6 +3694,9 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
     this.monthStartDay = const Value.absent(),
     this.themeMode = const Value.absent(),
     this.onboardingComplete = const Value.absent(),
+    this.budgetAlertsEnabled = const Value.absent(),
+    this.billRemindersEnabled = const Value.absent(),
+    this.billReminderLeadDays = const Value.absent(),
   });
   static Insertable<AppSettings> custom({
     Expression<int>? id,
@@ -3561,6 +3705,9 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
     Expression<int>? monthStartDay,
     Expression<String>? themeMode,
     Expression<bool>? onboardingComplete,
+    Expression<bool>? budgetAlertsEnabled,
+    Expression<bool>? billRemindersEnabled,
+    Expression<int>? billReminderLeadDays,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -3569,6 +3716,12 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
       if (monthStartDay != null) 'month_start_day': monthStartDay,
       if (themeMode != null) 'theme_mode': themeMode,
       if (onboardingComplete != null) 'onboarding_complete': onboardingComplete,
+      if (budgetAlertsEnabled != null)
+        'budget_alerts_enabled': budgetAlertsEnabled,
+      if (billRemindersEnabled != null)
+        'bill_reminders_enabled': billRemindersEnabled,
+      if (billReminderLeadDays != null)
+        'bill_reminder_lead_days': billReminderLeadDays,
     });
   }
 
@@ -3579,6 +3732,9 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
     Value<int>? monthStartDay,
     Value<String>? themeMode,
     Value<bool>? onboardingComplete,
+    Value<bool>? budgetAlertsEnabled,
+    Value<bool>? billRemindersEnabled,
+    Value<int>? billReminderLeadDays,
   }) {
     return SettingsCompanion(
       id: id ?? this.id,
@@ -3587,6 +3743,9 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
       monthStartDay: monthStartDay ?? this.monthStartDay,
       themeMode: themeMode ?? this.themeMode,
       onboardingComplete: onboardingComplete ?? this.onboardingComplete,
+      budgetAlertsEnabled: budgetAlertsEnabled ?? this.budgetAlertsEnabled,
+      billRemindersEnabled: billRemindersEnabled ?? this.billRemindersEnabled,
+      billReminderLeadDays: billReminderLeadDays ?? this.billReminderLeadDays,
     );
   }
 
@@ -3611,6 +3770,19 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
     if (onboardingComplete.present) {
       map['onboarding_complete'] = Variable<bool>(onboardingComplete.value);
     }
+    if (budgetAlertsEnabled.present) {
+      map['budget_alerts_enabled'] = Variable<bool>(budgetAlertsEnabled.value);
+    }
+    if (billRemindersEnabled.present) {
+      map['bill_reminders_enabled'] = Variable<bool>(
+        billRemindersEnabled.value,
+      );
+    }
+    if (billReminderLeadDays.present) {
+      map['bill_reminder_lead_days'] = Variable<int>(
+        billReminderLeadDays.value,
+      );
+    }
     return map;
   }
 
@@ -3622,7 +3794,10 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
           ..write('currencyCode: $currencyCode, ')
           ..write('monthStartDay: $monthStartDay, ')
           ..write('themeMode: $themeMode, ')
-          ..write('onboardingComplete: $onboardingComplete')
+          ..write('onboardingComplete: $onboardingComplete, ')
+          ..write('budgetAlertsEnabled: $budgetAlertsEnabled, ')
+          ..write('billRemindersEnabled: $billRemindersEnabled, ')
+          ..write('billReminderLeadDays: $billReminderLeadDays')
           ..write(')'))
         .toString();
   }
@@ -7000,6 +7175,9 @@ typedef $$SettingsTableCreateCompanionBuilder =
       Value<int> monthStartDay,
       Value<String> themeMode,
       Value<bool> onboardingComplete,
+      Value<bool> budgetAlertsEnabled,
+      Value<bool> billRemindersEnabled,
+      Value<int> billReminderLeadDays,
     });
 typedef $$SettingsTableUpdateCompanionBuilder =
     SettingsCompanion Function({
@@ -7009,6 +7187,9 @@ typedef $$SettingsTableUpdateCompanionBuilder =
       Value<int> monthStartDay,
       Value<String> themeMode,
       Value<bool> onboardingComplete,
+      Value<bool> budgetAlertsEnabled,
+      Value<bool> billRemindersEnabled,
+      Value<int> billReminderLeadDays,
     });
 
 class $$SettingsTableFilterComposer
@@ -7047,6 +7228,21 @@ class $$SettingsTableFilterComposer
 
   ColumnFilters<bool> get onboardingComplete => $composableBuilder(
     column: $table.onboardingComplete,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get budgetAlertsEnabled => $composableBuilder(
+    column: $table.budgetAlertsEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get billRemindersEnabled => $composableBuilder(
+    column: $table.billRemindersEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get billReminderLeadDays => $composableBuilder(
+    column: $table.billReminderLeadDays,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -7089,6 +7285,21 @@ class $$SettingsTableOrderingComposer
     column: $table.onboardingComplete,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get budgetAlertsEnabled => $composableBuilder(
+    column: $table.budgetAlertsEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get billRemindersEnabled => $composableBuilder(
+    column: $table.billRemindersEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get billReminderLeadDays => $composableBuilder(
+    column: $table.billReminderLeadDays,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SettingsTableAnnotationComposer
@@ -7123,6 +7334,21 @@ class $$SettingsTableAnnotationComposer
 
   GeneratedColumn<bool> get onboardingComplete => $composableBuilder(
     column: $table.onboardingComplete,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get budgetAlertsEnabled => $composableBuilder(
+    column: $table.budgetAlertsEnabled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get billRemindersEnabled => $composableBuilder(
+    column: $table.billRemindersEnabled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get billReminderLeadDays => $composableBuilder(
+    column: $table.billReminderLeadDays,
     builder: (column) => column,
   );
 }
@@ -7164,6 +7390,9 @@ class $$SettingsTableTableManager
                 Value<int> monthStartDay = const Value.absent(),
                 Value<String> themeMode = const Value.absent(),
                 Value<bool> onboardingComplete = const Value.absent(),
+                Value<bool> budgetAlertsEnabled = const Value.absent(),
+                Value<bool> billRemindersEnabled = const Value.absent(),
+                Value<int> billReminderLeadDays = const Value.absent(),
               }) => SettingsCompanion(
                 id: id,
                 displayName: displayName,
@@ -7171,6 +7400,9 @@ class $$SettingsTableTableManager
                 monthStartDay: monthStartDay,
                 themeMode: themeMode,
                 onboardingComplete: onboardingComplete,
+                budgetAlertsEnabled: budgetAlertsEnabled,
+                billRemindersEnabled: billRemindersEnabled,
+                billReminderLeadDays: billReminderLeadDays,
               ),
           createCompanionCallback:
               ({
@@ -7180,6 +7412,9 @@ class $$SettingsTableTableManager
                 Value<int> monthStartDay = const Value.absent(),
                 Value<String> themeMode = const Value.absent(),
                 Value<bool> onboardingComplete = const Value.absent(),
+                Value<bool> budgetAlertsEnabled = const Value.absent(),
+                Value<bool> billRemindersEnabled = const Value.absent(),
+                Value<int> billReminderLeadDays = const Value.absent(),
               }) => SettingsCompanion.insert(
                 id: id,
                 displayName: displayName,
@@ -7187,6 +7422,9 @@ class $$SettingsTableTableManager
                 monthStartDay: monthStartDay,
                 themeMode: themeMode,
                 onboardingComplete: onboardingComplete,
+                budgetAlertsEnabled: budgetAlertsEnabled,
+                billRemindersEnabled: billRemindersEnabled,
+                billReminderLeadDays: billReminderLeadDays,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))

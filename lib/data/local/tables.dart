@@ -186,6 +186,18 @@ class Settings extends Table {
   BoolColumn get onboardingComplete =>
       boolean().withDefault(const Constant(false))();
 
+  /// Whether an over-budget notification fires when a budget is exceeded.
+  BoolColumn get budgetAlertsEnabled =>
+      boolean().withDefault(const Constant(true))();
+
+  /// Whether upcoming recurring bills get a reminder notification.
+  BoolColumn get billRemindersEnabled =>
+      boolean().withDefault(const Constant(true))();
+
+  /// How many days before a bill is due its reminder notification fires.
+  IntColumn get billReminderLeadDays =>
+      integer().withDefault(const Constant(1))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
