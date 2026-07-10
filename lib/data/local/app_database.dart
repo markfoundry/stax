@@ -9,6 +9,7 @@ import 'daos/account_repository.dart';
 import 'daos/budget_repository.dart';
 import 'daos/category_repository.dart';
 import 'daos/recurring_rule_repository.dart';
+import 'daos/savings_goal_repository.dart';
 import 'daos/settings_repository.dart';
 import 'daos/transaction_repository.dart';
 import 'enums.dart';
@@ -38,6 +39,7 @@ part 'app_database.g.dart';
     BudgetRepository,
     RecurringRuleRepository,
     SettingsRepository,
+    SavingsGoalRepository,
   ],
 )
 class AppDatabase extends _$AppDatabase {
