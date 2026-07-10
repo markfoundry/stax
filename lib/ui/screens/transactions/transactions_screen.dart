@@ -4,9 +4,11 @@ import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 
 import '../../../state/database_providers.dart';
+import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
+import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/confirm_dialog.dart';
@@ -19,8 +21,7 @@ class TransactionsScreen extends ConsumerStatefulWidget {
   const TransactionsScreen({super.key});
 
   @override
-  ConsumerState<TransactionsScreen> createState() =>
-      _TransactionsScreenState();
+  ConsumerState<TransactionsScreen> createState() => _TransactionsScreenState();
 }
 
 class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
@@ -42,9 +43,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   }
 
   void _openEdit(Transaction transaction) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => AddScreen(editing: transaction)),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => AddScreen(editing: transaction)));
   }
 
   void _deleteTransaction(Transaction transaction) {
@@ -58,6 +59,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final allAsync = ref.watch(allTransactionsProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
     final accountsAsync = ref.watch(accountsProvider);
+    final currency = ref.watch(activeCurrencyProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Transactions')),
@@ -160,7 +162,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                   children: [
-                    _SummaryStrip(spent: spentTotal, received: receivedTotal),
+                    _SummaryStrip(
+                      spent: spentTotal,
+                      received: receivedTotal,
+                      currency: currency,
+                    ),
                     const SizedBox(height: 14),
                     // Keyed by filter only (not the search query) so tapping
                     // All/Expense/Income eases the re-sort in, but typing in
@@ -197,6 +203,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                 accountsById: accountsById,
                                 onTapTransaction: _openEdit,
                                 onDeleteTransaction: _deleteTransaction,
+                                currency: currency,
                               ),
                         ],
                       ),
@@ -215,8 +222,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 class _SummaryStrip extends StatelessWidget {
   final int spent;
   final int received;
+  final Currency currency;
 
-  const _SummaryStrip({required this.spent, required this.received});
+  const _SummaryStrip({
+    required this.spent,
+    required this.received,
+    required this.currency,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -237,7 +249,7 @@ class _SummaryStrip extends StatelessWidget {
                 _label('Spent', colors),
                 const SizedBox(height: 3),
                 Text(
-                  formatRupees(spent),
+                  formatRupees(spent, currency: currency),
                   style: tabularFigures(
                     TextStyle(
                       fontSize: 17,
@@ -255,7 +267,7 @@ class _SummaryStrip extends StatelessWidget {
               _label('Received', colors),
               const SizedBox(height: 3),
               Text(
-                formatRupees(received),
+                formatRupees(received, currency: currency),
                 style: tabularFigures(
                   TextStyle(
                     fontSize: 17,
@@ -289,6 +301,7 @@ class _DayGroup extends StatelessWidget {
   final Map<int, Account> accountsById;
   final ValueChanged<Transaction> onTapTransaction;
   final ValueChanged<Transaction> onDeleteTransaction;
+  final Currency currency;
 
   const _DayGroup({
     required this.day,
@@ -297,6 +310,7 @@ class _DayGroup extends StatelessWidget {
     required this.accountsById,
     required this.onTapTransaction,
     required this.onDeleteTransaction,
+    required this.currency,
   });
 
   @override
@@ -326,7 +340,11 @@ class _DayGroup extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  formatSignedRupees(net.abs(), isIncome: net >= 0),
+                  formatSignedRupees(
+                    net.abs(),
+                    isIncome: net >= 0,
+                    currency: currency,
+                  ),
                   style: tabularFigures(
                     TextStyle(
                       fontSize: 12,
@@ -360,6 +378,7 @@ class _DayGroup extends StatelessWidget {
                             : accountsById[transactions[i].accountId],
                         onTap: () => onTapTransaction(transactions[i]),
                         onDelete: () => onDeleteTransaction(transactions[i]),
+                        currency: currency,
                       ),
                     ],
                   ),
@@ -381,6 +400,7 @@ class _DismissibleTxnRow extends StatelessWidget {
   final Account? account;
   final VoidCallback onTap;
   final VoidCallback onDelete;
+  final Currency currency;
 
   const _DismissibleTxnRow({
     required this.transaction,
@@ -388,6 +408,7 @@ class _DismissibleTxnRow extends StatelessWidget {
     required this.account,
     required this.onTap,
     required this.onDelete,
+    required this.currency,
   });
 
   @override
@@ -399,7 +420,8 @@ class _DismissibleTxnRow extends StatelessWidget {
       confirmDismiss: (_) => showConfirmDialog(
         context,
         title: 'Delete this entry?',
-        message: 'This transaction will be permanently removed. This cannot be undone.',
+        message:
+            'This transaction will be permanently removed. This cannot be undone.',
       ),
       onDismissed: (_) => onDelete(),
       background: Container(
@@ -416,6 +438,7 @@ class _DismissibleTxnRow extends StatelessWidget {
         category: category,
         account: account,
         onTap: onTap,
+        currency: currency,
       ),
     );
   }
@@ -426,12 +449,14 @@ class _TxnRow extends StatelessWidget {
   final Category? category;
   final Account? account;
   final VoidCallback onTap;
+  final Currency currency;
 
   const _TxnRow({
     required this.transaction,
     this.category,
     this.account,
     required this.onTap,
+    required this.currency,
   });
 
   @override
@@ -493,7 +518,11 @@ class _TxnRow extends StatelessWidget {
                 ),
               ),
               Text(
-                formatSignedRupees(transaction.amountPaise, isIncome: isIncome),
+                formatSignedRupees(
+                  transaction.amountPaise,
+                  isIncome: isIncome,
+                  currency: currency,
+                ),
                 style: tabularFigures(
                   TextStyle(
                     fontSize: 14.5,

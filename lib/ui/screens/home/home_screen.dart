@@ -4,14 +4,18 @@ import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/data/local/models/query_results.dart';
 
+import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
+import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/budget_ring.dart';
 import '../../widgets/category_donut.dart';
 import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/pressable_scale.dart';
+import '../profile/profile_screen.dart';
 import '../settings/settings_screen.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -63,14 +67,17 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-class _Header extends StatelessWidget {
+class _Header extends ConsumerWidget {
   final MonthKey month;
 
   const _Header({required this.month});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final name = ref.watch(settingsProvider).value?.displayName?.trim();
+    final hasName = name != null && name.isNotEmpty;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
       child: Row(
@@ -104,24 +111,38 @@ class _Header extends StatelessWidget {
                 const SizedBox(height: 5),
                 Row(
                   children: [
-                    CircleAvatar(
-                      radius: 15,
-                      backgroundColor: colors.brand,
-                      // Placeholder greeting: there's no user-profile /
-                      // display-name setting yet (Settings is a phase-2
-                      // stub), so this is static for now.
-                      child: Text(
-                        'P',
-                        style: TextStyle(
-                          color: colors.brandOn,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
+                    PressableScale(
+                      child: InkWell(
+                        key: const ValueKey('home-profile-avatar'),
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const ProfileScreen(),
+                          ),
+                        ),
+                        child: CircleAvatar(
+                          radius: 15,
+                          backgroundColor: colors.brand,
+                          child: hasName
+                              ? Text(
+                                  name[0].toUpperCase(),
+                                  style: TextStyle(
+                                    color: colors.brandOn,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13,
+                                  ),
+                                )
+                              : Icon(
+                                  Icons.person,
+                                  size: 15,
+                                  color: colors.brandOn,
+                                ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 9),
                     Text(
-                      'Hi Priyanshu',
+                      hasName ? 'Hi, $name' : 'Hi there',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -136,9 +157,9 @@ class _Header extends StatelessWidget {
           IconButton(
             tooltip: 'Settings',
             icon: const Icon(Icons.settings_outlined),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            ),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
           ),
         ],
       ),
@@ -151,11 +172,7 @@ class _SectionHeader extends StatelessWidget {
   final String action;
   final VoidCallback? onTap;
 
-  const _SectionHeader({
-    required this.title,
-    required this.action,
-    this.onTap,
-  });
+  const _SectionHeader({required this.title, required this.action, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -200,6 +217,7 @@ class _HeroCard extends ConsumerWidget {
     final spentAsync = ref.watch(totalSpentForMonthProvider(month));
     final incomeAsync = ref.watch(totalIncomeForMonthProvider(month));
     final budgetsAsync = ref.watch(budgetVsSpentForMonthProvider(month));
+    final currency = ref.watch(activeCurrencyProvider);
 
     final firstLoad =
         (spentAsync.isLoading && !spentAsync.hasValue) ||
@@ -217,6 +235,7 @@ class _HeroCard extends ConsumerWidget {
               spent: spentAsync.value ?? 0,
               income: incomeAsync.value ?? 0,
               budgets: budgetsAsync.value ?? const <BudgetVsSpent>[],
+              currency: currency,
             ),
     );
     return card;
@@ -228,12 +247,14 @@ class _HeroCardContent extends StatelessWidget {
   final int spent;
   final int income;
   final List<BudgetVsSpent> budgets;
+  final Currency currency;
 
   const _HeroCardContent({
     required this.month,
     required this.spent,
     required this.income,
     required this.budgets,
+    required this.currency,
   });
 
   @override
@@ -281,6 +302,7 @@ class _HeroCardContent extends StatelessWidget {
                 icon: Icons.arrow_upward_rounded,
                 color: colors.ink,
                 alignEnd: false,
+                currency: currency,
               ),
             ),
             Expanded(
@@ -290,6 +312,7 @@ class _HeroCardContent extends StatelessWidget {
                 icon: Icons.arrow_downward_rounded,
                 color: colors.goodInk,
                 alignEnd: true,
+                currency: currency,
               ),
             ),
           ],
@@ -307,7 +330,7 @@ class _HeroCardContent extends StatelessWidget {
               Icon(Icons.arrow_upward_rounded, size: 14, color: colors.ink3),
               const SizedBox(height: 2),
               Text(
-                formatRupeesCompact(spent),
+                formatRupeesCompact(spent, currency: currency),
                 style: tabularFigures(
                   TextStyle(
                     fontSize: 30,
@@ -320,7 +343,7 @@ class _HeroCardContent extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 hasBudget
-                    ? '${(progress * 100).round()}% of ${formatRupeesCompact(budgetAmount)}'
+                    ? '${(progress * 100).round()}% of ${formatRupeesCompact(budgetAmount, currency: currency)}'
                     : 'No budget set',
                 style: tabularFigures(
                   TextStyle(
@@ -344,12 +367,14 @@ class _HeroCardContent extends StatelessWidget {
             children: [
               _TripStat(
                 label: 'Income',
-                value: formatRupeesCompact(income),
+                value: formatRupeesCompact(income, currency: currency),
                 valueColor: colors.goodInk,
               ),
               _TripStat(
                 label: 'Safe/day',
-                value: hasBudget ? formatRupeesCompact(safePerDay) : '—',
+                value: hasBudget
+                    ? formatRupeesCompact(safePerDay, currency: currency)
+                    : '—',
               ),
               _TripStat(
                 label: 'Days left',
@@ -369,6 +394,7 @@ class _DuoFigure extends StatelessWidget {
   final IconData icon;
   final Color color;
   final bool alignEnd;
+  final Currency currency;
 
   const _DuoFigure({
     required this.label,
@@ -376,6 +402,7 @@ class _DuoFigure extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.alignEnd,
+    required this.currency,
   });
 
   @override
@@ -388,7 +415,7 @@ class _DuoFigure extends StatelessWidget {
       Icon(icon, size: 15, color: color),
       const SizedBox(width: 4),
       Text(
-        formatRupees(paise),
+        formatRupees(paise, currency: currency),
         style: tabularFigures(
           TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: color),
         ),
@@ -506,6 +533,7 @@ class _DonutCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final spendAsync = ref.watch(spendByCategoryForMonthProvider(month));
+    final currency = ref.watch(activeCurrencyProvider);
 
     final firstLoad = spendAsync.isLoading && !spendAsync.hasValue;
     if (firstLoad) {
@@ -517,7 +545,9 @@ class _DonutCard extends ConsumerWidget {
       );
     }
 
-    final spend = _capCategoriesWithOther(spendAsync.value ?? const <CategorySpend>[]);
+    final spend = _capCategoriesWithOther(
+      spendAsync.value ?? const <CategorySpend>[],
+    );
     if (spend.isEmpty) {
       return _Card(
         child: SizedBox(
@@ -563,7 +593,7 @@ class _DonutCard extends ConsumerWidget {
                   ),
                 ),
                 Text(
-                  formatRupeesCompact(total),
+                  formatRupeesCompact(total, currency: currency),
                   style: tabularFigures(
                     TextStyle(
                       fontSize: 16,
@@ -633,6 +663,7 @@ class _RecentRow extends ConsumerWidget {
     final colors = context.colors;
     final recentAsync = ref.watch(recentTransactionsProvider(10));
     final categoriesAsync = ref.watch(categoriesProvider);
+    final currency = ref.watch(activeCurrencyProvider);
 
     return recentAsync.when(
       loading: () => const SizedBox(
@@ -642,7 +673,10 @@ class _RecentRow extends ConsumerWidget {
       error: (err, st) => SizedBox(
         height: 60,
         child: Center(
-          child: Text('Could not load recent activity', style: TextStyle(color: colors.crit)),
+          child: Text(
+            'Could not load recent activity',
+            style: TextStyle(color: colors.crit),
+          ),
         ),
       ),
       data: (transactions) {
@@ -673,7 +707,10 @@ class _RecentRow extends ConsumerWidget {
               final category = categoriesById[tx.categoryId];
               final visual = category != null
                   ? categoryVisual(category, colors)
-                  : CategoryVisual(color: colors.categories.other, icon: Icons.category);
+                  : CategoryVisual(
+                      color: colors.categories.other,
+                      icon: Icons.category,
+                    );
               final isIncome = tx.type == TransactionType.income;
               return _RecentCard(
                 title: tx.payee?.trim().isNotEmpty == true
@@ -684,6 +721,7 @@ class _RecentRow extends ConsumerWidget {
                 time: formatRelativeTime(tx.occurredAt),
                 icon: isIncome ? Icons.arrow_downward_rounded : visual.icon,
                 iconColor: isIncome ? colors.good : visual.color,
+                currency: currency,
               );
             },
           ),
@@ -700,6 +738,7 @@ class _RecentCard extends StatelessWidget {
   final String time;
   final IconData icon;
   final Color iconColor;
+  final Currency currency;
 
   const _RecentCard({
     required this.title,
@@ -708,6 +747,7 @@ class _RecentCard extends StatelessWidget {
     required this.time,
     required this.icon,
     required this.iconColor,
+    required this.currency,
   });
 
   @override
@@ -749,7 +789,7 @@ class _RecentCard extends StatelessWidget {
               ),
               const SizedBox(width: 2),
               Text(
-                formatRupees(paise),
+                formatRupees(paise, currency: currency),
                 style: tabularFigures(
                   TextStyle(
                     fontSize: 13.5,

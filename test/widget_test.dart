@@ -3,9 +3,11 @@
 // drift repository tests in this same directory remain the ground truth
 // for the data layer itself.
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stax/data/local/app_database.dart';
 import 'package:stax/main.dart';
 import 'package:stax/state/database_providers.dart';
 
@@ -20,6 +22,11 @@ void main() {
     // exercises Home/Transactions' empty states.
     final db = openTestDatabase(seed: true);
     addTearDown(db.close);
+    // This test is about the app shell, not onboarding - skip straight past
+    // it (see onboarding_screen_test.dart for that flow).
+    await db.settingsRepository.updateSettings(
+      const SettingsCompanion(onboardingComplete: Value(true)),
+    );
 
     // Home's content (hero card + donut + recent row) is taller than the
     // default 800x600 test surface, which would otherwise leave the lower
@@ -41,7 +48,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Hi Priyanshu'), findsOneWidget);
+    // No display name was set, so the header falls back to a generic
+    // greeting rather than any hardcoded name.
+    expect(find.text('Hi there'), findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Txns'), findsOneWidget);
     expect(find.text('Add'), findsOneWidget);

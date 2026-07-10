@@ -11,8 +11,10 @@ import 'package:stax/services/receipt_scan/share_intent_service.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/state/settings_providers.dart';
 import 'package:stax/state/transaction_providers.dart';
+import 'package:stax/ui/screens/onboarding/onboarding_screen.dart';
 import 'package:stax/ui/screens/shell/app_shell.dart';
 import 'package:stax/ui/theme/app_theme.dart';
+import 'package:stax/ui/utils/currency.dart';
 
 /// Shared with [ShareIntentService] so it can push a prefilled Add screen
 /// on a share intent without needing a BuildContext of its own.
@@ -36,12 +38,7 @@ Future<void> main() async {
   // (see HomeWidgetService) without delaying the app's first frame on a
   // platform-channel round-trip. Reactive updates after this are wired in
   // StaxApp.build via ref.listen, below.
-  unawaited(
-    const HomeWidgetService().sync(
-      transactionRepository: db.transactionRepository,
-      budgetRepository: db.budgetRepository,
-    ),
-  );
+  unawaited(_syncHomeWidgets(db));
 
   runApp(
     ProviderScope(
@@ -56,26 +53,47 @@ Future<void> main() async {
   unawaited(ShareIntentService(_navigatorKey).start());
 }
 
+/// Reads the persisted currency directly off [db] (no ProviderScope exists
+/// yet at this point in startup) so the very first widget push after a
+/// process restart already reflects it, not just the ones StaxApp's
+/// ref.listen pushes afterward.
+Future<void> _syncHomeWidgets(AppDatabase db) async {
+  final settings = await db.settingsRepository.getSettings();
+  await const HomeWidgetService().sync(
+    transactionRepository: db.transactionRepository,
+    budgetRepository: db.budgetRepository,
+    currency: currencyForCode(settings.currencyCode),
+  );
+}
+
 class StaxApp extends ConsumerWidget {
   const StaxApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    void syncWidgets() {
+      unawaited(
+        const HomeWidgetService().sync(
+          transactionRepository: ref.read(transactionRepositoryProvider),
+          budgetRepository: ref.read(budgetRepositoryProvider),
+          currency: ref.read(activeCurrencyProvider),
+        ),
+      );
+    }
+
     // Keep the home-screen widgets in sync with every transaction/budget
     // change. budgetVsSpentForMonthProvider already re-fires on both (it
     // watches transactionsForMonthProvider and budgetsProvider - see
     // state/transaction_providers.dart), so listening to it alone is enough
     // to catch every case HomeWidgetService.sync needs to react to; the
     // sync call itself re-reads the repos directly rather than trusting
-    // this provider's own (possibly stale-mid-transition) value.
-    ref.listen(budgetVsSpentForMonthProvider(currentMonthKey()), (_, _) {
-      unawaited(
-        const HomeWidgetService().sync(
-          transactionRepository: ref.read(transactionRepositoryProvider),
-          budgetRepository: ref.read(budgetRepositoryProvider),
-        ),
-      );
-    });
+    // this provider's own (possibly stale-mid-transition) value. A currency
+    // change alone doesn't touch either of those, so it gets its own listener.
+    ref.listen(
+      budgetVsSpentForMonthProvider(currentMonthKey()),
+      (_, _) => syncWidgets(),
+    );
+    ref.listen(activeCurrencyProvider, (_, _) => syncWidgets());
 
     // Dark-first per design/wireframes-v3.html: themeModeProvider defaults
     // to ThemeMode.dark, and Settings > Theme is what lets the user pick
@@ -88,7 +106,34 @@ class StaxApp extends ConsumerWidget {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: themeMode,
-      home: const AppShell(),
+      home: const _RootRouter(),
+    );
+  }
+}
+
+/// First-run gate: onboarding until `settings.onboardingComplete` flips
+/// true, then the real app - driven by settingsProvider so finishing
+/// onboarding (which flips that flag) swaps this over on its own, with no
+/// explicit navigation call from OnboardingScreen needed. Shows a plain
+/// loader for the brief window before the very first settings row loads,
+/// rather than guessing either branch and risking a flash of the wrong one.
+class _RootRouter extends ConsumerWidget {
+  const _RootRouter();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settingsAsync = ref.watch(settingsProvider);
+    return settingsAsync.when(
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
+      error: (err, st) =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
+      data: (settings) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 260),
+        child: settings.onboardingComplete
+            ? const AppShell(key: ValueKey('app-shell'))
+            : const OnboardingScreen(key: ValueKey('onboarding')),
+      ),
     );
   }
 }

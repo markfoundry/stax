@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'currency.dart';
+
 const _weekdaysShort = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const _monthsFull = [
   'January',
@@ -38,32 +40,50 @@ String monthFullName(int month) => _monthsFull[month - 1];
 /// chart's x-axis labels ("Feb", "Mar", ...).
 String monthShortName(int month) => _monthsShort[month - 1];
 
-/// `paise` -> whole rupees with Indian digit grouping (2-2-3 from the
-/// right), e.g. 4238000 paise -> "₹42,380", and 123456700 paise ->
-/// "₹12,34,567". No decimals: the app only ever enters/display whole
-/// rupees.
-String formatRupees(int paise) {
-  final rupees = (paise / 100).round().abs();
-  return '₹${_groupIndian(rupees)}';
+/// `minorUnits` (paise, cents, ...) -> whole units of [currency] with its
+/// digit grouping, e.g. 4238000 paise of INR -> "₹42,380" (Indian 2-2-3),
+/// or 4238000 cents of USD -> "$42,380" (Western 3-3-3). No decimals: the
+/// app only ever enters/displays whole currency units. Names are legacy
+/// ("rupees") from the INR-only days - kept as-is since other files already
+/// call these without a currency argument and default to INR unchanged.
+String formatRupees(int minorUnits, {Currency currency = defaultCurrency}) {
+  final units = (minorUnits / 100).round().abs();
+  final grouped = switch (currency.grouping) {
+    CurrencyGrouping.indian => _groupIndian(units),
+    CurrencyGrouping.western => _groupWestern(units),
+  };
+  return '${currency.symbol}$grouped';
 }
 
 /// Same as [formatRupees] but with an explicit sign, for transaction rows
 /// where expenses show "−₹480" and income shows "+₹95,000".
-String formatSignedRupees(int paise, {required bool isIncome}) {
+String formatSignedRupees(
+  int minorUnits, {
+  required bool isIncome,
+  Currency currency = defaultCurrency,
+}) {
   final sign = isIncome ? '+' : '−'; // U+2212 minus sign, not a hyphen.
-  return '$sign${formatRupees(paise)}';
+  return '$sign${formatRupees(minorUnits, currency: currency)}';
 }
 
 /// Abbreviated form for tight spaces (budget ring, safe/day, donut center):
-/// under ₹1,000 shows the full amount, then "k" (thousands) and "L" (lakhs)
-/// with one decimal place, e.g. "₹480", "₹1.9k", "₹42.4k", "₹12.3L".
-String formatRupeesCompact(int paise) {
-  final rupees = (paise / 100).round().abs();
-  if (rupees < 1000) return '₹$rupees';
-  if (rupees < 100000) {
-    return '₹${_trimTrailingZero(rupees / 1000)}k';
+/// under 1,000 units shows the full amount, then "k" (thousands) and, for
+/// Indian grouping, "L" (lakhs) - or "M" (millions) for Western grouping -
+/// with one decimal place, e.g. "₹480", "₹1.9k", "₹42.4k", "₹12.3L", "$2.1M".
+String formatRupeesCompact(
+  int minorUnits, {
+  Currency currency = defaultCurrency,
+}) {
+  final units = (minorUnits / 100).round().abs();
+  final symbol = currency.symbol;
+  if (units < 1000) return '$symbol$units';
+
+  if (currency.grouping == CurrencyGrouping.indian) {
+    if (units < 100000) return '$symbol${_trimTrailingZero(units / 1000)}k';
+    return '$symbol${_trimTrailingZero(units / 100000)}L';
   }
-  return '₹${_trimTrailingZero(rupees / 100000)}L';
+  if (units < 1000000) return '$symbol${_trimTrailingZero(units / 1000)}k';
+  return '$symbol${_trimTrailingZero(units / 1000000)}M';
 }
 
 String _trimTrailingZero(double value) {
@@ -71,6 +91,7 @@ String _trimTrailingZero(double value) {
   return fixed.endsWith('.0') ? fixed.substring(0, fixed.length - 2) : fixed;
 }
 
+/// 2-2-3 grouping from the right, e.g. 1234567 -> "12,34,567".
 String _groupIndian(int n) {
   final digits = n.toString();
   if (digits.length <= 3) return digits;
@@ -87,6 +108,17 @@ String _groupIndian(int n) {
   if (i > 0) groups.insert(0, rest.substring(0, i));
 
   return '${groups.join(',')},$last3';
+}
+
+/// Plain 3-3-3 grouping from the right, e.g. 1234567 -> "1,234,567".
+String _groupWestern(int n) {
+  final digits = n.toString();
+  final buffer = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');
+    buffer.write(digits[i]);
+  }
+  return buffer.toString();
 }
 
 /// Day-group header for the Transactions list, e.g. "Wed, 9 July".

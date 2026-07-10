@@ -11,9 +11,11 @@ import 'package:stax/services/receipt_scan/receipt_draft_builder.dart';
 import 'package:stax/services/receipt_scan/receipt_parser.dart';
 
 import '../../../state/database_providers.dart';
+import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
+import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable_scale.dart';
@@ -395,6 +397,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final colors = context.colors;
     final categoriesAsync = ref.watch(categoriesProvider);
     final accountsAsync = ref.watch(accountsProvider);
+    final currency = ref.watch(activeCurrencyProvider);
     final isExpense = _type == TransactionType.expense;
 
     return Scaffold(
@@ -421,7 +424,11 @@ class _AddScreenState extends ConsumerState<AddScreen> {
             ),
             const SizedBox(height: 14),
             _ScanReceiptStub(onTap: _scanReceipt, loading: _scanning),
-            _AmountField(controller: _amountController, isExpense: isExpense),
+            _AmountField(
+              controller: _amountController,
+              isExpense: isExpense,
+              currency: currency,
+            ),
             categoriesAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (err, st) => Text(
@@ -676,8 +683,13 @@ class _ScanReceiptStub extends StatelessWidget {
 class _AmountField extends StatelessWidget {
   final TextEditingController controller;
   final bool isExpense;
+  final Currency currency;
 
-  const _AmountField({required this.controller, required this.isExpense});
+  const _AmountField({
+    required this.controller,
+    required this.isExpense,
+    required this.currency,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -693,7 +705,7 @@ class _AmountField extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8, right: 2),
                 child: Text(
-                  '₹',
+                  currency.symbol,
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,

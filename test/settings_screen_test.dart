@@ -19,8 +19,15 @@ void main() {
   tearDown(() => db.close());
 
   Future<void> pumpSettingsScreen(WidgetTester tester) async {
-    // Unlike Home, Settings' content comfortably fits the default 800x600
-    // test surface - no custom viewport needed.
+    // The Preferences group (Profile/Currency/Theme/Month start/Categories/
+    // Recurring) plus Data now runs past the default 800x600 test surface,
+    // pushing "Erase all data" below the fold - taller viewport so it's
+    // reachable without a scroll in the test itself.
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [databaseProvider.overrideWithValue(db)],
@@ -59,7 +66,10 @@ void main() {
     db = openTestDatabase(seed: true);
     await seedOneTransaction();
     await db.budgetRepository.create(
-      BudgetsCompanion.insert(amountPaise: 500000, periodStart: DateTime(2026, 7)),
+      BudgetsCompanion.insert(
+        amountPaise: 500000,
+        periodStart: DateTime(2026, 7),
+      ),
     );
 
     await pumpSettingsScreen(tester);
@@ -81,7 +91,9 @@ void main() {
     await drainPendingTimers(tester);
   });
 
-  testWidgets('Cancelling the confirmation keeps existing data', (tester) async {
+  testWidgets('Cancelling the confirmation keeps existing data', (
+    tester,
+  ) async {
     db = openTestDatabase(seed: true);
     await seedOneTransaction();
 

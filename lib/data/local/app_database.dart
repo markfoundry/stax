@@ -9,6 +9,7 @@ import 'daos/account_repository.dart';
 import 'daos/budget_repository.dart';
 import 'daos/category_repository.dart';
 import 'daos/recurring_rule_repository.dart';
+import 'daos/settings_repository.dart';
 import 'daos/transaction_repository.dart';
 import 'enums.dart';
 import 'seed_data.dart';
@@ -27,6 +28,7 @@ part 'app_database.g.dart';
     RecurringRules,
     Tags,
     TransactionTags,
+    Settings,
   ],
   daos: [
     CategoryRepository,
@@ -34,6 +36,7 @@ part 'app_database.g.dart';
     TransactionRepository,
     BudgetRepository,
     RecurringRuleRepository,
+    SettingsRepository,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -49,7 +52,7 @@ class AppDatabase extends _$AppDatabase {
   final bool seedOnCreate;
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -57,6 +60,13 @@ class AppDatabase extends _$AppDatabase {
       await m.createAll();
       if (seedOnCreate) {
         await seedDefaults(this);
+      }
+      await settingsRepository.ensureDefaultRow();
+    },
+    onUpgrade: (Migrator m, int from, int to) async {
+      if (from < 2) {
+        await m.createTable(settings);
+        await settingsRepository.ensureDefaultRow();
       }
     },
     beforeOpen: (details) async {

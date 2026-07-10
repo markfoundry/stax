@@ -5,6 +5,7 @@ import '../data/local/daos/budget_repository.dart';
 import '../data/local/daos/transaction_repository.dart';
 import '../data/local/models/query_results.dart';
 import '../state/transaction_providers.dart' show currentMonthKey;
+import '../ui/utils/currency.dart';
 import '../ui/utils/formatters.dart';
 
 /// Pushes this month's numbers to the two Android home-screen widgets -
@@ -39,6 +40,7 @@ class HomeWidgetService {
   Future<void> sync({
     required TransactionRepository transactionRepository,
     required BudgetRepository budgetRepository,
+    Currency currency = defaultCurrency,
   }) async {
     final month = currentMonthKey();
 
@@ -82,21 +84,21 @@ class HomeWidgetService {
       await Future.wait([
         HomeWidget.saveWidgetData<String>(
           'spent_this_month_text',
-          formatRupees(spentPaise),
+          formatRupees(spentPaise, currency: currency),
         ),
         // Not shown by either widget today, but computed and pushed for
         // parity with the repos this service is built on (totalIncomeForMonth)
         // in case a future widget wants it.
         HomeWidget.saveWidgetData<String>(
           'income_this_month_text',
-          formatRupees(incomePaise),
+          formatRupees(incomePaise, currency: currency),
         ),
         HomeWidget.saveWidgetData<int>('budget_progress_pct', progressPct),
         HomeWidget.saveWidgetData<bool>('over_budget', isOverBudget),
         HomeWidget.saveWidgetData<String>(
           'spent_vs_budget_text',
           hasBudget
-              ? '$progressPct% of ${formatRupeesCompact(budgetPaise)}'
+              ? '$progressPct% of ${formatRupeesCompact(budgetPaise, currency: currency)}'
               : 'No budget set',
         ),
         HomeWidget.saveWidgetData<String>(
@@ -104,16 +106,16 @@ class HomeWidgetService {
           !hasBudget
               ? 'Set a monthly budget in Stax'
               : isOverBudget
-              ? '${formatRupees(remainingPaise)} over budget'
-              : '${formatRupees(remainingPaise)} left',
+              ? '${formatRupees(remainingPaise, currency: currency)} over budget'
+              : '${formatRupees(remainingPaise, currency: currency)} left',
         ),
         HomeWidget.saveWidgetData<String>(
           'left_compact_text',
           !hasBudget
               ? 'No budget'
               : isOverBudget
-              ? '${formatRupeesCompact(remainingPaise)} over'
-              : '${formatRupeesCompact(remainingPaise)} left',
+              ? '${formatRupeesCompact(remainingPaise, currency: currency)} over'
+              : '${formatRupeesCompact(remainingPaise, currency: currency)} left',
         ),
         HomeWidget.saveWidgetData<String>(
           'ring_percent_text',

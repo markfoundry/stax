@@ -7,9 +7,11 @@ import 'package:stax/data/local/enums.dart';
 import 'package:stax/data/local/models/query_results.dart';
 
 import '../../../state/database_providers.dart';
+import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
+import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/budget_ring.dart';
 import '../../widgets/pressable_scale.dart';
@@ -27,6 +29,7 @@ class BudgetsScreen extends ConsumerWidget {
     final month = ref.watch(selectedMonthProvider);
     final budgetsAsync = ref.watch(budgetVsSpentForMonthProvider(month));
     final categoriesAsync = ref.watch(categoriesProvider);
+    final currency = ref.watch(activeCurrencyProvider);
 
     final firstLoad =
         (budgetsAsync.isLoading && !budgetsAsync.hasValue) ||
@@ -48,6 +51,7 @@ class BudgetsScreen extends ConsumerWidget {
                 month: month,
                 budgets: budgetsAsync.value ?? const <BudgetVsSpent>[],
                 categories: categoriesAsync.value ?? const <Category>[],
+                currency: currency,
               ),
       ),
     );
@@ -58,11 +62,13 @@ class _BudgetsBody extends StatelessWidget {
   final MonthKey month;
   final List<BudgetVsSpent> budgets;
   final List<Category> categories;
+  final Currency currency;
 
   const _BudgetsBody({
     required this.month,
     required this.budgets,
     required this.categories,
+    required this.currency,
   });
 
   @override
@@ -107,6 +113,7 @@ class _BudgetsBody extends StatelessWidget {
         _OverallBudgetCard(
           month: month,
           overall: overall,
+          currency: currency,
           onTap: () => _openBudgetSheet(
             context,
             month: month,
@@ -122,7 +129,10 @@ class _BudgetsBody extends StatelessWidget {
               child: Center(
                 child: Text(
                   'No category budgets yet',
-                  style: TextStyle(color: colors.ink3, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: colors.ink3,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
@@ -137,6 +147,7 @@ class _BudgetsBody extends StatelessWidget {
                     child: _CategoryBudgetRow(
                       budget: perCategory[i],
                       category: categoriesById[perCategory[i].categoryId],
+                      currency: currency,
                       onTap: () => _openBudgetSheet(
                         context,
                         month: month,
@@ -192,11 +203,13 @@ void _openBudgetSheet(
 class _OverallBudgetCard extends StatelessWidget {
   final MonthKey month;
   final BudgetVsSpent? overall;
+  final Currency currency;
   final VoidCallback onTap;
 
   const _OverallBudgetCard({
     required this.month,
     required this.overall,
+    required this.currency,
     required this.onTap,
   });
 
@@ -214,7 +227,11 @@ class _OverallBudgetCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           child: _Card(
             child: hasBudget
-                ? _OverallBudgetContent(month: month, overall: overall!)
+                ? _OverallBudgetContent(
+                    month: month,
+                    overall: overall!,
+                    currency: currency,
+                  )
                 : const _NoOverallBudget(),
           ),
         ),
@@ -236,8 +253,15 @@ class _NoOverallBudget extends StatelessWidget {
           Container(
             width: 44,
             height: 44,
-            decoration: BoxDecoration(color: colors.dataTrack, shape: BoxShape.circle),
-            child: Icon(Icons.donut_large_outlined, color: colors.data, size: 20),
+            decoration: BoxDecoration(
+              color: colors.dataTrack,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.donut_large_outlined,
+              color: colors.data,
+              size: 20,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -246,12 +270,20 @@ class _NoOverallBudget extends StatelessWidget {
               children: [
                 Text(
                   'No overall budget yet',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: colors.ink),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: colors.ink,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   'Set a monthly cap to track total spend',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.ink3),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: colors.ink3,
+                  ),
                 ),
               ],
             ),
@@ -266,8 +298,13 @@ class _NoOverallBudget extends StatelessWidget {
 class _OverallBudgetContent extends StatelessWidget {
   final MonthKey month;
   final BudgetVsSpent overall;
+  final Currency currency;
 
-  const _OverallBudgetContent({required this.month, required this.overall});
+  const _OverallBudgetContent({
+    required this.month,
+    required this.overall,
+    required this.currency,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -300,14 +337,27 @@ class _OverallBudgetContent extends StatelessWidget {
               center: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.arrow_upward_rounded, size: 13, color: colors.ink3),
+                  Icon(
+                    Icons.arrow_upward_rounded,
+                    size: 13,
+                    color: colors.ink3,
+                  ),
                   Text(
                     '${(progress * 100).round()}%',
-                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: colors.brand),
+                    style: TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                      color: colors.brand,
+                    ),
                   ),
                   Text(
                     'USED',
-                    style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, letterSpacing: 0.4, color: colors.ink3),
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                      color: colors.ink3,
+                    ),
                   ),
                 ],
               ),
@@ -318,23 +368,36 @@ class _OverallBudgetContent extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    formatRupees((spent - budgetAmount).abs()),
+                    formatRupees(
+                      (spent - budgetAmount).abs(),
+                      currency: currency,
+                    ),
                     style: tabularFigures(
-                      TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: colors.ink),
+                      TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: colors.ink,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 3),
                   Text(
                     isOver
-                        ? 'over ${formatRupeesCompact(budgetAmount)} budget'
-                        : 'left of ${formatRupeesCompact(budgetAmount)}',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: colors.ink3),
+                        ? 'over ${formatRupeesCompact(budgetAmount, currency: currency)} budget'
+                        : 'left of ${formatRupeesCompact(budgetAmount, currency: currency)}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: colors.ink3,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     isOver
                         ? 'Over budget'
-                        : (isCurrentMonth ? 'On track · $daysLeft days to go' : 'On track'),
+                        : (isCurrentMonth
+                              ? 'On track · $daysLeft days to go'
+                              : 'On track'),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -354,11 +417,13 @@ class _OverallBudgetContent extends StatelessWidget {
 class _CategoryBudgetRow extends StatelessWidget {
   final BudgetVsSpent budget;
   final Category? category;
+  final Currency currency;
   final VoidCallback onTap;
 
   const _CategoryBudgetRow({
     required this.budget,
     required this.category,
+    required this.currency,
     required this.onTap,
   });
 
@@ -376,19 +441,22 @@ class _CategoryBudgetRow extends StatelessWidget {
     final isOver = budget.isOverBudget;
     final isWarn = !isOver && fraction >= 0.8;
 
-    final barColor = isOver ? colors.crit : (isWarn ? colors.warn : visual.color);
+    final barColor = isOver
+        ? colors.crit
+        : (isWarn ? colors.warn : visual.color);
     final figColor = isOver ? colors.crit : colors.ink2;
 
     final String note;
     final Color noteColor;
     if (isOver) {
-      note = 'Over by ${formatRupees(budget.spentPaise - budget.budgetedPaise)}';
+      note =
+          'Over by ${formatRupees(budget.spentPaise - budget.budgetedPaise, currency: currency)}';
       noteColor = colors.crit;
     } else if (isWarn) {
       note = '${(fraction * 100).round()}% used — watch it';
       noteColor = colors.warn;
     } else {
-      note = '${formatRupees(budget.remainingPaise)} left';
+      note = '${formatRupees(budget.remainingPaise, currency: currency)} left';
       noteColor = colors.ink3;
     }
 
@@ -407,28 +475,51 @@ class _CategoryBudgetRow extends StatelessWidget {
                   Container(
                     width: 9,
                     height: 9,
-                    decoration: BoxDecoration(color: visual.color, shape: BoxShape.circle),
+                    decoration: BoxDecoration(
+                      color: visual.color,
+                      shape: BoxShape.circle,
+                    ),
                   ),
                   const SizedBox(width: 9),
                   Expanded(
                     child: Text(
                       name,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: colors.ink),
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: colors.ink,
+                      ),
                     ),
                   ),
                   Text(
-                    '${formatRupees(budget.spentPaise)} / ${formatRupees(budget.budgetedPaise)}',
+                    '${formatRupees(budget.spentPaise, currency: currency)} / '
+                    '${formatRupees(budget.budgetedPaise, currency: currency)}',
                     style: tabularFigures(
-                      TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: figColor),
+                      TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: figColor,
+                      ),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 8),
-              ProgressBar(fraction: fraction, color: barColor, trackColor: colors.card2),
+              ProgressBar(
+                fraction: fraction,
+                color: barColor,
+                trackColor: colors.card2,
+              ),
               const SizedBox(height: 6),
-              Text(note, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: noteColor)),
+              Text(
+                note,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: noteColor,
+                ),
+              ),
             ],
           ),
         ),
@@ -464,7 +555,11 @@ class _AddBudgetButton extends StatelessWidget {
           child: Center(
             child: Text(
               '+ Add a budget',
-              style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: color),
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
             ),
           ),
         ),
@@ -484,7 +579,11 @@ class _SectionHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(2, 18, 2, 10),
       child: Text(
         title,
-        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: context.colors.ink),
+        style: TextStyle(
+          fontSize: 14.5,
+          fontWeight: FontWeight.w800,
+          color: context.colors.ink,
+        ),
       ),
     );
   }
@@ -572,7 +671,9 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _save() async {
@@ -625,18 +726,25 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final currency = ref.watch(activeCurrencyProvider);
     final showCategoryPicker = !_isEditing && !widget.lockToOverall;
-    final editingCategoryName = _isEditing ? widget.editing!.categoryName : null;
+    final editingCategoryName = _isEditing
+        ? widget.editing!.categoryName
+        : null;
 
     final String title;
     if (_isEditing) {
-      title = editingCategoryName == null ? 'Edit overall budget' : 'Edit budget';
+      title = editingCategoryName == null
+          ? 'Edit overall budget'
+          : 'Edit budget';
     } else {
       title = widget.lockToOverall ? 'Set overall budget' : 'Add a budget';
     }
 
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
@@ -644,29 +752,54 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: colors.ink)),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: colors.ink,
+                ),
+              ),
               if (editingCategoryName != null) ...[
                 const SizedBox(height: 3),
-                Text(editingCategoryName, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: colors.ink3)),
+                Text(
+                  editingCategoryName,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: colors.ink3,
+                  ),
+                ),
               ],
               const SizedBox(height: 18),
               if (showCategoryPicker) ...[
                 Text(
                   'CATEGORY',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.4, color: colors.ink3),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.4,
+                    color: colors.ink3,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(color: colors.card2, borderRadius: BorderRadius.circular(14)),
+                  decoration: BoxDecoration(
+                    color: colors.card2,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<int?>(
                       value: _categoryId,
                       isExpanded: true,
                       items: [
                         if (widget.overallPickable)
-                          const DropdownMenuItem(value: null, child: Text('Overall (all categories)')),
+                          const DropdownMenuItem(
+                            value: null,
+                            child: Text('Overall (all categories)'),
+                          ),
                         for (final c in widget.pickableCategories)
                           DropdownMenuItem(value: c.id, child: Text(c.name)),
                       ],
@@ -678,16 +811,31 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
               ],
               Text(
                 'AMOUNT PER MONTH',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.4, color: colors.ink3),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.4,
+                  color: colors.ink3,
+                ),
               ),
               const SizedBox(height: 6),
               TextField(
                 controller: _amountController,
                 autofocus: !_isEditing,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-                style: tabularFigures(TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: colors.ink)),
-                decoration: const InputDecoration(prefixText: '₹ '),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                ],
+                style: tabularFigures(
+                  TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: colors.ink,
+                  ),
+                ),
+                decoration: InputDecoration(prefixText: '${currency.symbol} '),
               ),
               const SizedBox(height: 20),
               PressableScale(
@@ -706,11 +854,18 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
                               ? SizedBox(
                                   width: 18,
                                   height: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: colors.brandOn),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: colors.brandOn,
+                                  ),
                                 )
                               : Text(
                                   _isEditing ? 'Save changes' : 'Add budget',
-                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: colors.brandOn),
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: colors.brandOn,
+                                  ),
                                 ),
                         ),
                       ),
@@ -725,7 +880,11 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
                     onTap: _saving ? null : _delete,
                     child: Text(
                       'Remove budget',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: colors.crit),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: colors.crit,
+                      ),
                     ),
                   ),
                 ),
