@@ -2,12 +2,9 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
-import 'package:stax/services/receipt_scan/ocr_service.dart';
 import 'package:stax/services/receipt_scan/parsed_receipt.dart';
-import 'package:stax/services/receipt_scan/receipt_draft_builder.dart';
 import 'package:stax/services/receipt_scan/receipt_parser.dart';
 
 import '../../../state/database_providers.dart';
@@ -59,17 +56,14 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   DateTime _occurredAt = DateTime.now();
   bool _saving = false;
   bool _accountTouched = false;
-  bool _scanning = false;
 
-  /// Category keyword guessed by a scan/share prefill, resolved against the
+  /// Category keyword guessed by a share prefill, resolved against the
   /// real category list at read-time (see [_resolvedCategoryId]) rather
   /// than eagerly, since categories may still be loading when this screen
   /// first mounts.
   String? _categoryGuess;
   TransactionSource _source = TransactionSource.manual;
   String? _receiptPath;
-
-  final _ocr = OcrService();
 
   bool get _isEditing => widget.editing != null;
 
@@ -137,55 +131,6 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       _categoriesForType(categories),
     );
     return guessed ?? _firstValidCategory(categories);
-  }
-
-  Future<void> _scanReceipt() async {
-    final source = await _pickImageSource();
-    if (source == null || !mounted) return;
-    final picked = await ImagePicker().pickImage(source: source);
-    if (picked == null || !mounted) return;
-
-    setState(() => _scanning = true);
-    try {
-      final draft = await buildDraftFromImage(
-        picked.path,
-        ocr: _ocr,
-        source: TransactionSource.scan,
-      );
-      if (mounted) setState(() => _seedFromDraft(draft));
-    } catch (_) {
-      if (mounted) {
-        _showMessage(
-          'Could not read that receipt - enter the details manually',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _scanning = false);
-    }
-  }
-
-  Future<ImageSource?> _pickImageSource() {
-    return showModalBottomSheet<ImageSource>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Take a photo'),
-              onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choose from gallery'),
-              onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Future<void> _pickDateTime() async {
@@ -423,7 +368,6 @@ class _AddScreenState extends ConsumerState<AddScreen> {
               }),
             ),
             const SizedBox(height: 14),
-            _ScanReceiptStub(onTap: _scanReceipt, loading: _scanning),
             _AmountField(
               controller: _amountController,
               isExpense: isExpense,
@@ -602,78 +546,6 @@ class _Segment extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ScanReceiptStub extends StatelessWidget {
-  final VoidCallback onTap;
-  final bool loading;
-
-  const _ScanReceiptStub({required this.onTap, this.loading = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: GestureDetector(
-        onTap: loading ? null : onTap,
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: colors.brandSoft,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: colors.brand.withValues(alpha: 0.55),
-              width: 1.5,
-            ),
-          ),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (loading)
-                    SizedBox(
-                      width: 15,
-                      height: 15,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: colors.brand,
-                      ),
-                    )
-                  else
-                    Icon(
-                      Icons.document_scanner_outlined,
-                      size: 17,
-                      color: colors.brand,
-                    ),
-                  const SizedBox(width: 8),
-                  Text(
-                    loading ? 'Scanning receipt...' : 'Scan receipt',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                      color: colors.brand,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'on-device OCR',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: colors.ink3,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
