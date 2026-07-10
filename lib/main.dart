@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
@@ -12,7 +13,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final db = AppDatabase();
-  await _seedDevData(db);
+  // Never seed sample data in a release build - real users start on a
+  // genuinely empty app (see _seedDevData's own doc comment below).
+  if (kDebugMode) {
+    await _seedDevData(db);
+  }
 
   runApp(
     ProviderScope(
@@ -42,10 +47,11 @@ class StaxApp extends ConsumerWidget {
   }
 }
 
-/// DEV-ONLY sample data so Home/Transactions aren't blank on a fresh
-/// install. Safe to delete this whole function (and the one call to it in
-/// main() above) once there's real usage data - it only ever inserts when
-/// the transactions table is completely empty, and never runs twice.
+/// DEV-ONLY sample data so Home/Transactions aren't blank on a fresh debug
+/// install. Only ever called from behind `kDebugMode` in main() above, so
+/// release builds (what real users run) never see it and "Erase all data"
+/// can't cause it to come back. It also only ever inserts when the
+/// transactions table is completely empty, and never runs twice.
 Future<void> _seedDevData(AppDatabase db) async {
   final existingTransactions = await db.transactionRepository.getAll();
   if (existingTransactions.isNotEmpty) return;
