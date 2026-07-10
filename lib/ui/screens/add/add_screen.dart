@@ -2,8 +2,13 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
+import 'package:stax/services/receipt_scan/ocr_service.dart';
+import 'package:stax/services/receipt_scan/parsed_receipt.dart';
+import 'package:stax/services/receipt_scan/receipt_draft_builder.dart';
+import 'package:stax/services/receipt_scan/receipt_parser.dart';
 
 import '../../../state/database_providers.dart';
 import '../../../state/transaction_providers.dart';
@@ -27,7 +32,15 @@ import '../../widgets/pressable_scale.dart';
 class AddScreen extends ConsumerStatefulWidget {
   final Transaction? editing;
 
-  const AddScreen({super.key, this.editing});
+  /// Prefilled values from a scanned or shared receipt - ignored once
+  /// [editing] is set, since editing an existing transaction always wins.
+  final ParsedReceipt? prefill;
+
+  const AddScreen({super.key, this.editing, this.prefill})
+    : assert(
+        editing == null || prefill == null,
+        'pass editing or prefill, not both',
+      );
 
   @override
   ConsumerState<AddScreen> createState() => _AddScreenState();
@@ -44,6 +57,17 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   DateTime _occurredAt = DateTime.now();
   bool _saving = false;
   bool _accountTouched = false;
+  bool _scanning = false;
+
+  /// Category keyword guessed by a scan/share prefill, resolved against the
+  /// real category list at read-time (see [_resolvedCategoryId]) rather
+  /// than eagerly, since categories may still be loading when this screen
+  /// first mounts.
+  String? _categoryGuess;
+  TransactionSource _source = TransactionSource.manual;
+  String? _receiptPath;
+
+  final _ocr = OcrService();
 
   bool get _isEditing => widget.editing != null;
 
@@ -51,17 +75,22 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   void initState() {
     super.initState();
     final editing = widget.editing;
-    if (editing == null) return;
-    _amountController.text = _formatAmountInput(editing.amountPaise);
-    _payeeController.text = editing.payee ?? '';
-    _noteController.text = editing.note ?? '';
-    _type = editing.type;
-    _selectedCategoryId = editing.categoryId;
-    _selectedAccountId = editing.accountId;
-    // A real prior choice (even "no account") - not the untouched default,
-    // which would otherwise show "Add an account" instead of "None".
-    _accountTouched = true;
-    _occurredAt = editing.occurredAt;
+    if (editing != null) {
+      _amountController.text = _formatAmountInput(editing.amountPaise);
+      _payeeController.text = editing.payee ?? '';
+      _noteController.text = editing.note ?? '';
+      _type = editing.type;
+      _selectedCategoryId = editing.categoryId;
+      _selectedAccountId = editing.accountId;
+      // A real prior choice (even "no account") - not the untouched
+      // default, which would otherwise show "Add an account" instead of
+      // "None".
+      _accountTouched = true;
+      _occurredAt = editing.occurredAt;
+      return;
+    }
+    final prefill = widget.prefill;
+    if (prefill != null) _seedFromDraft(prefill);
   }
 
   @override
@@ -70,6 +99,91 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     _payeeController.dispose();
     _noteController.dispose();
     super.dispose();
+  }
+
+  /// Applies a [ParsedReceipt] onto the current field values - used both
+  /// from [initState] (share/cold-start prefill) and after the "Scan
+  /// receipt" button OCRs an image on an already-open screen. Every field
+  /// stays a best-effort suggestion the user can still edit before saving.
+  void _seedFromDraft(ParsedReceipt draft) {
+    _type = draft.type;
+    // A non-INR amount can't be converted - leave it blank rather than
+    // prefill a number in the wrong currency that looks plausible but isn't.
+    final isInrOrUnknown =
+        draft.currencyCode == null || draft.currencyCode == 'INR';
+    if (draft.amountPaise != null && isInrOrUnknown) {
+      _amountController.text = _formatAmountInput(draft.amountPaise!);
+    } else if (!isInrOrUnknown) {
+      _noteController.text =
+          'Receipt shows ${draft.currencyCode} - enter the amount manually';
+    }
+    if (draft.payee != null) _payeeController.text = draft.payee!;
+    if (draft.occurredAt != null) _occurredAt = draft.occurredAt!;
+    _categoryGuess = draft.categoryGuess;
+    _source = draft.source;
+    _receiptPath = draft.receiptPath;
+  }
+
+  /// Resolves the effective category: an explicit user pick always wins,
+  /// then the scan/share guess (if it matches a real category for [_type]),
+  /// then the generic default.
+  int? _resolvedCategoryId(List<Category> categories) {
+    final selected = _selectedCategoryId;
+    if (selected != null) return selected;
+    final guessed = resolveCategoryId(
+      _categoryGuess,
+      _categoriesForType(categories),
+    );
+    return guessed ?? _firstValidCategory(categories);
+  }
+
+  Future<void> _scanReceipt() async {
+    final source = await _pickImageSource();
+    if (source == null || !mounted) return;
+    final picked = await ImagePicker().pickImage(source: source);
+    if (picked == null || !mounted) return;
+
+    setState(() => _scanning = true);
+    try {
+      final draft = await buildDraftFromImage(
+        picked.path,
+        ocr: _ocr,
+        source: TransactionSource.scan,
+      );
+      if (mounted) setState(() => _seedFromDraft(draft));
+    } catch (_) {
+      if (mounted) {
+        _showMessage(
+          'Could not read that receipt - enter the details manually',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _scanning = false);
+    }
+  }
+
+  Future<ImageSource?> _pickImageSource() {
+    return showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take a photo'),
+              onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _pickDateTime() async {
@@ -161,7 +275,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     }
 
     final categories = ref.read(categoriesProvider).value ?? const [];
-    final categoryId = _selectedCategoryId ?? _firstValidCategory(categories);
+    final categoryId = _resolvedCategoryId(categories);
     if (categoryId == null) {
       _showMessage('Pick a category');
       return;
@@ -197,6 +311,8 @@ class _AddScreenState extends ConsumerState<AddScreen> {
             payee: Value(payee),
             note: Value(note),
             occurredAt: _occurredAt,
+            source: Value(_source),
+            receiptPath: Value(_receiptPath),
           ),
         );
       }
@@ -214,7 +330,14 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       _amountController.clear();
       _payeeController.clear();
       _noteController.clear();
-      setState(() => _occurredAt = DateTime.now());
+      setState(() {
+        _occurredAt = DateTime.now();
+        // Don't let a scan/share-originated entry's source/receipt leak
+        // into the next, unrelated entry typed right after it.
+        _source = TransactionSource.manual;
+        _receiptPath = null;
+        _categoryGuess = null;
+      });
       _showMessage('Saved');
     } else {
       Navigator.of(context).pop();
@@ -227,13 +350,16 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final confirmed = await showConfirmDialog(
       context,
       title: 'Delete this entry?',
-      message: 'This transaction will be permanently removed. This cannot be undone.',
+      message:
+          'This transaction will be permanently removed. This cannot be undone.',
     );
     if (!confirmed || !mounted) return;
 
     setState(() => _saving = true);
     try {
-      await ref.read(transactionRepositoryProvider).deleteTransaction(editing.id);
+      await ref
+          .read(transactionRepositoryProvider)
+          .deleteTransaction(editing.id);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -294,22 +420,17 @@ class _AddScreenState extends ConsumerState<AddScreen> {
               }),
             ),
             const SizedBox(height: 14),
-            _ScanReceiptStub(
-              onTap: () => _showMessage(
-                'Receipt scanning is coming in a future update',
-              ),
-            ),
+            _ScanReceiptStub(onTap: _scanReceipt, loading: _scanning),
             _AmountField(controller: _amountController, isExpense: isExpense),
             categoriesAsync.when(
-              loading: () =>
-                  const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: CircularProgressIndicator()),
               error: (err, st) => Text(
                 'Could not load categories',
                 style: TextStyle(color: colors.crit),
               ),
               data: (categories) => _CategoryGrid(
                 categories: _categoriesForType(categories),
-                selectedId: _selectedCategoryId ?? _firstValidCategory(categories),
+                selectedId: _resolvedCategoryId(categories),
                 onSelect: (id) => setState(() => _selectedCategoryId = id),
               ),
             ),
@@ -482,8 +603,9 @@ class _Segment extends StatelessWidget {
 
 class _ScanReceiptStub extends StatelessWidget {
   final VoidCallback onTap;
+  final bool loading;
 
-  const _ScanReceiptStub({required this.onTap});
+  const _ScanReceiptStub({required this.onTap, this.loading = false});
 
   @override
   Widget build(BuildContext context) {
@@ -491,24 +613,41 @@ class _ScanReceiptStub extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: GestureDetector(
-        onTap: onTap,
+        onTap: loading ? null : onTap,
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
             color: colors.brandSoft,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: colors.brand.withValues(alpha: 0.55), width: 1.5),
+            border: Border.all(
+              color: colors.brand.withValues(alpha: 0.55),
+              width: 1.5,
+            ),
           ),
           child: Column(
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.document_scanner_outlined, size: 17, color: colors.brand),
+                  if (loading)
+                    SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: colors.brand,
+                      ),
+                    )
+                  else
+                    Icon(
+                      Icons.document_scanner_outlined,
+                      size: 17,
+                      color: colors.brand,
+                    ),
                   const SizedBox(width: 8),
                   Text(
-                    'Scan receipt',
+                    loading ? 'Scanning receipt...' : 'Scan receipt',
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w800,
@@ -519,7 +658,7 @@ class _ScanReceiptStub extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                'on-device OCR · coming soon',
+                'on-device OCR',
                 style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w600,

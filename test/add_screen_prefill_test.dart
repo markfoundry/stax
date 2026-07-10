@@ -1,0 +1,147 @@
+// Widget test for AddScreen's `prefill` constructor param - the scan/share
+// route (see add_screen_edit_test.dart for the equivalent `editing` route).
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/enums.dart';
+import 'package:stax/services/receipt_scan/parsed_receipt.dart';
+import 'package:stax/state/database_providers.dart';
+import 'package:stax/ui/screens/add/add_screen.dart';
+import 'package:stax/ui/theme/app_theme.dart';
+
+import 'test_utils.dart';
+
+void main() {
+  late AppDatabase db;
+
+  setUp(() => db = openTestDatabase(seed: true));
+  tearDown(() => db.close());
+
+  /// Same harness as add_screen_edit_test.dart's pumpEditingAddScreen - a
+  /// real (poppable) route underneath, and a tall surface so the ListView
+  /// isn't cut short by sliver virtualization.
+  Future<void> pumpPrefilledAddScreen(
+    WidgetTester tester,
+    ParsedReceipt prefill,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 7200);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [databaseProvider.overrideWithValue(db)],
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => AddScreen(prefill: prefill),
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  Future<void> drainPendingTimers(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'prefills amount and payee, and saves with the guessed category, source and receipt',
+    (tester) async {
+      await pumpPrefilledAddScreen(
+        tester,
+        const ParsedReceipt(
+          amountPaise: 48000,
+          payee: 'Swiggy',
+          categoryGuess: 'food',
+          source: TransactionSource.scan,
+          receiptPath: '/tmp/receipt.jpg',
+        ),
+      );
+
+      expect(find.text('New entry'), findsOneWidget);
+      expect(find.text('480'), findsOneWidget);
+      expect(find.text('Swiggy'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('add-save-btn')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final saved = (await db.transactionRepository.getAll()).single;
+      expect(saved.amountPaise, 48000);
+      expect(saved.payee, 'Swiggy');
+      expect(saved.source, TransactionSource.scan);
+      expect(saved.receiptPath, '/tmp/receipt.jpg');
+
+      final food = (await db.categoryRepository.getAll()).firstWhere(
+        (c) => c.name == 'Food & Dining',
+      );
+      expect(saved.categoryId, food.id);
+
+      await drainPendingTimers(tester);
+    },
+  );
+
+  testWidgets(
+    'a non-INR amount is left blank with a caveat note instead of a wrong number',
+    (tester) async {
+      await pumpPrefilledAddScreen(
+        tester,
+        const ParsedReceipt(
+          amountPaise: 4800,
+          currencyCode: 'USD',
+          payee: 'Coffee House',
+          source: TransactionSource.share,
+        ),
+      );
+
+      // 4800 paise would render as "48" if (wrongly) treated as INR paise.
+      expect(find.text('48'), findsNothing);
+      expect(find.textContaining('USD'), findsOneWidget);
+
+      await drainPendingTimers(tester);
+    },
+  );
+
+  testWidgets(
+    'an unrecognized merchant falls back to the same default the manual flow uses',
+    (tester) async {
+      await pumpPrefilledAddScreen(
+        tester,
+        const ParsedReceipt(
+          amountPaise: 10000,
+          payee: 'Some Random Shop',
+          source: TransactionSource.share,
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('add-save-btn')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final saved = (await db.transactionRepository.getAll()).single;
+      expect(saved.source, TransactionSource.share);
+      final categories = await db.categoryRepository.getAll();
+      expect(saved.categoryId, categories.first.id);
+
+      await drainPendingTimers(tester);
+    },
+  );
+}
