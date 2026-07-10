@@ -66,6 +66,25 @@ class AppDatabase extends _$AppDatabase {
     },
   );
 
+  /// Wipes all user data back to a fresh-install state: every transaction,
+  /// budget and recurring rule is deleted, categories reset to the seeded
+  /// defaults, and accounts (Cash/UPI/Card/Bank, plus anything the user
+  /// added) are left untouched. Backs Settings > Data > "Erase all data".
+  ///
+  /// Runs in a single transaction so a failure partway through can't leave
+  /// the data half-erased. Order matters: transactions and recurring rules
+  /// both hold a restrict-on-delete FK to categories (see tables.dart), so
+  /// they have to go before categories can be deleted.
+  Future<void> eraseAllData() async {
+    await transaction(() async {
+      await delete(transactions).go();
+      await delete(budgets).go();
+      await delete(recurringRules).go();
+      await delete(categories).go();
+      await seedDefaultCategories(this);
+    });
+  }
+
   static LazyDatabase _openConnection() {
     return LazyDatabase(() async {
       final dbFolder = await getApplicationDocumentsDirectory();

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable_scale.dart';
 import 'categories_screen.dart';
 import 'recurring_entries_screen.dart';
@@ -83,6 +85,14 @@ class SettingsScreen extends ConsumerWidget {
                   value: 'Soon',
                   onTap: () => _toast(context, 'Backup & restore is coming soon'),
                 ),
+                _SettingsTile(
+                  key: const ValueKey('settings-erase-all-data'),
+                  icon: Icons.delete_outline,
+                  label: 'Erase all data',
+                  value: '',
+                  danger: true,
+                  onTap: () => _eraseAllData(context, ref),
+                ),
               ],
             ),
             const SizedBox(height: 22),
@@ -96,6 +106,28 @@ class SettingsScreen extends ConsumerWidget {
 
 void _toast(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+}
+
+/// Confirms, then wipes every transaction/budget/recurring rule and resets
+/// categories to their seed defaults via [AppDatabase.eraseAllData] -
+/// accounts are left alone. Since the dev seed in main.dart only ever runs
+/// behind kDebugMode, a release build stays genuinely empty afterward.
+Future<void> _eraseAllData(BuildContext context, WidgetRef ref) async {
+  final confirmed = await showConfirmDialog(
+    context,
+    title: 'Erase all data?',
+    message:
+        'This deletes all transactions, budgets and recurring rules, and '
+        'resets your categories back to the defaults. Accounts are kept. '
+        'This cannot be undone.',
+    confirmLabel: 'Erase everything',
+  );
+  if (!confirmed) return;
+
+  await ref.read(databaseProvider).eraseAllData();
+  if (context.mounted) {
+    _toast(context, 'All data erased');
+  }
 }
 
 String _themeLabel(ThemeMode mode) => switch (mode) {
@@ -199,16 +231,25 @@ class _SettingsTile extends StatelessWidget {
   final String value;
   final VoidCallback onTap;
 
+  /// Styles this row as a destructive action (red icon/label) - used for
+  /// "Erase all data" so it reads as a warning, not just another setting.
+  final bool danger;
+
   const _SettingsTile({
+    super.key,
     required this.icon,
     required this.label,
     required this.value,
     required this.onTap,
+    this.danger = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final labelColor = danger ? colors.crit : colors.ink;
+    final iconBg = danger ? colors.critSoft : colors.card2;
+    final iconColor = danger ? colors.crit : colors.ink2;
     return PressableScale(
       child: InkWell(
         onTap: onTap,
@@ -219,14 +260,14 @@ class _SettingsTile extends StatelessWidget {
               Container(
                 width: 30,
                 height: 30,
-                decoration: BoxDecoration(color: colors.card2, borderRadius: BorderRadius.circular(9)),
-                child: Icon(icon, size: 16, color: colors.ink2),
+                decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(9)),
+                child: Icon(icon, size: 16, color: iconColor),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   label,
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.ink),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: labelColor),
                 ),
               ),
               if (value.isNotEmpty) ...[
