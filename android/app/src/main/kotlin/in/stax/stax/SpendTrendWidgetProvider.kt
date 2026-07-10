@@ -3,8 +3,6 @@ package `in`.stax.stax
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
-import android.graphics.BitmapFactory
-import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetProvider
@@ -19,6 +17,8 @@ import es.antonborri.home_widget.HomeWidgetProvider
  * and saved to disk; `renderFlutterWidget`'s own `saveFile` step already
  * writes that file's path into this same SharedPreferences bridge under the
  * render key, so `trend_spark_4x2` below is that path, not raw image bytes.
+ * [bindBitmapOrHide] (shared with [SpendTrendCompactWidgetProvider]) does
+ * the actual decode.
  *
  * [spark]: lib/services/home_widget_sparkline.dart
  */
@@ -34,46 +34,23 @@ class SpendTrendWidgetProvider : HomeWidgetProvider() {
                 val pendingIntent = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
                 setOnClickPendingIntent(R.id.widget_root, pendingIntent)
 
-                bindSparkline(widgetData.getString("trend_spark_4x2", null))
+                bindBitmapOrHide(R.id.spark_image, widgetData.getString("trend_spark_4x2", null))
 
                 setTextViewText(
                     R.id.trend_amount,
                     widgetData.getString("trend_amount_text", "₹0 spent this month"),
                 )
-                bindTrendDelta(context, widgetData)
+                setTextViewText(
+                    R.id.trend_delta,
+                    widgetData.getString("trend_delta_text", "—"),
+                )
+                setInt(
+                    R.id.trend_delta,
+                    "setTextColor",
+                    context.trendDirectionColor(widgetData.getString("trend_direction", "flat")),
+                )
             }
             appWidgetManager.updateAppWidget(widgetId, views)
         }
-    }
-
-    /**
-     * Loads the sparkline PNG [HomeWidgetService][hw] rendered and decodes
-     * it into [R.id.spark_image] - hides the image rather than crashing if
-     * it hasn't been rendered yet (e.g. the very first update, before any
-     * sync has completed) or the file is missing/corrupt.
-     *
-     * [hw]: lib/services/home_widget_service.dart
-     */
-    private fun RemoteViews.bindSparkline(path: String?) {
-        val bitmap = path?.let { BitmapFactory.decodeFile(it) }
-        if (bitmap != null) {
-            setImageViewBitmap(R.id.spark_image, bitmap)
-            setViewVisibility(R.id.spark_image, View.VISIBLE)
-        } else {
-            setViewVisibility(R.id.spark_image, View.GONE)
-        }
-    }
-
-    private fun RemoteViews.bindTrendDelta(context: Context, widgetData: SharedPreferences) {
-        setTextViewText(
-            R.id.trend_delta,
-            widgetData.getString("trend_delta_text", "—"),
-        )
-        val colorRes = when (widgetData.getString("trend_direction", "flat")) {
-            "up" -> R.color.stax_crit
-            "down" -> R.color.stax_brand
-            else -> R.color.stax_ink2
-        }
-        setInt(R.id.trend_delta, "setTextColor", context.getColor(colorRes))
     }
 }

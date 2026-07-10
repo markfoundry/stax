@@ -4,7 +4,6 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Color
-import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
@@ -30,22 +29,15 @@ class ThisMonthWidgetProvider : HomeWidgetProvider() {
     ) {
         appWidgetIds.forEach { widgetId ->
             val views = RemoteViews(context.packageName, R.layout.widget_this_month).apply {
-                // Tap anywhere on the widget to open the app.
+                // Tap anywhere on the widget - or the quick-add pill - opens
+                // the app. They're the same action today: there's no
+                // HomeWidget.widgetClicked/initiallyLaunchedFromHomeWidget
+                // listener anywhere in the Dart layer yet to route the pill
+                // to the Add screen specifically, so giving it a distinct
+                // URI here would just be dead plumbing nothing reads.
                 val pendingIntent = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
                 setOnClickPendingIntent(R.id.widget_root, pendingIntent)
-
-                // The quick-add pill opens the app too, today - there's no
-                // existing listener for HomeWidget.widgetClicked/
-                // initiallyLaunchedFromHomeWidget in the Dart layer yet to
-                // route a distinct URI to the Add screen specifically, so
-                // this is a placeholder seam for that rather than real
-                // deep-linking.
-                val quickAddIntent = HomeWidgetLaunchIntent.getActivity(
-                    context,
-                    MainActivity::class.java,
-                    Uri.parse("stax://add"),
-                )
-                setOnClickPendingIntent(R.id.quick_add, quickAddIntent)
+                setOnClickPendingIntent(R.id.quick_add, pendingIntent)
 
                 setTextViewText(
                     R.id.spent_value,
@@ -62,7 +54,6 @@ class ThisMonthWidgetProvider : HomeWidgetProvider() {
                     false,
                 )
 
-                val overBudget = widgetData.getBoolean("over_budget", false)
                 setTextViewText(
                     R.id.left_text,
                     widgetData.getString("left_text", "Open Stax to sync"),
@@ -70,7 +61,7 @@ class ThisMonthWidgetProvider : HomeWidgetProvider() {
                 setInt(
                     R.id.left_text,
                     "setTextColor",
-                    context.getColor(if (overBudget) R.color.stax_crit else R.color.stax_ink2),
+                    context.overBudgetColor(widgetData.getBoolean("over_budget", false)),
                 )
 
                 bindCategoryChip(

@@ -43,7 +43,6 @@ class ThisMonthCompactWidgetProvider : HomeWidgetProvider() {
                     widgetData.getString("budget_percent_text", "—"),
                 )
 
-                val overBudget = widgetData.getBoolean("over_budget", false)
                 setTextViewText(
                     R.id.left_compact,
                     widgetData.getString("left_compact_text", "No data"),
@@ -51,7 +50,7 @@ class ThisMonthCompactWidgetProvider : HomeWidgetProvider() {
                 setInt(
                     R.id.left_compact,
                     "setTextColor",
-                    context.getColor(if (overBudget) R.color.stax_crit else R.color.stax_ink2),
+                    context.overBudgetColor(widgetData.getBoolean("over_budget", false)),
                 )
             }
             appWidgetManager.updateAppWidget(widgetId, views)
