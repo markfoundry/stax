@@ -116,6 +116,26 @@ void main() {
     expect(rule!.active, isFalse); // next run (Aug 1) is past endAt (Jul 20)
   });
 
+  test('generateDueTransactions is idempotent per due date', () async {
+    final ruleId = await db.recurringRuleRepository.create(
+      monthlyRule(nextRunAt: DateTime(2026, 7, 1)),
+    );
+
+    final first = await db.recurringRuleRepository.generateDueTransactions(
+      asOf: DateTime(2026, 7, 15),
+    );
+    final second = await db.recurringRuleRepository.generateDueTransactions(
+      asOf: DateTime(2026, 7, 15),
+    );
+
+    expect(first, hasLength(1));
+    expect(second, isEmpty); // nextRunAt already advanced past Jul 15
+    expect(await db.transactionRepository.getAll(), hasLength(1));
+
+    final rule = await db.recurringRuleRepository.getById(ruleId);
+    expect(rule!.nextRunAt, DateTime(2026, 8, 1));
+  });
+
   test('generateDueTransactions is a no-op when nothing is due', () async {
     await db.recurringRuleRepository.create(
       monthlyRule(nextRunAt: DateTime(2099, 1, 1)),

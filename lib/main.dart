@@ -23,6 +23,10 @@ Future<void> main() async {
     await _seedDevData(db);
   }
 
+  // Catches up any recurring rule that came due while the app was closed -
+  // see RecurringRuleRepository.generateDueTransactions's own doc comment.
+  unawaited(db.recurringRuleRepository.generateDueTransactions());
+
   // Fire-and-forget: pushes this month's numbers to the home-screen widgets
   // (see HomeWidgetService) without delaying the app's first frame on a
   // platform-channel round-trip. Reactive updates after this are wired in
