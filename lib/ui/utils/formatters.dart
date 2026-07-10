@@ -91,6 +91,11 @@ String _trimTrailingZero(double value) {
   return fixed.endsWith('.0') ? fixed.substring(0, fixed.length - 2) : fixed;
 }
 
+/// Rounds [part] as a percentage of [whole], 0 if [whole] isn't positive
+/// rather than dividing by it - e.g. one category's share of this month's
+/// total spend, for the Home donut and the home-screen widgets' mini-cats.
+int pctOf(int part, int whole) => whole > 0 ? (part * 100 / whole).round() : 0;
+
 /// 2-2-3 grouping from the right, e.g. 1234567 -> "12,34,567".
 String _groupIndian(int n) {
   final digits = n.toString();

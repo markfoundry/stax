@@ -3,18 +3,22 @@ package `in`.stax.stax
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Color
+import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetProvider
 
 /**
  * "This Month" (4x2): spend so far this month, a slim spent-vs-budget bar,
- * and how much is left.
+ * how much is left, a quick-add pill, and the top-3 category split.
  *
  * All values are pre-formatted strings written by HomeWidgetService (see
  * lib/services/home_widget_service.dart) via the home_widget plugin's
  * SharedPreferences bridge - this class only ever displays them, it never
- * formats currency or does budget math itself.
+ * formats currency or does budget math itself. The spent amount and
+ * category split are pushed whether or not an overall budget exists, so
+ * this widget always has real content instead of just an empty bar.
  */
 class ThisMonthWidgetProvider : HomeWidgetProvider() {
     override fun onUpdate(
@@ -25,9 +29,15 @@ class ThisMonthWidgetProvider : HomeWidgetProvider() {
     ) {
         appWidgetIds.forEach { widgetId ->
             val views = RemoteViews(context.packageName, R.layout.widget_this_month).apply {
-                // Tap anywhere on the widget to open the app.
+                // Tap anywhere on the widget - or the quick-add pill - opens
+                // the app. They're the same action today: there's no
+                // HomeWidget.widgetClicked/initiallyLaunchedFromHomeWidget
+                // listener anywhere in the Dart layer yet to route the pill
+                // to the Add screen specifically, so giving it a distinct
+                // URI here would just be dead plumbing nothing reads.
                 val pendingIntent = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
                 setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+                setOnClickPendingIntent(R.id.quick_add, pendingIntent)
 
                 setTextViewText(
                     R.id.spent_value,
@@ -44,7 +54,6 @@ class ThisMonthWidgetProvider : HomeWidgetProvider() {
                     false,
                 )
 
-                val overBudget = widgetData.getBoolean("over_budget", false)
                 setTextViewText(
                     R.id.left_text,
                     widgetData.getString("left_text", "Open Stax to sync"),
@@ -52,10 +61,72 @@ class ThisMonthWidgetProvider : HomeWidgetProvider() {
                 setInt(
                     R.id.left_text,
                     "setTextColor",
-                    context.getColor(if (overBudget) R.color.stax_crit else R.color.stax_ink2),
+                    context.overBudgetColor(widgetData.getBoolean("over_budget", false)),
+                )
+
+                bindCategoryChip(
+                    widgetData,
+                    slot = 1,
+                    count = widgetData.getInt("category_count", 0),
+                    nameId = R.id.mini_cat_1_name,
+                    pctId = R.id.mini_cat_1_pct,
+                    dotId = R.id.mini_cat_1_dot,
+                    rowId = R.id.mini_cat_1,
+                )
+                bindCategoryChip(
+                    widgetData,
+                    slot = 2,
+                    count = widgetData.getInt("category_count", 0),
+                    nameId = R.id.mini_cat_2_name,
+                    pctId = R.id.mini_cat_2_pct,
+                    dotId = R.id.mini_cat_2_dot,
+                    rowId = R.id.mini_cat_2,
+                )
+                bindCategoryChip(
+                    widgetData,
+                    slot = 3,
+                    count = widgetData.getInt("category_count", 0),
+                    nameId = R.id.mini_cat_3_name,
+                    pctId = R.id.mini_cat_3_pct,
+                    dotId = R.id.mini_cat_3_dot,
+                    rowId = R.id.mini_cat_3,
                 )
             }
             appWidgetManager.updateAppWidget(widgetId, views)
+        }
+    }
+
+    /**
+     * Shows/hides and binds one of the three mini-category chips: visible
+     * only while [slot] is within [count] (how many categories actually
+     * had spend this month - 0, 1, 2 or 3), so a month with fewer than 3
+     * spending categories doesn't show blank or stale chips.
+     */
+    private fun RemoteViews.bindCategoryChip(
+        widgetData: SharedPreferences,
+        slot: Int,
+        count: Int,
+        nameId: Int,
+        pctId: Int,
+        dotId: Int,
+        rowId: Int,
+    ) {
+        if (slot > count) {
+            setViewVisibility(rowId, View.GONE)
+            return
+        }
+        setViewVisibility(rowId, View.VISIBLE)
+        setTextViewText(nameId, widgetData.getString("category_${slot}_name", ""))
+        setTextViewText(pctId, widgetData.getString("category_${slot}_pct_text", ""))
+
+        val colorHex = widgetData.getString("category_${slot}_color", null)
+        if (colorHex != null) {
+            try {
+                setInt(dotId, "setColorFilter", Color.parseColor(colorHex))
+            } catch (_: IllegalArgumentException) {
+                // Malformed hex from the DB - leave the dot at its default
+                // tint rather than crashing the widget's onUpdate.
+            }
         }
     }
 }

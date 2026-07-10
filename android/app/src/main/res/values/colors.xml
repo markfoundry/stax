@@ -12,7 +12,13 @@
     <color name="stax_ink2">#B0B0B8</color>
     <color name="stax_ink3">#7F7F88</color>
     <color name="stax_brand">#A3E635</color>
+    <color name="stax_brand_on">#0C1400</color>
     <color name="stax_data">#8983F2</color>
-    <color name="stax_data_track">#232340</color>
+    <!-- Was #232340: differed from stax_card (#1C1D23) almost only in the
+         blue channel, which barely registers as brightness, so the track
+         was practically invisible on the card. #26272F matches the design's
+         "card 2" token, the same tone used for every other track/chip
+         background against the card color. -->
+    <color name="stax_data_track">#26272F</color>
     <color name="stax_crit">#E66767</color>
 </resources>

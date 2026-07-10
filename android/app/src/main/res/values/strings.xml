@@ -2,9 +2,23 @@
 <resources>
     <!-- Widget picker labels/descriptions. -->
     <string name="widget_this_month_label">Stax – This Month</string>
-    <string name="widget_this_month_description">This month\'s spend vs your budget.</string>
-    <string name="widget_budget_ring_label">Stax – Budget Ring</string>
-    <string name="widget_budget_ring_description">Compact view of your monthly budget usage.</string>
+    <string name="widget_this_month_description">This month\'s spend vs your budget, plus your top categories.</string>
+    <string name="widget_this_month_compact_label">Stax – This Month (compact)</string>
+    <string name="widget_this_month_compact_description">This month\'s spend vs your budget, compact.</string>
+    <string name="widget_budget_compact_label">Stax – Budget</string>
+    <string name="widget_budget_compact_description">How much of your overall monthly budget is left.</string>
+    <string name="widget_budget_compact_square_label">Stax – Budget (with bar)</string>
+    <string name="widget_budget_compact_square_description">How much of your overall monthly budget is left, with a progress bar.</string>
+    <string name="widget_spend_trend_label">Stax – Spend Trend</string>
+    <string name="widget_spend_trend_description">A sparkline of this month\'s daily spend, vs last month.</string>
+    <string name="widget_spend_trend_compact_label">Stax – Spend Trend (compact)</string>
+    <string name="widget_spend_trend_compact_description">A compact sparkline of this month\'s daily spend.</string>
+
+    <!-- Shared static chrome (not pushed by HomeWidgetService - never
+         changes, so there's nothing to sync). -->
+    <string name="widget_dot_separator"> · </string>
+    <string name="widget_this_month_spent_label">Spent</string>
+    <string name="widget_spend_trend_month_label">This month</string>
 
     <!-- Static defaults baked into the layouts themselves: shown in the
          widget-picker preview (android:previewLayout) and, briefly, before
@@ -13,6 +27,9 @@
     <string name="widget_this_month_default_spent">₹0</string>
     <string name="widget_this_month_default_budget_note">No budget set</string>
     <string name="widget_this_month_default_left">Open Stax to sync</string>
-    <string name="widget_ring_default_percent">—</string>
-    <string name="widget_ring_default_left">No data</string>
+    <string name="widget_budget_default_percent">—</string>
+    <string name="widget_budget_default_left_compact">No data</string>
+    <string name="widget_spend_trend_default_amount">₹0 spent this month</string>
+    <string name="widget_spend_trend_default_amount_short">₹0</string>
+    <string name="widget_spend_trend_default_delta">—</string>
 </resources>
