@@ -3,11 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 
+import '../../../state/database_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/category_icon_bubble.dart';
+import '../../widgets/confirm_dialog.dart';
+import '../../widgets/empty_state.dart';
+import '../add/add_screen.dart';
 
 enum _TxnFilter { all, expense, income }
 
@@ -24,10 +28,28 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   String _query = '';
   _TxnFilter _filter = _TxnFilter.all;
 
+  /// Ids swiped-to-delete but not yet reflected by [allTransactionsProvider]
+  /// (the delete is async). Filtered out immediately so the row disappears
+  /// on the same frame as the swipe, rather than racing the drift stream -
+  /// leaving a dismissed row in the tree until then would trip Dismissible's
+  /// "still part of the tree" assertion.
+  final _pendingDeleteIds = <int>{};
+
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _openEdit(Transaction transaction) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => AddScreen(editing: transaction)),
+    );
+  }
+
+  void _deleteTransaction(Transaction transaction) {
+    setState(() => _pendingDeleteIds.add(transaction.id));
+    ref.read(transactionRepositoryProvider).deleteTransaction(transaction.id);
   }
 
   @override
@@ -87,7 +109,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   style: TextStyle(color: colors.crit),
                 ),
               ),
-              data: (all) {
+              data: (rawAll) {
                 final categoriesById = {
                   for (final c in categoriesAsync.value ?? const <Category>[])
                     c.id: c,
@@ -96,6 +118,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   for (final a in accountsAsync.value ?? const <Account>[])
                     a.id: a,
                 };
+
+                // Hide anything mid-delete immediately rather than waiting
+                // for the drift stream to catch up (see _pendingDeleteIds).
+                final all = rawAll
+                    .where((t) => !_pendingDeleteIds.contains(t.id))
+                    .toList();
 
                 final spentTotal = all
                     .where((t) => t.type == TransactionType.expense)
@@ -146,15 +174,18 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 48),
                               child: Center(
-                                child: Text(
-                                  all.isEmpty
-                                      ? 'No transactions yet'
-                                      : 'No transactions match your search',
-                                  style: TextStyle(
-                                    color: colors.ink3,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
+                                child: all.isEmpty
+                                    ? const EmptyState(
+                                        icon: Icons.receipt_long_outlined,
+                                        title: 'Nothing here yet',
+                                      )
+                                    : Text(
+                                        'No transactions match your search',
+                                        style: TextStyle(
+                                          color: colors.ink3,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
                               ),
                             )
                           else
@@ -164,6 +195,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                 transactions: groups[day]!,
                                 categoriesById: categoriesById,
                                 accountsById: accountsById,
+                                onTapTransaction: _openEdit,
+                                onDeleteTransaction: _deleteTransaction,
                               ),
                         ],
                       ),
@@ -254,12 +287,16 @@ class _DayGroup extends StatelessWidget {
   final List<Transaction> transactions;
   final Map<int, Category> categoriesById;
   final Map<int, Account> accountsById;
+  final ValueChanged<Transaction> onTapTransaction;
+  final ValueChanged<Transaction> onDeleteTransaction;
 
   const _DayGroup({
     required this.day,
     required this.transactions,
     required this.categoriesById,
     required this.accountsById,
+    required this.onTapTransaction,
+    required this.onDeleteTransaction,
   });
 
   @override
@@ -315,12 +352,14 @@ class _DayGroup extends StatelessWidget {
                   Column(
                     children: [
                       if (i > 0) Divider(height: 1, color: colors.line2),
-                      _TxnRow(
+                      _DismissibleTxnRow(
                         transaction: transactions[i],
                         category: categoriesById[transactions[i].categoryId],
                         account: transactions[i].accountId == null
                             ? null
                             : accountsById[transactions[i].accountId],
+                        onTap: () => onTapTransaction(transactions[i]),
+                        onDelete: () => onDeleteTransaction(transactions[i]),
                       ),
                     ],
                   ),
@@ -333,12 +372,67 @@ class _DayGroup extends StatelessWidget {
   }
 }
 
+/// Wraps a [_TxnRow] with tap-to-edit and swipe-to-delete (left swipe
+/// reveals a red delete affordance; releasing past the threshold asks for
+/// confirmation before actually removing the row).
+class _DismissibleTxnRow extends StatelessWidget {
+  final Transaction transaction;
+  final Category? category;
+  final Account? account;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+
+  const _DismissibleTxnRow({
+    required this.transaction,
+    required this.category,
+    required this.account,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Dismissible(
+      key: ValueKey('txn-${transaction.id}'),
+      direction: DismissDirection.endToStart,
+      confirmDismiss: (_) => showConfirmDialog(
+        context,
+        title: 'Delete this entry?',
+        message: 'This transaction will be permanently removed. This cannot be undone.',
+      ),
+      onDismissed: (_) => onDelete(),
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 18),
+        decoration: BoxDecoration(
+          color: colors.critSoft,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Icon(Icons.delete_outline, color: colors.crit),
+      ),
+      child: _TxnRow(
+        transaction: transaction,
+        category: category,
+        account: account,
+        onTap: onTap,
+      ),
+    );
+  }
+}
+
 class _TxnRow extends StatelessWidget {
   final Transaction transaction;
   final Category? category;
   final Account? account;
+  final VoidCallback onTap;
 
-  const _TxnRow({required this.transaction, this.category, this.account});
+  const _TxnRow({
+    required this.transaction,
+    this.category,
+    this.account,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -361,50 +455,56 @@ class _TxnRow extends StatelessWidget {
       if (account != null) account!.name,
     ];
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: [
-          CategoryIconBubble(icon: visual.icon, color: visual.color),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: colors.ink,
-                  ),
-                ),
-                if (subtitleParts.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 1),
-                    child: Text(
-                      subtitleParts.join(' · '),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            children: [
+              CategoryIconBubble(icon: visual.icon, color: visual.color),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: colors.ink3),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: colors.ink,
+                      ),
                     ),
-                  ),
-              ],
-            ),
-          ),
-          Text(
-            formatSignedRupees(transaction.amountPaise, isIncome: isIncome),
-            style: tabularFigures(
-              TextStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w800,
-                color: isIncome ? colors.goodInk : colors.ink,
+                    if (subtitleParts.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Text(
+                          subtitleParts.join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: colors.ink3),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
+              Text(
+                formatSignedRupees(transaction.amountPaise, isIncome: isIncome),
+                style: tabularFigures(
+                  TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    color: isIncome ? colors.goodInk : colors.ink,
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

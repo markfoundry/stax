@@ -10,15 +10,24 @@ import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
 import '../../utils/formatters.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable_scale.dart';
 
-/// Full-screen "New entry" route (pushed from the bottom nav's Add button,
-/// not a persistent tab - it has its own close button, matching the
-/// wireframe). Writes go straight through TransactionRepository.create;
-/// every screen watching a transactions stream picks the new row up on its
-/// own thanks to drift's table-change tracking.
+/// Full-screen "New entry" / "Edit" route (pushed from the bottom nav's Add
+/// button, or by tapping a transaction row on the Transactions screen - not
+/// a persistent tab, it has its own close button, matching the wireframe).
+///
+/// With [editing] null this creates via TransactionRepository.create, same
+/// as always. With [editing] set, every field is pre-filled from that
+/// transaction, Save calls TransactionRepository.updateTransaction instead,
+/// and a Delete action (with confirmation) calls
+/// TransactionRepository.deleteTransaction. Every screen watching a
+/// transactions stream picks either kind of write up on its own thanks to
+/// drift's table-change tracking.
 class AddScreen extends ConsumerStatefulWidget {
-  const AddScreen({super.key});
+  final Transaction? editing;
+
+  const AddScreen({super.key, this.editing});
 
   @override
   ConsumerState<AddScreen> createState() => _AddScreenState();
@@ -35,6 +44,25 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   DateTime _occurredAt = DateTime.now();
   bool _saving = false;
   bool _accountTouched = false;
+
+  bool get _isEditing => widget.editing != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final editing = widget.editing;
+    if (editing == null) return;
+    _amountController.text = _formatAmountInput(editing.amountPaise);
+    _payeeController.text = editing.payee ?? '';
+    _noteController.text = editing.note ?? '';
+    _type = editing.type;
+    _selectedCategoryId = editing.categoryId;
+    _selectedAccountId = editing.accountId;
+    // A real prior choice (even "no account") - not the untouched default,
+    // which would otherwise show "Add an account" instead of "None".
+    _accountTouched = true;
+    _occurredAt = editing.occurredAt;
+  }
 
   @override
   void dispose() {
@@ -139,25 +167,48 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       return;
     }
 
+    final amountPaise = (amount * 100).round();
+    final payee = _nullIfBlank(_payeeController.text);
+    final note = _nullIfBlank(_noteController.text);
+
     setState(() => _saving = true);
     try {
-      await ref
-          .read(transactionRepositoryProvider)
-          .create(
-            TransactionsCompanion.insert(
-              amountPaise: (amount * 100).round(),
-              type: _type,
-              categoryId: categoryId,
-              accountId: Value(_selectedAccountId),
-              payee: Value(_nullIfBlank(_payeeController.text)),
-              note: Value(_nullIfBlank(_noteController.text)),
-              occurredAt: _occurredAt,
-            ),
-          );
+      final repo = ref.read(transactionRepositoryProvider);
+      if (_isEditing) {
+        await repo.updateTransaction(
+          widget.editing!.id,
+          TransactionsCompanion(
+            amountPaise: Value(amountPaise),
+            type: Value(_type),
+            categoryId: Value(categoryId),
+            accountId: Value(_selectedAccountId),
+            payee: Value(payee),
+            note: Value(note),
+            occurredAt: Value(_occurredAt),
+          ),
+        );
+      } else {
+        await repo.create(
+          TransactionsCompanion.insert(
+            amountPaise: amountPaise,
+            type: _type,
+            categoryId: categoryId,
+            accountId: Value(_selectedAccountId),
+            payee: Value(payee),
+            note: Value(note),
+            occurredAt: _occurredAt,
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
     if (!mounted) return;
+
+    if (_isEditing) {
+      Navigator.of(context).pop();
+      return;
+    }
 
     if (addAnother) {
       _amountController.clear();
@@ -168,6 +219,25 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     } else {
       Navigator.of(context).pop();
     }
+  }
+
+  Future<void> _delete() async {
+    final editing = widget.editing;
+    if (editing == null) return;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Delete this entry?',
+      message: 'This transaction will be permanently removed. This cannot be undone.',
+    );
+    if (!confirmed || !mounted) return;
+
+    setState(() => _saving = true);
+    try {
+      await ref.read(transactionRepositoryProvider).deleteTransaction(editing.id);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    if (mounted) Navigator.of(context).pop();
   }
 
   /// Categories usable for [_type]: kind-agnostic ("both") categories plus
@@ -207,7 +277,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Text('New entry'),
+        title: Text(_isEditing ? 'Edit' : 'New entry'),
       ),
       body: SafeArea(
         child: ListView(
@@ -296,24 +366,31 @@ class _AddScreenState extends ConsumerState<AddScreen> {
             ),
             const SizedBox(height: 18),
             _SaveButton(
-              label: isExpense ? 'Save expense' : 'Save income',
+              label: _isEditing
+                  ? 'Save changes'
+                  : (isExpense ? 'Save expense' : 'Save income'),
               saving: _saving,
               onTap: () => _save(addAnother: false),
             ),
-            const SizedBox(height: 10),
-            Center(
-              child: GestureDetector(
-                onTap: _saving ? null : () => _save(addAnother: true),
-                child: Text(
-                  'Save & add another',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: colors.brand,
+            if (_isEditing) ...[
+              const SizedBox(height: 10),
+              _DeleteButton(saving: _saving, onTap: _delete),
+            ] else ...[
+              const SizedBox(height: 10),
+              Center(
+                child: GestureDetector(
+                  onTap: _saving ? null : () => _save(addAnother: true),
+                  child: Text(
+                    'Save & add another',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: colors.brand,
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -492,6 +569,7 @@ class _AmountField extends StatelessWidget {
                     controller: controller,
                     autofocus: true,
                     textAlign: TextAlign.center,
+                    cursorColor: colors.ink2,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
@@ -506,8 +584,16 @@ class _AmountField extends StatelessWidget {
                         color: colors.ink,
                       ),
                     ),
+                    // border/enabledBorder/focusedBorder all set to none:
+                    // the app theme's focusedBorder is a lime outline (see
+                    // AppTheme's inputDecorationTheme), which otherwise still
+                    // shows through here since `border` alone only sets the
+                    // fallback, not the focused/enabled states themselves.
                     decoration: const InputDecoration(
                       border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
                       filled: false,
                       isDense: true,
                       contentPadding: EdgeInsets.zero,
@@ -739,15 +825,21 @@ class _InlineField extends StatelessWidget {
             child: TextField(
               controller: controller,
               textAlign: TextAlign.right,
+              cursorColor: colors.ink2,
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: colors.ink,
               ),
+              // See _AmountField's decoration for why every border state
+              // needs to be spelled out, not just `border`.
               decoration: InputDecoration(
                 isDense: true,
                 filled: false,
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
                 hintText: hint,
                 hintStyle: TextStyle(fontSize: 13, color: colors.ink3),
               ),
@@ -817,4 +909,65 @@ class _SaveButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The edit-mode destructive action: same pill shape and weight as
+/// [_SaveButton] so it reads as a clear, equally-sized alternative, just in
+/// the danger palette instead of the brand one.
+class _DeleteButton extends StatelessWidget {
+  final bool saving;
+  final VoidCallback onTap;
+
+  const _DeleteButton({required this.saving, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return PressableScale(
+      child: SizedBox(
+        width: double.infinity,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          child: InkWell(
+            key: const ValueKey('add-delete-btn'),
+            onTap: saving ? null : onTap,
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 15),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: colors.crit, width: 1.5),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.delete_outline, size: 18, color: colors.crit),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Delete transaction',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: colors.crit,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Inverse of the `(amount * 100).round()` parse in [_AddScreenState._save]:
+/// renders stored paise back into the same plain-decimal text the amount
+/// field expects, e.g. 48000 -> "480", 1234 -> "12.34".
+String _formatAmountInput(int amountPaise) {
+  final rupees = amountPaise / 100;
+  return rupees == rupees.truncateToDouble()
+      ? rupees.truncate().toString()
+      : rupees.toString();
 }
