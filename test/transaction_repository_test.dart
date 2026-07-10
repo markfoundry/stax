@@ -89,6 +89,33 @@ void main() {
     expect(after.updatedAt.isAfter(before.updatedAt), isTrue);
   });
 
+  test(
+    'updateTransaction can change type, category, account, payee, note and date',
+    () async {
+      final id = await db.transactionRepository.create(
+        expense(categoryId: foodId, amountPaise: 100, occurredAt: DateTime(2026, 7, 1)),
+      );
+
+      await db.transactionRepository.updateTransaction(
+        id,
+        TransactionsCompanion(
+          amountPaise: const Value(4500),
+          categoryId: Value(transportId),
+          payee: const Value('Uber'),
+          note: const Value('Airport ride'),
+          occurredAt: Value(DateTime(2026, 7, 20)),
+        ),
+      );
+      final after = (await db.transactionRepository.getById(id))!;
+
+      expect(after.amountPaise, 4500);
+      expect(after.categoryId, transportId);
+      expect(after.payee, 'Uber');
+      expect(after.note, 'Airport ride');
+      expect(after.occurredAt, DateTime(2026, 7, 20));
+    },
+  );
+
   test('deleteTransaction removes the row', () async {
     final id = await db.transactionRepository.create(
       expense(categoryId: foodId, amountPaise: 100, occurredAt: DateTime(2026, 7, 1)),

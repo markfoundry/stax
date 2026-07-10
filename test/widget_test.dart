@@ -47,7 +47,15 @@ void main() {
     expect(find.text('Add'), findsOneWidget);
     expect(find.text('Stats'), findsOneWidget);
     expect(find.text('Budget'), findsOneWidget);
-    expect(find.text('No transactions yet'), findsOneWidget);
+    // IndexedStack builds every tab, so both Home's and Transactions' own
+    // (deliberately different) empty-state copy are on-tree at once.
+    // Only Home is "onstage" per IndexedStack's own debugVisitOnstageChildren
+    // override (it only visits the selected index) - finders default to
+    // skipOffstage: true, so Transactions/Analytics/Budgets' own empty
+    // states aren't reachable from here even though they're built. See
+    // transactions_screen_test.dart / analytics_screen_test.dart for those.
+    expect(find.text('No spends yet'), findsOneWidget);
+    expect(find.text('Tap + to add your first'), findsOneWidget);
 
     // Dispose the tree (and with it every drift watch() subscription -
     // Home's and, since IndexedStack builds every tab eagerly,

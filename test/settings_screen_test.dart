@@ -1,0 +1,101 @@
+// Dedicated widget test for Settings' "Erase all data" flow (see
+// widget_test.dart's header comment on why this can't be exercised through
+// the full app shell).
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/enums.dart';
+import 'package:stax/state/database_providers.dart';
+import 'package:stax/ui/screens/settings/settings_screen.dart';
+import 'package:stax/ui/theme/app_theme.dart';
+
+import 'test_utils.dart';
+
+void main() {
+  late AppDatabase db;
+
+  tearDown(() => db.close());
+
+  Future<void> pumpSettingsScreen(WidgetTester tester) async {
+    // Unlike Home, Settings' content comfortably fits the default 800x600
+    // test surface - no custom viewport needed.
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [databaseProvider.overrideWithValue(db)],
+        child: MaterialApp(theme: AppTheme.dark, home: const SettingsScreen()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  /// Drift's watch() streams stay open indefinitely, so pumpAndSettle right
+  /// after pumpWidget would hang forever - but it's safe (and required, per
+  /// widget_test.dart) once the tree is torn down at the end of a test, to
+  /// drain the one-shot cleanup timers each subscription schedules on cancel.
+  Future<void> drainPendingTimers(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  }
+
+  Future<int> seedOneTransaction() async {
+    final categories = await db.categoryRepository.getAll();
+    final foodId = categories.firstWhere((c) => c.name == 'Food & Dining').id;
+    return db.transactionRepository.create(
+      TransactionsCompanion.insert(
+        amountPaise: 1000,
+        type: TransactionType.expense,
+        categoryId: foodId,
+        occurredAt: DateTime(2026, 7, 1),
+      ),
+    );
+  }
+
+  testWidgets('Erase all data confirms, then wipes data and shows a snackbar', (
+    tester,
+  ) async {
+    db = openTestDatabase(seed: true);
+    await seedOneTransaction();
+    await db.budgetRepository.create(
+      BudgetsCompanion.insert(amountPaise: 500000, periodStart: DateTime(2026, 7)),
+    );
+
+    await pumpSettingsScreen(tester);
+
+    expect(find.text('Erase all data'), findsOneWidget);
+    await tester.tap(find.text('Erase all data'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Erase all data?'), findsOneWidget);
+    await tester.tap(find.text('Erase everything'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(await db.transactionRepository.getAll(), isEmpty);
+    expect(await db.budgetRepository.getAll(), isEmpty);
+    expect(find.text('All data erased'), findsOneWidget);
+
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('Cancelling the confirmation keeps existing data', (tester) async {
+    db = openTestDatabase(seed: true);
+    await seedOneTransaction();
+
+    await pumpSettingsScreen(tester);
+
+    await tester.tap(find.text('Erase all data'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(await db.transactionRepository.getAll(), hasLength(1));
+
+    await drainPendingTimers(tester);
+  });
+}
