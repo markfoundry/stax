@@ -14,6 +14,8 @@ import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../add/add_screen.dart';
+import 'transaction_filter_sheet.dart';
+import 'transaction_filters.dart';
 
 enum _TxnFilter { all, expense, income }
 
@@ -28,6 +30,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   final _searchController = TextEditingController();
   String _query = '';
   _TxnFilter _filter = _TxnFilter.all;
+  TransactionFilters _filters = TransactionFilters.empty;
 
   /// Ids swiped-to-delete but not yet reflected by [allTransactionsProvider]
   /// (the delete is async). Filtered out immediately so the row disappears
@@ -53,6 +56,21 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     ref.read(transactionRepositoryProvider).deleteTransaction(transaction.id);
   }
 
+  Future<void> _openFilterSheet(
+    List<Category> categories,
+    List<Account> accounts,
+    List<Tag> tags,
+  ) async {
+    final result = await showTransactionFilterSheet(
+      context,
+      current: _filters,
+      categories: categories,
+      accounts: accounts,
+      tags: tags,
+    );
+    if (result != null && mounted) setState(() => _filters = result);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -60,10 +78,28 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final categoriesAsync = ref.watch(categoriesProvider);
     final accountsAsync = ref.watch(accountsProvider);
     final tagsByTransaction = ref.watch(tagsByTransactionProvider);
+    final allTags = ref.watch(tagsProvider);
     final currency = ref.watch(activeCurrencyProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Transactions')),
+      appBar: AppBar(
+        title: const Text('Transactions'),
+        actions: [
+          IconButton(
+            tooltip: 'Filter',
+            onPressed: () => _openFilterSheet(
+              categoriesAsync.value ?? const [],
+              accountsAsync.value ?? const [],
+              allTags.value ?? const [],
+            ),
+            icon: Badge(
+              isLabelVisible: _filters.isActive,
+              label: Text('${_filters.activeGroupCount}'),
+              child: const Icon(Icons.tune),
+            ),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(
@@ -136,6 +172,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     .fold<int>(0, (sum, t) => sum + t.amountPaise);
 
                 final filtered = all.where((t) {
+                  if (!_filters.matches(t, tagsByTransaction)) return false;
                   final matchesFilter = switch (_filter) {
                     _TxnFilter.all => true,
                     _TxnFilter.expense => t.type == TransactionType.expense,
@@ -530,7 +567,9 @@ class _TxnRow extends StatelessWidget {
                         child: Wrap(
                           spacing: 5,
                           runSpacing: 4,
-                          children: [for (final tag in tags) _RowTagChip(tag: tag)],
+                          children: [
+                            for (final tag in tags) _RowTagChip(tag: tag),
+                          ],
                         ),
                       ),
                   ],
@@ -580,7 +619,11 @@ class _RowTagChip extends StatelessWidget {
         tag.name,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: color),
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
       ),
     );
   }
