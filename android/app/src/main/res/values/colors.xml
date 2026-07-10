@@ -17,8 +17,8 @@
     <!-- Was #232340: differed from stax_card (#1C1D23) almost only in the
          blue channel, which barely registers as brightness, so the track
          was practically invisible on the card. #26272F matches the design's
-         --card-2 token, the same tone used for every other track/chip
-         background against --card. -->
+         "card 2" token, the same tone used for every other track/chip
+         background against the card color. -->
     <color name="stax_data_track">#26272F</color>
     <color name="stax_crit">#E66767</color>
 </resources>
