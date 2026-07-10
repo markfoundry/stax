@@ -124,6 +124,37 @@ class TransactionRepository extends DatabaseAccessor<AppDatabase>
     return row.read(totalPaise) ?? 0;
   }
 
+  /// Total expense for every calendar day of [year]-[month], oldest first -
+  /// index 0 is the 1st, with 0 for any day nothing was spent. Length always
+  /// equals that month's day count regardless of what "today" is; callers
+  /// that only want the days elapsed so far (e.g. the home-screen "Spend
+  /// trend" widget's sparkline, via HomeWidgetService) slice it themselves.
+  ///
+  /// Fetches the month's expense rows once and buckets them in Dart rather
+  /// than a GROUP BY on a per-day SQL date function, same call as
+  /// [monthlyTotals]'s doc comment makes for month-bucketing: a local
+  /// SQLite table this size is cheap to loop over, and drift stores
+  /// [Transaction.occurredAt] as unix seconds so a hand-rolled day-bucketing
+  /// expression would just be extra ceremony for the same result.
+  Future<List<int>> dailySpendForMonth(int year, int month) async {
+    final range = monthRange(year, month);
+    final daysInMonth = DateTime(year, month + 1, 0).day;
+
+    final rows =
+        await (select(transactions)..where(
+          (t) =>
+              t.type.equalsValue(TransactionType.expense) &
+              t.occurredAt.isBiggerOrEqualValue(range.start) &
+              t.occurredAt.isSmallerThanValue(range.endExclusive),
+        )).get();
+
+    final totals = List<int>.filled(daysInMonth, 0);
+    for (final row in rows) {
+      totals[row.occurredAt.day - 1] += row.amountPaise;
+    }
+    return totals;
+  }
+
   /// Total amount of [type] for each of the trailing [months] calendar
   /// months ending at [endYear]-[endMonth] inclusive, oldest first. Backs
   /// the Analytics trend chart (both the Spending and Income toggle states

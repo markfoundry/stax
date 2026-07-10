@@ -223,6 +223,37 @@ void main() {
     );
   });
 
+  test('dailySpendForMonth buckets by day and covers every day of the month', () async {
+    await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 1000, occurredAt: DateTime(2026, 2, 1)),
+    );
+    await db.transactionRepository.create(
+      expense(categoryId: transportId, amountPaise: 500, occurredAt: DateTime(2026, 2, 1)),
+    );
+    await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 2000, occurredAt: DateTime(2026, 2, 28)),
+    );
+    // Income and out-of-month spend must not leak into any bucket.
+    await db.transactionRepository.create(
+      TransactionsCompanion.insert(
+        amountPaise: 999999,
+        type: TransactionType.income,
+        categoryId: foodId,
+        occurredAt: DateTime(2026, 2, 15),
+      ),
+    );
+    await db.transactionRepository.create(
+      expense(categoryId: foodId, amountPaise: 777, occurredAt: DateTime(2026, 3, 1)),
+    );
+
+    final daily = await db.transactionRepository.dailySpendForMonth(2026, 2);
+
+    expect(daily, hasLength(28)); // Feb 2026 is not a leap year
+    expect(daily[0], 1500); // 1st: 1000 + 500
+    expect(daily[14], 0); // 15th: income only, not counted
+    expect(daily[27], 2000); // 28th (last day)
+  });
+
   test('totalSpentForMonth and totalIncomeForMonth aggregate correctly', () async {
     await db.transactionRepository.create(
       expense(categoryId: foodId, amountPaise: 10000, occurredAt: DateTime(2026, 7, 5)),
