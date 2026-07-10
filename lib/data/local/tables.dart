@@ -47,9 +47,11 @@ class Transactions extends Table {
   IntColumn get categoryId =>
       integer().references(Categories, #id, onDelete: KeyAction.restrict)();
 
-  IntColumn get accountId => integer()
-      .nullable()
-      .references(Accounts, #id, onDelete: KeyAction.setNull)();
+  IntColumn get accountId => integer().nullable().references(
+    Accounts,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
 
   TextColumn get payee => text().nullable()();
   TextColumn get note => text().nullable()();
@@ -65,16 +67,19 @@ class Transactions extends Table {
   DateTimeColumn get updatedAt =>
       dateTime().clientDefault(() => DateTime.now())();
 
-  IntColumn get source => intEnum<TransactionSource>()
-      .withDefault(Constant(TransactionSource.manual.index))();
+  IntColumn get source => intEnum<TransactionSource>().withDefault(
+    Constant(TransactionSource.manual.index),
+  )();
 
   /// Path to a scanned receipt image, if any.
   TextColumn get receiptPath => text().nullable()();
 
   /// Set when this transaction was materialized from a recurring rule.
-  IntColumn get recurringRuleId => integer()
-      .nullable()
-      .references(RecurringRules, #id, onDelete: KeyAction.setNull)();
+  IntColumn get recurringRuleId => integer().nullable().references(
+    RecurringRules,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
 }
 
 /// A spend cap for a category (or overall, when [categoryId] is null) over
@@ -84,14 +89,17 @@ class Budgets extends Table {
   IntColumn get id => integer().autoIncrement()();
 
   /// Null means "overall" budget covering every category.
-  IntColumn get categoryId => integer()
-      .nullable()
-      .references(Categories, #id, onDelete: KeyAction.cascade)();
+  IntColumn get categoryId => integer().nullable().references(
+    Categories,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
 
   IntColumn get amountPaise => integer()();
 
-  IntColumn get periodType => intEnum<BudgetPeriodType>()
-      .withDefault(Constant(BudgetPeriodType.monthly.index))();
+  IntColumn get periodType => intEnum<BudgetPeriodType>().withDefault(
+    Constant(BudgetPeriodType.monthly.index),
+  )();
 
   /// First day of the budgeted period, e.g. 2026-07-01 for a monthly budget.
   DateTimeColumn get periodStart => dateTime()();
@@ -115,9 +123,11 @@ class RecurringRules extends Table {
   IntColumn get categoryId =>
       integer().references(Categories, #id, onDelete: KeyAction.restrict)();
 
-  IntColumn get accountId => integer()
-      .nullable()
-      .references(Accounts, #id, onDelete: KeyAction.setNull)();
+  IntColumn get accountId => integer().nullable().references(
+    Accounts,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
 
   TextColumn get payee => text().nullable()();
   TextColumn get note => text().nullable()();
@@ -154,4 +164,28 @@ class TransactionTags extends Table {
 
   @override
   Set<Column> get primaryKey => {transactionId, tagId};
+}
+
+/// App-wide preferences. A single row, id fixed at 1 - there's no
+/// multi-profile support, so this is a settings blob rather than a normal
+/// entity table.
+@DataClassName('AppSettings')
+class Settings extends Table {
+  IntColumn get id => integer()();
+
+  /// Shown in Home's greeting/avatar. Null until onboarding (or Profile) sets it.
+  TextColumn get displayName => text().nullable()();
+
+  TextColumn get currencyCode => text().withDefault(const Constant('INR'))();
+
+  IntColumn get monthStartDay => integer().withDefault(const Constant(1))();
+
+  /// `'system' | 'light' | 'dark'`.
+  TextColumn get themeMode => text().withDefault(const Constant('dark'))();
+
+  BoolColumn get onboardingComplete =>
+      boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {id};
 }

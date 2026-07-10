@@ -3206,6 +3206,428 @@ class TransactionTagsCompanion extends UpdateCompanion<TransactionTag> {
   }
 }
 
+class $SettingsTable extends Settings
+    with TableInfo<$SettingsTable, AppSettings> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _displayNameMeta = const VerificationMeta(
+    'displayName',
+  );
+  @override
+  late final GeneratedColumn<String> displayName = GeneratedColumn<String>(
+    'display_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _currencyCodeMeta = const VerificationMeta(
+    'currencyCode',
+  );
+  @override
+  late final GeneratedColumn<String> currencyCode = GeneratedColumn<String>(
+    'currency_code',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('INR'),
+  );
+  static const VerificationMeta _monthStartDayMeta = const VerificationMeta(
+    'monthStartDay',
+  );
+  @override
+  late final GeneratedColumn<int> monthStartDay = GeneratedColumn<int>(
+    'month_start_day',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _themeModeMeta = const VerificationMeta(
+    'themeMode',
+  );
+  @override
+  late final GeneratedColumn<String> themeMode = GeneratedColumn<String>(
+    'theme_mode',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('dark'),
+  );
+  static const VerificationMeta _onboardingCompleteMeta =
+      const VerificationMeta('onboardingComplete');
+  @override
+  late final GeneratedColumn<bool> onboardingComplete = GeneratedColumn<bool>(
+    'onboarding_complete',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("onboarding_complete" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    displayName,
+    currencyCode,
+    monthStartDay,
+    themeMode,
+    onboardingComplete,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'settings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AppSettings> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('display_name')) {
+      context.handle(
+        _displayNameMeta,
+        displayName.isAcceptableOrUnknown(
+          data['display_name']!,
+          _displayNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('currency_code')) {
+      context.handle(
+        _currencyCodeMeta,
+        currencyCode.isAcceptableOrUnknown(
+          data['currency_code']!,
+          _currencyCodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('month_start_day')) {
+      context.handle(
+        _monthStartDayMeta,
+        monthStartDay.isAcceptableOrUnknown(
+          data['month_start_day']!,
+          _monthStartDayMeta,
+        ),
+      );
+    }
+    if (data.containsKey('theme_mode')) {
+      context.handle(
+        _themeModeMeta,
+        themeMode.isAcceptableOrUnknown(data['theme_mode']!, _themeModeMeta),
+      );
+    }
+    if (data.containsKey('onboarding_complete')) {
+      context.handle(
+        _onboardingCompleteMeta,
+        onboardingComplete.isAcceptableOrUnknown(
+          data['onboarding_complete']!,
+          _onboardingCompleteMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AppSettings map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AppSettings(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      displayName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}display_name'],
+      ),
+      currencyCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}currency_code'],
+      )!,
+      monthStartDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}month_start_day'],
+      )!,
+      themeMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}theme_mode'],
+      )!,
+      onboardingComplete: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}onboarding_complete'],
+      )!,
+    );
+  }
+
+  @override
+  $SettingsTable createAlias(String alias) {
+    return $SettingsTable(attachedDatabase, alias);
+  }
+}
+
+class AppSettings extends DataClass implements Insertable<AppSettings> {
+  final int id;
+
+  /// Shown in Home's greeting/avatar. Null until onboarding (or Profile) sets it.
+  final String? displayName;
+  final String currencyCode;
+  final int monthStartDay;
+
+  /// `'system' | 'light' | 'dark'`.
+  final String themeMode;
+  final bool onboardingComplete;
+  const AppSettings({
+    required this.id,
+    this.displayName,
+    required this.currencyCode,
+    required this.monthStartDay,
+    required this.themeMode,
+    required this.onboardingComplete,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    if (!nullToAbsent || displayName != null) {
+      map['display_name'] = Variable<String>(displayName);
+    }
+    map['currency_code'] = Variable<String>(currencyCode);
+    map['month_start_day'] = Variable<int>(monthStartDay);
+    map['theme_mode'] = Variable<String>(themeMode);
+    map['onboarding_complete'] = Variable<bool>(onboardingComplete);
+    return map;
+  }
+
+  SettingsCompanion toCompanion(bool nullToAbsent) {
+    return SettingsCompanion(
+      id: Value(id),
+      displayName: displayName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(displayName),
+      currencyCode: Value(currencyCode),
+      monthStartDay: Value(monthStartDay),
+      themeMode: Value(themeMode),
+      onboardingComplete: Value(onboardingComplete),
+    );
+  }
+
+  factory AppSettings.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AppSettings(
+      id: serializer.fromJson<int>(json['id']),
+      displayName: serializer.fromJson<String?>(json['displayName']),
+      currencyCode: serializer.fromJson<String>(json['currencyCode']),
+      monthStartDay: serializer.fromJson<int>(json['monthStartDay']),
+      themeMode: serializer.fromJson<String>(json['themeMode']),
+      onboardingComplete: serializer.fromJson<bool>(json['onboardingComplete']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'displayName': serializer.toJson<String?>(displayName),
+      'currencyCode': serializer.toJson<String>(currencyCode),
+      'monthStartDay': serializer.toJson<int>(monthStartDay),
+      'themeMode': serializer.toJson<String>(themeMode),
+      'onboardingComplete': serializer.toJson<bool>(onboardingComplete),
+    };
+  }
+
+  AppSettings copyWith({
+    int? id,
+    Value<String?> displayName = const Value.absent(),
+    String? currencyCode,
+    int? monthStartDay,
+    String? themeMode,
+    bool? onboardingComplete,
+  }) => AppSettings(
+    id: id ?? this.id,
+    displayName: displayName.present ? displayName.value : this.displayName,
+    currencyCode: currencyCode ?? this.currencyCode,
+    monthStartDay: monthStartDay ?? this.monthStartDay,
+    themeMode: themeMode ?? this.themeMode,
+    onboardingComplete: onboardingComplete ?? this.onboardingComplete,
+  );
+  AppSettings copyWithCompanion(SettingsCompanion data) {
+    return AppSettings(
+      id: data.id.present ? data.id.value : this.id,
+      displayName: data.displayName.present
+          ? data.displayName.value
+          : this.displayName,
+      currencyCode: data.currencyCode.present
+          ? data.currencyCode.value
+          : this.currencyCode,
+      monthStartDay: data.monthStartDay.present
+          ? data.monthStartDay.value
+          : this.monthStartDay,
+      themeMode: data.themeMode.present ? data.themeMode.value : this.themeMode,
+      onboardingComplete: data.onboardingComplete.present
+          ? data.onboardingComplete.value
+          : this.onboardingComplete,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppSettings(')
+          ..write('id: $id, ')
+          ..write('displayName: $displayName, ')
+          ..write('currencyCode: $currencyCode, ')
+          ..write('monthStartDay: $monthStartDay, ')
+          ..write('themeMode: $themeMode, ')
+          ..write('onboardingComplete: $onboardingComplete')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    displayName,
+    currencyCode,
+    monthStartDay,
+    themeMode,
+    onboardingComplete,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AppSettings &&
+          other.id == this.id &&
+          other.displayName == this.displayName &&
+          other.currencyCode == this.currencyCode &&
+          other.monthStartDay == this.monthStartDay &&
+          other.themeMode == this.themeMode &&
+          other.onboardingComplete == this.onboardingComplete);
+}
+
+class SettingsCompanion extends UpdateCompanion<AppSettings> {
+  final Value<int> id;
+  final Value<String?> displayName;
+  final Value<String> currencyCode;
+  final Value<int> monthStartDay;
+  final Value<String> themeMode;
+  final Value<bool> onboardingComplete;
+  const SettingsCompanion({
+    this.id = const Value.absent(),
+    this.displayName = const Value.absent(),
+    this.currencyCode = const Value.absent(),
+    this.monthStartDay = const Value.absent(),
+    this.themeMode = const Value.absent(),
+    this.onboardingComplete = const Value.absent(),
+  });
+  SettingsCompanion.insert({
+    this.id = const Value.absent(),
+    this.displayName = const Value.absent(),
+    this.currencyCode = const Value.absent(),
+    this.monthStartDay = const Value.absent(),
+    this.themeMode = const Value.absent(),
+    this.onboardingComplete = const Value.absent(),
+  });
+  static Insertable<AppSettings> custom({
+    Expression<int>? id,
+    Expression<String>? displayName,
+    Expression<String>? currencyCode,
+    Expression<int>? monthStartDay,
+    Expression<String>? themeMode,
+    Expression<bool>? onboardingComplete,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (displayName != null) 'display_name': displayName,
+      if (currencyCode != null) 'currency_code': currencyCode,
+      if (monthStartDay != null) 'month_start_day': monthStartDay,
+      if (themeMode != null) 'theme_mode': themeMode,
+      if (onboardingComplete != null) 'onboarding_complete': onboardingComplete,
+    });
+  }
+
+  SettingsCompanion copyWith({
+    Value<int>? id,
+    Value<String?>? displayName,
+    Value<String>? currencyCode,
+    Value<int>? monthStartDay,
+    Value<String>? themeMode,
+    Value<bool>? onboardingComplete,
+  }) {
+    return SettingsCompanion(
+      id: id ?? this.id,
+      displayName: displayName ?? this.displayName,
+      currencyCode: currencyCode ?? this.currencyCode,
+      monthStartDay: monthStartDay ?? this.monthStartDay,
+      themeMode: themeMode ?? this.themeMode,
+      onboardingComplete: onboardingComplete ?? this.onboardingComplete,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (displayName.present) {
+      map['display_name'] = Variable<String>(displayName.value);
+    }
+    if (currencyCode.present) {
+      map['currency_code'] = Variable<String>(currencyCode.value);
+    }
+    if (monthStartDay.present) {
+      map['month_start_day'] = Variable<int>(monthStartDay.value);
+    }
+    if (themeMode.present) {
+      map['theme_mode'] = Variable<String>(themeMode.value);
+    }
+    if (onboardingComplete.present) {
+      map['onboarding_complete'] = Variable<bool>(onboardingComplete.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SettingsCompanion(')
+          ..write('id: $id, ')
+          ..write('displayName: $displayName, ')
+          ..write('currencyCode: $currencyCode, ')
+          ..write('monthStartDay: $monthStartDay, ')
+          ..write('themeMode: $themeMode, ')
+          ..write('onboardingComplete: $onboardingComplete')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3218,6 +3640,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $TransactionTagsTable transactionTags = $TransactionTagsTable(
     this,
   );
+  late final $SettingsTable settings = $SettingsTable(this);
   late final CategoryRepository categoryRepository = CategoryRepository(
     this as AppDatabase,
   );
@@ -3231,6 +3654,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final RecurringRuleRepository recurringRuleRepository =
       RecurringRuleRepository(this as AppDatabase);
+  late final SettingsRepository settingsRepository = SettingsRepository(
+    this as AppDatabase,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3243,6 +3669,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     budgets,
     tags,
     transactionTags,
+    settings,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -6565,6 +6992,224 @@ typedef $$TransactionTagsTableProcessedTableManager =
       TransactionTag,
       PrefetchHooks Function({bool transactionId, bool tagId})
     >;
+typedef $$SettingsTableCreateCompanionBuilder =
+    SettingsCompanion Function({
+      Value<int> id,
+      Value<String?> displayName,
+      Value<String> currencyCode,
+      Value<int> monthStartDay,
+      Value<String> themeMode,
+      Value<bool> onboardingComplete,
+    });
+typedef $$SettingsTableUpdateCompanionBuilder =
+    SettingsCompanion Function({
+      Value<int> id,
+      Value<String?> displayName,
+      Value<String> currencyCode,
+      Value<int> monthStartDay,
+      Value<String> themeMode,
+      Value<bool> onboardingComplete,
+    });
+
+class $$SettingsTableFilterComposer
+    extends Composer<_$AppDatabase, $SettingsTable> {
+  $$SettingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get currencyCode => $composableBuilder(
+    column: $table.currencyCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get monthStartDay => $composableBuilder(
+    column: $table.monthStartDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get themeMode => $composableBuilder(
+    column: $table.themeMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get onboardingComplete => $composableBuilder(
+    column: $table.onboardingComplete,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SettingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $SettingsTable> {
+  $$SettingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get currencyCode => $composableBuilder(
+    column: $table.currencyCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get monthStartDay => $composableBuilder(
+    column: $table.monthStartDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get themeMode => $composableBuilder(
+    column: $table.themeMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get onboardingComplete => $composableBuilder(
+    column: $table.onboardingComplete,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SettingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SettingsTable> {
+  $$SettingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get currencyCode => $composableBuilder(
+    column: $table.currencyCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get monthStartDay => $composableBuilder(
+    column: $table.monthStartDay,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get themeMode =>
+      $composableBuilder(column: $table.themeMode, builder: (column) => column);
+
+  GeneratedColumn<bool> get onboardingComplete => $composableBuilder(
+    column: $table.onboardingComplete,
+    builder: (column) => column,
+  );
+}
+
+class $$SettingsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SettingsTable,
+          AppSettings,
+          $$SettingsTableFilterComposer,
+          $$SettingsTableOrderingComposer,
+          $$SettingsTableAnnotationComposer,
+          $$SettingsTableCreateCompanionBuilder,
+          $$SettingsTableUpdateCompanionBuilder,
+          (
+            AppSettings,
+            BaseReferences<_$AppDatabase, $SettingsTable, AppSettings>,
+          ),
+          AppSettings,
+          PrefetchHooks Function()
+        > {
+  $$SettingsTableTableManager(_$AppDatabase db, $SettingsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SettingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SettingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SettingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String?> displayName = const Value.absent(),
+                Value<String> currencyCode = const Value.absent(),
+                Value<int> monthStartDay = const Value.absent(),
+                Value<String> themeMode = const Value.absent(),
+                Value<bool> onboardingComplete = const Value.absent(),
+              }) => SettingsCompanion(
+                id: id,
+                displayName: displayName,
+                currencyCode: currencyCode,
+                monthStartDay: monthStartDay,
+                themeMode: themeMode,
+                onboardingComplete: onboardingComplete,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String?> displayName = const Value.absent(),
+                Value<String> currencyCode = const Value.absent(),
+                Value<int> monthStartDay = const Value.absent(),
+                Value<String> themeMode = const Value.absent(),
+                Value<bool> onboardingComplete = const Value.absent(),
+              }) => SettingsCompanion.insert(
+                id: id,
+                displayName: displayName,
+                currencyCode: currencyCode,
+                monthStartDay: monthStartDay,
+                themeMode: themeMode,
+                onboardingComplete: onboardingComplete,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SettingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SettingsTable,
+      AppSettings,
+      $$SettingsTableFilterComposer,
+      $$SettingsTableOrderingComposer,
+      $$SettingsTableAnnotationComposer,
+      $$SettingsTableCreateCompanionBuilder,
+      $$SettingsTableUpdateCompanionBuilder,
+      (AppSettings, BaseReferences<_$AppDatabase, $SettingsTable, AppSettings>),
+      AppSettings,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6582,4 +7227,6 @@ class $AppDatabaseManager {
   $$TagsTableTableManager get tags => $$TagsTableTableManager(_db, _db.tags);
   $$TransactionTagsTableTableManager get transactionTags =>
       $$TransactionTagsTableTableManager(_db, _db.transactionTags);
+  $$SettingsTableTableManager get settings =>
+      $$SettingsTableTableManager(_db, _db.settings);
 }
