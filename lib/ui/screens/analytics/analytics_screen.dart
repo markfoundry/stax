@@ -12,12 +12,17 @@ import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
 import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
+import '../../widgets/calendar_heatmap.dart';
+import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/pressable_scale.dart';
 import '../../widgets/progress_bar.dart';
 
-/// Analytics: a 6-month trend (indigo bars, current month highlighted
-/// lime), 2 stat tiles, and a category breakdown - all switched between
-/// Spending and Income by the segmented toggle at the top.
+enum _AnalyticsView { charts, calendar }
+
+/// Analytics: a Charts view (6-month trend, 2 stat tiles, category
+/// breakdown - switched between Spending and Income) and a Calendar view
+/// (a spend heatmap), switched by the segmented toggle at the top.
 class AnalyticsScreen extends ConsumerStatefulWidget {
   const AnalyticsScreen({super.key});
 
@@ -27,6 +32,7 @@ class AnalyticsScreen extends ConsumerStatefulWidget {
 
 class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   TransactionType _type = TransactionType.expense;
+  _AnalyticsView _view = _AnalyticsView.charts;
 
   @override
   Widget build(BuildContext context) {
@@ -57,35 +63,91 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
             : ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 children: [
-                  _KindToggle(
-                    type: _type,
-                    onChanged: (t) => setState(() => _type = t),
+                  _ViewToggle(
+                    view: _view,
+                    onChanged: (v) => setState(() => _view = v),
                   ),
                   const SizedBox(height: 14),
-                  // Keyed by _type so switching Spending/Income eases the
-                  // trend, stats and category breakdown in together instead
-                  // of jump-cutting.
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 220),
-                    child: Column(
-                      key: ValueKey(_type),
-                      children: [
-                        _TrendCard(month: month, type: _type),
-                        const SizedBox(height: 12),
-                        _StatTilesRow(month: month, type: _type),
-                        _SectionHeader(
-                          title: 'By category',
-                          trailing: formatRupees(
-                            totalAsync.value ?? 0,
-                            currency: currency,
+                    child: _view == _AnalyticsView.calendar
+                        ? const _CalendarSection(key: ValueKey('calendar'))
+                        : Column(
+                            key: const ValueKey('charts'),
+                            children: [
+                              _KindToggle(
+                                type: _type,
+                                onChanged: (t) => setState(() => _type = t),
+                              ),
+                              const SizedBox(height: 14),
+                              // Keyed by _type so switching Spending/Income
+                              // eases the trend, stats and category
+                              // breakdown in together instead of
+                              // jump-cutting.
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 220),
+                                child: Column(
+                                  key: ValueKey(_type),
+                                  children: [
+                                    _TrendCard(month: month, type: _type),
+                                    const SizedBox(height: 12),
+                                    _StatTilesRow(month: month, type: _type),
+                                    _SectionHeader(
+                                      title: 'By category',
+                                      trailing: formatRupees(
+                                        totalAsync.value ?? 0,
+                                        currency: currency,
+                                      ),
+                                    ),
+                                    _CategoryBreakdownCard(
+                                      month: month,
+                                      type: _type,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        _CategoryBreakdownCard(month: month, type: _type),
-                      ],
-                    ),
                   ),
                 ],
               ),
+      ),
+    );
+  }
+}
+
+class _ViewToggle extends StatelessWidget {
+  final _AnalyticsView view;
+  final ValueChanged<_AnalyticsView> onChanged;
+
+  const _ViewToggle({required this.view, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: colors.card2,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _Segment(
+              label: 'Charts',
+              selected: view == _AnalyticsView.charts,
+              onTap: () => onChanged(_AnalyticsView.charts),
+            ),
+          ),
+          Expanded(
+            child: _Segment(
+              label: 'Calendar',
+              selected: view == _AnalyticsView.calendar,
+              onTap: () => onChanged(_AnalyticsView.calendar),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -686,6 +748,332 @@ class _Card extends StatelessWidget {
         border: Border.all(color: context.colors.line2),
       ),
       child: child,
+    );
+  }
+}
+
+/// The Calendar view: a month heatmap with its own prev/next month nav,
+/// independent of the Charts view's month (which has no nav UI yet).
+class _CalendarSection extends ConsumerStatefulWidget {
+  const _CalendarSection({super.key});
+
+  @override
+  ConsumerState<_CalendarSection> createState() => _CalendarSectionState();
+}
+
+class _CalendarSectionState extends ConsumerState<_CalendarSection> {
+  late MonthKey _month = currentMonthKey();
+
+  void _shiftMonth(int delta) {
+    final shifted = DateTime(_month.year, _month.month + delta);
+    setState(() => _month = (year: shifted.year, month: shifted.month));
+  }
+
+  void _openDay(int day) {
+    final date = DateTime(_month.year, _month.month, day);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _DayTransactionsSheet(day: date),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final dailyAsync = ref.watch(dailySpendForMonthProvider(_month));
+    final now = currentMonthKey();
+    // Spend data never exists for a month that hasn't happened yet.
+    final canGoForward =
+        _month.year < now.year ||
+        (_month.year == now.year && _month.month < now.month);
+
+    return _Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _MonthNavHeader(
+            month: _month,
+            canGoForward: canGoForward,
+            onPrev: () => _shiftMonth(-1),
+            onNext: () => _shiftMonth(1),
+          ),
+          const SizedBox(height: 14),
+          dailyAsync.when(
+            loading: () => const SizedBox(
+              height: 240,
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (err, st) => SizedBox(
+              height: 90,
+              child: Center(
+                child: Text(
+                  'Could not load calendar',
+                  style: TextStyle(color: colors.crit),
+                ),
+              ),
+            ),
+            data: (daily) => CalendarHeatmap(
+              year: _month.year,
+              month: _month.month,
+              dailySpendPaise: daily,
+              onDayTap: _openDay,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MonthNavHeader extends StatelessWidget {
+  final MonthKey month;
+  final bool canGoForward;
+  final VoidCallback onPrev;
+  final VoidCallback onNext;
+
+  const _MonthNavHeader({
+    required this.month,
+    required this.canGoForward,
+    required this.onPrev,
+    required this.onNext,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        _NavButton(
+          key: const ValueKey('heatmap-nav-prev'),
+          icon: Icons.chevron_left,
+          onTap: onPrev,
+        ),
+        Text(
+          '${monthFullName(month.month)} ${month.year}',
+          style: TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w800,
+            color: colors.ink,
+          ),
+        ),
+        _NavButton(
+          key: const ValueKey('heatmap-nav-next'),
+          icon: Icons.chevron_right,
+          onTap: canGoForward ? onNext : null,
+        ),
+      ],
+    );
+  }
+}
+
+class _NavButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  const _NavButton({super.key, required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final enabled = onTap != null;
+    return PressableScale(
+      child: Material(
+        color: colors.card2,
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Icon(
+              icon,
+              size: 20,
+              color: enabled ? colors.ink2 : colors.ink3.withValues(alpha: 0.4),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Bottom sheet listing every transaction on one day, in the same row
+/// style as the Transactions screen. Read-only - no edit/delete here.
+class _DayTransactionsSheet extends ConsumerWidget {
+  final DateTime day;
+
+  const _DayTransactionsSheet({required this.day});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final currency = ref.watch(activeCurrencyProvider);
+    final month = (year: day.year, month: day.month);
+    final txAsync = ref.watch(transactionsForMonthProvider(month));
+    final categoriesAsync = ref.watch(categoriesProvider);
+
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.7,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+              child: Text(
+                formatDayHeader(day),
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: colors.ink,
+                ),
+              ),
+            ),
+            Flexible(
+              child: txAsync.when(
+                loading: () => const SizedBox(
+                  height: 120,
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (err, st) => SizedBox(
+                  height: 90,
+                  child: Center(
+                    child: Text(
+                      'Could not load transactions',
+                      style: TextStyle(color: colors.crit),
+                    ),
+                  ),
+                ),
+                data: (all) {
+                  final dayTx = all
+                      .where(
+                        (t) =>
+                            t.occurredAt.year == day.year &&
+                            t.occurredAt.month == day.month &&
+                            t.occurredAt.day == day.day,
+                      )
+                      .toList();
+                  if (dayTx.isEmpty) {
+                    return const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 8, 16, 32),
+                      child: EmptyState(
+                        icon: Icons.receipt_long_outlined,
+                        title: 'No spending this day',
+                      ),
+                    );
+                  }
+
+                  final categoriesById = {
+                    for (final c in categoriesAsync.value ?? const <Category>[])
+                      c.id: c,
+                  };
+
+                  return ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    shrinkWrap: true,
+                    itemCount: dayTx.length,
+                    separatorBuilder: (_, _) =>
+                        Divider(height: 1, color: colors.line2),
+                    itemBuilder: (context, i) => _DayTxnRow(
+                      transaction: dayTx[i],
+                      category: categoriesById[dayTx[i].categoryId],
+                      currency: currency,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A read-only row mirroring TransactionsScreen's row style (icon bubble +
+/// title/category + signed amount), for the day-detail sheet above.
+class _DayTxnRow extends StatelessWidget {
+  final Transaction transaction;
+  final Category? category;
+  final Currency currency;
+
+  const _DayTxnRow({
+    required this.transaction,
+    this.category,
+    required this.currency,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final isIncome = transaction.type == TransactionType.income;
+    final visual = isIncome
+        ? CategoryVisual(color: colors.good, icon: Icons.arrow_downward_rounded)
+        : (category != null
+              ? categoryVisual(category!, colors)
+              : CategoryVisual(
+                  color: colors.categories.other,
+                  icon: Icons.category,
+                ));
+    final title = transaction.payee?.trim().isNotEmpty == true
+        ? transaction.payee!
+        : (category?.name ?? (isIncome ? 'Income' : 'Expense'));
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          CategoryIconBubble(icon: visual.icon, color: visual.color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: colors.ink,
+                  ),
+                ),
+                if (category != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Text(
+                      category!.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: colors.ink3),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Text(
+            formatSignedRupees(
+              transaction.amountPaise,
+              isIncome: isIncome,
+              currency: currency,
+            ),
+            style: tabularFigures(
+              TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                color: isIncome ? colors.goodInk : colors.ink,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
