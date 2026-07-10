@@ -131,14 +131,17 @@ class TransactionRepository extends DatabaseAccessor<AppDatabase>
   /// trend" widget's sparkline, via HomeWidgetService) slice it themselves.
   ///
   /// Fetches the month's expense rows once and buckets them in Dart rather
-  /// than a GROUP BY on a per-day SQL date function, same call as
-  /// [monthlyTotals]'s doc comment makes for month-bucketing: a local
-  /// SQLite table this size is cheap to loop over, and drift stores
-  /// [Transaction.occurredAt] as unix seconds so a hand-rolled day-bucketing
-  /// expression would just be extra ceremony for the same result.
+  /// than a GROUP BY on a per-day SQL expression - unlike [monthlyTotals]
+  /// (N single-row SUMs, one per month) this pulls every row for the month,
+  /// a heavier query than that precedent. Kept this way because drift
+  /// stores [Transaction.occurredAt] as unix seconds: a SQL-side day bucket
+  /// needs an explicit local-time modifier or it buckets by UTC day,
+  /// silently misfiling anything near midnight versus this method's use of
+  /// the already-local-time `DateTime.day`. Worth revisiting with a proper
+  /// local-time-aware query if a month's transaction count ever gets large
+  /// enough for this to matter.
   Future<List<int>> dailySpendForMonth(int year, int month) async {
     final range = monthRange(year, month);
-    final daysInMonth = DateTime(year, month + 1, 0).day;
 
     final rows =
         await (select(transactions)..where(
@@ -148,7 +151,7 @@ class TransactionRepository extends DatabaseAccessor<AppDatabase>
               t.occurredAt.isSmallerThanValue(range.endExclusive),
         )).get();
 
-    final totals = List<int>.filled(daysInMonth, 0);
+    final totals = List<int>.filled(daysInMonth(year, month), 0);
     for (final row in rows) {
       totals[row.occurredAt.day - 1] += row.amountPaise;
     }

@@ -67,22 +67,18 @@ class HomeWidgetService {
   }) async {
     final month = currentMonthKey();
 
-    final spentPaise = await transactionRepository.totalSpentForMonth(
-      month.year,
-      month.month,
-    );
-    final incomePaise = await transactionRepository.totalIncomeForMonth(
-      month.year,
-      month.month,
-    );
-    final budgets = await budgetRepository.budgetVsSpentForMonth(
-      month.year,
-      month.month,
-    );
-    final topCategories = (await transactionRepository.spendByCategoryForMonth(
-      month.year,
-      month.month,
-    )).take(3).toList();
+    // Independent reads (none depends on another's result) - run together
+    // rather than as four sequential round-trips to the local database.
+    final results = await Future.wait([
+      transactionRepository.totalSpentForMonth(month.year, month.month),
+      transactionRepository.totalIncomeForMonth(month.year, month.month),
+      budgetRepository.budgetVsSpentForMonth(month.year, month.month),
+      transactionRepository.spendByCategoryForMonth(month.year, month.month),
+    ]);
+    final spentPaise = results[0] as int;
+    final incomePaise = results[1] as int;
+    final budgets = results[2] as List<BudgetVsSpent>;
+    final topCategories = (results[3] as List<CategorySpend>).take(3).toList();
 
     BudgetVsSpent? overall;
     for (final b in budgets) {
@@ -149,22 +145,7 @@ class HomeWidgetService {
               : '${formatRupeesCompact(remainingPaise, currency: currency)} left',
         ),
         HomeWidget.saveWidgetData<int>('category_count', topCategories.length),
-        for (var i = 0; i < 3; i++) ...[
-          HomeWidget.saveWidgetData<String>(
-            'category_${i + 1}_name',
-            i < topCategories.length ? topCategories[i].categoryName : '',
-          ),
-          HomeWidget.saveWidgetData<String>(
-            'category_${i + 1}_color',
-            i < topCategories.length ? topCategories[i].categoryColor : '',
-          ),
-          HomeWidget.saveWidgetData<String>(
-            'category_${i + 1}_pct_text',
-            i < topCategories.length
-                ? '${_pctOf(topCategories[i].totalPaise, spentPaise)}%'
-                : '',
-          ),
-        ],
+        ..._categoryChipWrites(topCategories, spentPaise),
       ]);
 
       await Future.wait([
@@ -278,8 +259,33 @@ class HomeWidgetService {
     ]);
   }
 
-  /// Rounds [part] as a percentage of [whole], 0 if [whole] is 0 rather
-  /// than dividing by it - a category can only have spend in a month that
-  /// had any spend at all, but this stays defensive either way.
-  int _pctOf(int part, int whole) => whole > 0 ? (part * 100 / whole).round() : 0;
+  /// Builds the (name, color, pct) writes for up to 3 mini-category chips,
+  /// blanking out any slot beyond [topCategories]' actual length rather
+  /// than leaving a prior month's value sitting unwritten in SharedPreferences
+  /// - the Kotlin side still gates each chip's visibility on `category_count`,
+  /// this is just so there's never stale data left behind either.
+  List<Future<bool?>> _categoryChipWrites(
+    List<CategorySpend> topCategories,
+    int spentPaise,
+  ) {
+    final writes = <Future<bool?>>[];
+    for (var i = 0; i < 3; i++) {
+      final cat = i < topCategories.length ? topCategories[i] : null;
+      writes.addAll([
+        HomeWidget.saveWidgetData<String>(
+          'category_${i + 1}_name',
+          cat?.categoryName ?? '',
+        ),
+        HomeWidget.saveWidgetData<String>(
+          'category_${i + 1}_color',
+          cat?.categoryColor ?? '',
+        ),
+        HomeWidget.saveWidgetData<String>(
+          'category_${i + 1}_pct_text',
+          cat != null ? '${pctOf(cat.totalPaise, spentPaise)}%' : '',
+        ),
+      ]);
+    }
+    return writes;
+  }
 }

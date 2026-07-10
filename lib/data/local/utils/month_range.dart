@@ -8,3 +8,6 @@
   final endExclusive = DateTime(year, month + 1);
   return (start: start, endExclusive: endExclusive);
 }
+
+/// How many days are in [year]-[month] (28-31), leap years included.
+int daysInMonth(int year, int month) => DateTime(year, month + 1, 0).day;
