@@ -354,8 +354,11 @@ class _AddScreenState extends ConsumerState<AddScreen> {
         title: Text(_isEditing ? 'Edit' : 'New entry'),
       ),
       body: SafeArea(
+        // The bottom inset is the bottom bar's job (see _BottomActionBar),
+        // not this scroll area's.
+        bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
           children: [
             _TypeToggle(
               type: _type,
@@ -455,35 +458,24 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 18),
-            _SaveButton(
-              label: _isEditing
-                  ? 'Save changes'
-                  : (isExpense ? 'Save expense' : 'Save income'),
-              saving: _saving,
-              onTap: () => _save(addAnother: false),
-            ),
+            // Save / Save & add another live in the pinned bottom bar now
+            // (see bottomNavigationBar below) - Delete stays here, since
+            // it's a deliberately separate, less-frequent destructive action.
             if (_isEditing) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 18),
               _DeleteButton(saving: _saving, onTap: _delete),
-            ] else ...[
-              const SizedBox(height: 10),
-              Center(
-                child: GestureDetector(
-                  onTap: _saving ? null : () => _save(addAnother: true),
-                  child: Text(
-                    'Save & add another',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: colors.brand,
-                    ),
-                  ),
-                ),
-              ),
             ],
           ],
         ),
+      ),
+      bottomNavigationBar: _BottomActionBar(
+        saveLabel: _isEditing
+            ? 'Save changes'
+            : (isExpense ? 'Save expense' : 'Save income'),
+        saving: _saving,
+        showAddAnother: !_isEditing,
+        onSave: () => _save(addAnother: false),
+        onSaveAndAddAnother: () => _save(addAnother: true),
       ),
     );
   }
@@ -689,15 +681,11 @@ class _CategoryField extends StatelessWidget {
           alignmentOffset: const Offset(0, 8),
           style: MenuStyle(
             backgroundColor: WidgetStatePropertyAll(colors.card),
-            surfaceTintColor: const WidgetStatePropertyAll(
-              Colors.transparent,
-            ),
+            surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
             shape: WidgetStatePropertyAll(
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             ),
-            padding: const WidgetStatePropertyAll(
-              EdgeInsets.all(panelPadding),
-            ),
+            padding: const WidgetStatePropertyAll(EdgeInsets.all(panelPadding)),
           ),
           menuChildren: [
             for (final category in categories)
@@ -718,8 +706,7 @@ class _CategoryField extends StatelessWidget {
                 color: Colors.transparent,
                 child: InkWell(
                   key: const ValueKey('add-category-field'),
-                  onTap: () =>
-                      isOpen ? controller.close() : controller.open(),
+                  onTap: () => isOpen ? controller.close() : controller.open(),
                   borderRadius: BorderRadius.circular(16),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -841,10 +828,7 @@ class _CategoryIcon extends StatelessWidget {
       return Container(
         width: 36,
         height: 36,
-        decoration: BoxDecoration(
-          color: colors.card2,
-          shape: BoxShape.circle,
-        ),
+        decoration: BoxDecoration(color: colors.card2, shape: BoxShape.circle),
         child: Icon(Icons.category_outlined, size: 18, color: colors.ink3),
       );
     }
@@ -993,6 +977,56 @@ class _InlineField extends StatelessWidget {
   }
 }
 
+/// Pinned action bar (button option D from design/transaction-patterns.html):
+/// a full-width primary Save pill, with a full-width brand-soft tonal
+/// "Save & add another" pill beneath it in create mode. Living in the
+/// Scaffold's bottomNavigationBar slot rather than the ListView keeps Save
+/// reachable in one tap no matter how long the form gets - Scaffold already
+/// moves this slot above the keyboard the same way it resizes body.
+class _BottomActionBar extends StatelessWidget {
+  final String saveLabel;
+  final bool saving;
+  final bool showAddAnother;
+  final VoidCallback onSave;
+  final VoidCallback onSaveAndAddAnother;
+
+  const _BottomActionBar({
+    required this.saveLabel,
+    required this.saving,
+    required this.showAddAnother,
+    required this.onSave,
+    required this.onSaveAndAddAnother,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.bg,
+        border: Border(top: BorderSide(color: colors.line)),
+      ),
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _SaveButton(label: saveLabel, saving: saving, onTap: onSave),
+            if (showAddAnother) ...[
+              const SizedBox(height: 9),
+              _SaveAndAddAnotherButton(
+                saving: saving,
+                onTap: onSaveAndAddAnother,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _SaveButton extends StatelessWidget {
   final String label;
   final bool saving;
@@ -1043,6 +1077,54 @@ class _SaveButton extends StatelessWidget {
                       ),
                     ),
                   ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The tonal "Save & add another" pill - same shape and weight as
+/// [_SaveButton], just in the brand-soft palette, so the pair in
+/// [_BottomActionBar] reads as one decision with two real buttons instead
+/// of a button plus an afterthought text link.
+class _SaveAndAddAnotherButton extends StatelessWidget {
+  final bool saving;
+  final VoidCallback onTap;
+
+  const _SaveAndAddAnotherButton({required this.saving, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return PressableScale(
+      child: SizedBox(
+        width: double.infinity,
+        child: Material(
+          color: colors.brandSoft,
+          borderRadius: BorderRadius.circular(999),
+          child: InkWell(
+            key: const ValueKey('add-save-and-add-another-btn'),
+            onTap: saving ? null : onTap,
+            borderRadius: BorderRadius.circular(999),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.add, size: 17, color: colors.brand),
+                  const SizedBox(width: 7),
+                  Text(
+                    'Save & add another',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: colors.brand,
+                    ),
+                  ),
                 ],
               ),
             ),
