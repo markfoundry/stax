@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../services/backup_service.dart';
 import '../../../services/csv_export_service.dart';
@@ -453,12 +454,25 @@ class _SettingsTile extends StatelessWidget {
   }
 }
 
+// Hardcoded to match pubspec.yaml's version: field - bump both together.
+const _appVersion = '1.0.0';
+
+Future<void> _openCreatorProfile() => launchUrl(
+  Uri.parse('https://github.com/Priyans-hu'),
+  mode: LaunchMode.externalApplication,
+);
+
 class _PrivacyFooter extends StatelessWidget {
   const _PrivacyFooter();
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final mutedStyle = TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w600,
+      color: colors.ink3,
+    );
     return Column(
       children: [
         Row(
@@ -468,22 +482,26 @@ class _PrivacyFooter extends StatelessWidget {
             const SizedBox(width: 6),
             Text(
               'On-device only · no SMS · no account · no ads',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: colors.ink3,
-              ),
+              style: mutedStyle,
             ),
           ],
         ),
         const SizedBox(height: 6),
-        Text(
-          'Stax v0.1 · made for you, not your data',
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-            color: colors.ink3,
-          ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Stax v$_appVersion · created by ', style: mutedStyle),
+            GestureDetector(
+              onTap: _openCreatorProfile,
+              child: Text(
+                'Priyans-hu',
+                style: mutedStyle.copyWith(
+                  color: colors.brand,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
