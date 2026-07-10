@@ -103,6 +103,13 @@ class SettingsScreen extends ConsumerWidget {
                   onTap: () => _exportCsv(context, ref),
                 ),
                 _SettingsTile(
+                  key: const ValueKey('settings-import-csv'),
+                  icon: Icons.file_download_outlined,
+                  label: 'Import CSV',
+                  value: '',
+                  onTap: () => _importCsv(context, ref),
+                ),
+                _SettingsTile(
                   key: const ValueKey('settings-backup-restore'),
                   icon: Icons.restore_page_outlined,
                   label: 'Backup & restore',
