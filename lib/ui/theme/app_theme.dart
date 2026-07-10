@@ -1,3 +1,4 @@
+import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
@@ -5,6 +6,31 @@ import 'app_colors.dart';
 export 'app_colors.dart';
 
 const _fontFamily = 'Nunito';
+
+/// Pushed routes (Add/Settings/Categories/Recurring, ...) share one
+/// consistent Material-motion feel app-wide: a horizontal shared-axis
+/// transition, matching the "drill into a screen" navigational relationship
+/// between them (tab switches get their own separate FadeThrough treatment
+/// in AppShell, since those are peer destinations rather than a drill-down).
+const _pageTransitionsTheme = PageTransitionsTheme(
+  builders: {
+    TargetPlatform.android: SharedAxisPageTransitionsBuilder(
+      transitionType: SharedAxisTransitionType.horizontal,
+    ),
+    TargetPlatform.iOS: SharedAxisPageTransitionsBuilder(
+      transitionType: SharedAxisTransitionType.horizontal,
+    ),
+    TargetPlatform.macOS: SharedAxisPageTransitionsBuilder(
+      transitionType: SharedAxisTransitionType.horizontal,
+    ),
+    TargetPlatform.linux: SharedAxisPageTransitionsBuilder(
+      transitionType: SharedAxisTransitionType.horizontal,
+    ),
+    TargetPlatform.windows: SharedAxisPageTransitionsBuilder(
+      transitionType: SharedAxisTransitionType.horizontal,
+    ),
+  },
+);
 
 /// Material 3 themes built directly from [StaxColors] tokens (not
 /// `ColorScheme.fromSeed`, which would generate its own tonal palette and
@@ -57,6 +83,7 @@ class AppTheme {
       cardColor: colors.card,
       dividerColor: colors.line,
       splashFactory: InkRipple.splashFactory,
+      pageTransitionsTheme: _pageTransitionsTheme,
       textTheme: textTheme,
       extensions: [colors],
       appBarTheme: AppBarTheme(
