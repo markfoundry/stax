@@ -11,6 +11,7 @@ import '../../utils/formatters.dart';
 import '../../widgets/budget_ring.dart';
 import '../../widgets/category_donut.dart';
 import '../../widgets/category_icon_bubble.dart';
+import '../../widgets/empty_state.dart';
 import '../settings/settings_screen.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -647,11 +648,13 @@ class _RecentRow extends ConsumerWidget {
       data: (transactions) {
         if (transactions.isEmpty) {
           return SizedBox(
-            height: 60,
+            height: 100,
             child: Center(
-              child: Text(
-                'No transactions yet',
-                style: TextStyle(color: colors.ink3, fontWeight: FontWeight.w600),
+              child: EmptyState(
+                icon: Icons.bolt_outlined,
+                title: 'No spends yet',
+                subtitle: 'Tap + to add your first',
+                iconSize: 40,
               ),
             ),
           );

@@ -10,6 +10,7 @@ import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
 import '../../utils/formatters.dart';
+import '../../widgets/empty_state.dart';
 import '../../widgets/progress_bar.dart';
 
 /// Analytics: a 6-month trend (indigo bars, current month highlighted
@@ -31,38 +32,54 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final totalAsync = _type == TransactionType.expense
         ? ref.watch(totalSpentForMonthProvider(month))
         : ref.watch(totalIncomeForMonthProvider(month));
+    // Whole-app emptiness (not just this month's) - a quiet current month
+    // for an otherwise active account should still show its real trend/
+    // stats, not a blanket "not enough data" placeholder.
+    final allAsync = ref.watch(allTransactionsProvider);
+    final hasNoDataAtAll = allAsync.hasValue && allAsync.value!.isEmpty;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Analytics')),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          children: [
-            _KindToggle(
-              type: _type,
-              onChanged: (t) => setState(() => _type = t),
-            ),
-            const SizedBox(height: 14),
-            // Keyed by _type so switching Spending/Income eases the trend,
-            // stats and category breakdown in together instead of jump-cutting.
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              child: Column(
-                key: ValueKey(_type),
-                children: [
-                  _TrendCard(month: month, type: _type),
-                  const SizedBox(height: 12),
-                  _StatTilesRow(month: month, type: _type),
-                  _SectionHeader(
-                    title: 'By category',
-                    trailing: formatRupees(totalAsync.value ?? 0),
+        child: hasNoDataAtAll
+            ? const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(32),
+                  child: EmptyState(
+                    icon: Icons.insights_outlined,
+                    title: 'Not enough data yet',
                   ),
-                  _CategoryBreakdownCard(month: month, type: _type),
+                ),
+              )
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                children: [
+                  _KindToggle(
+                    type: _type,
+                    onChanged: (t) => setState(() => _type = t),
+                  ),
+                  const SizedBox(height: 14),
+                  // Keyed by _type so switching Spending/Income eases the
+                  // trend, stats and category breakdown in together instead
+                  // of jump-cutting.
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    child: Column(
+                      key: ValueKey(_type),
+                      children: [
+                        _TrendCard(month: month, type: _type),
+                        const SizedBox(height: 12),
+                        _StatTilesRow(month: month, type: _type),
+                        _SectionHeader(
+                          title: 'By category',
+                          trailing: formatRupees(totalAsync.value ?? 0),
+                        ),
+                        _CategoryBreakdownCard(month: month, type: _type),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }
