@@ -6,7 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
+import 'package:stax/services/bill_reminder_service.dart';
+import 'package:stax/services/budget_alert_service.dart';
 import 'package:stax/services/home_widget_service.dart';
+import 'package:stax/services/notification_service.dart';
 import 'package:stax/services/receipt_scan/share_intent_service.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/state/settings_providers.dart';
@@ -19,6 +22,15 @@ import 'package:stax/ui/utils/currency.dart';
 /// Shared with [ShareIntentService] so it can push a prefilled Add screen
 /// on a share intent without needing a BuildContext of its own.
 final _navigatorKey = GlobalKey<NavigatorState>();
+
+/// Re-checks budgets on the "app resume" trigger Budget Alerts asks for
+/// (alongside the transaction-change listener in StaxApp.build) - held here
+/// so the listener itself isn't dropped once main() returns. Never read
+/// again after that assignment - it self-registers with WidgetsBinding in
+/// its own constructor and lives for the process's whole lifetime - hence
+/// the lint ignore below.
+// ignore: unused_element
+late final AppLifecycleListener _resumeListener;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,6 +51,19 @@ Future<void> main() async {
   // platform-channel round-trip. Reactive updates after this are wired in
   // StaxApp.build via ref.listen, below.
   unawaited(_syncHomeWidgets(db));
+
+  // Fire-and-forget, same reasoning: sets up local notifications and runs
+  // the first budget-alert check and bill-reminder scheduling pass off
+  // today's data. Reactive follow-up passes are wired in StaxApp.build via
+  // ref.listen, below.
+  unawaited(_initNotifications(db));
+
+  // The other Budget Alerts trigger (see _checkBudgetsNow's doc comment) -
+  // catches spend that changed while Stax wasn't in the foreground.
+  _resumeListener = AppLifecycleListener(
+    onResume: () =>
+        unawaited(_checkBudgetsNow(db, const NotificationService())),
+  );
 
   runApp(
     ProviderScope(
@@ -62,6 +87,54 @@ Future<void> _syncHomeWidgets(AppDatabase db) async {
   await const HomeWidgetService().sync(
     transactionRepository: db.transactionRepository,
     budgetRepository: db.budgetRepository,
+    currency: currencyForCode(settings.currencyCode),
+  );
+}
+
+/// Sets up NotificationService (timezone data + the platform plugin +
+/// Android 13's runtime permission prompt), then - same as
+/// [_syncHomeWidgets] - reads straight off [db] rather than any Riverpod
+/// provider, since no ProviderScope exists yet at this point in startup.
+/// Each check is independently gated on its own settings toggle, matching
+/// SettingsScreen's two separate switches.
+Future<void> _initNotifications(AppDatabase db) async {
+  const notifications = NotificationService();
+  await notifications.init();
+  await notifications.requestPermission();
+
+  await _checkBudgetsNow(db, notifications);
+
+  final settings = await db.settingsRepository.getSettings();
+  if (settings.billRemindersEnabled) {
+    final rules = await db.recurringRuleRepository.getAll();
+    await const BillReminderService().scheduleAll(
+      rules: rules,
+      leadDays: settings.billReminderLeadDays,
+      notifications: notifications,
+      currency: currencyForCode(settings.currencyCode),
+    );
+  }
+}
+
+/// Runs one budget-alert check straight off [db] - shared by the first pass
+/// in [_initNotifications] (app cold start) and [_resumeListener]'s
+/// onResume (app foregrounded again), the two triggers Budget Alerts asks
+/// for beyond the transaction-change listener in StaxApp.build.
+Future<void> _checkBudgetsNow(
+  AppDatabase db,
+  NotificationService notifications,
+) async {
+  final settings = await db.settingsRepository.getSettings();
+  if (!settings.budgetAlertsEnabled) return;
+
+  final month = currentMonthKey();
+  final budgets = await db.budgetRepository.budgetVsSpentForMonth(
+    month.year,
+    month.month,
+  );
+  await const BudgetAlertService().checkBudgets(
+    budgets: budgets,
+    notifications: notifications,
     currency: currencyForCode(settings.currencyCode),
   );
 }
@@ -94,6 +167,44 @@ class StaxApp extends ConsumerWidget {
       (_, _) => syncWidgets(),
     );
     ref.listen(activeCurrencyProvider, (_, _) => syncWidgets());
+
+    // Budget alerts: re-checks the same budget-vs-spent snapshot the widget
+    // sync above already reacts to (transaction saves, budget edits) and
+    // fires an 80%/100%/over notification per budget that just crossed one -
+    // see BudgetAlertService for the dedupe that keeps this from repeating.
+    ref.listen(budgetVsSpentForMonthProvider(currentMonthKey()), (_, next) {
+      final settings = ref.read(settingsProvider).value;
+      final budgets = next.value;
+      if (settings == null || !settings.budgetAlertsEnabled) return;
+      if (budgets == null) return;
+      unawaited(
+        const BudgetAlertService().checkBudgets(
+          budgets: budgets,
+          notifications: const NotificationService(),
+          currency: ref.read(activeCurrencyProvider),
+        ),
+      );
+    });
+
+    // Bill reminders: reschedules every rule whenever the recurring-rules
+    // table changes (a new/edited/deleted rule, or one flipping active) -
+    // prev's rule ids let BillReminderService cancel a deleted rule's old
+    // schedule instead of leaving it pending.
+    ref.listen(recurringRulesProvider, (prev, next) {
+      final settings = ref.read(settingsProvider).value;
+      final rules = next.value;
+      if (settings == null || !settings.billRemindersEnabled) return;
+      if (rules == null) return;
+      unawaited(
+        const BillReminderService().scheduleAll(
+          rules: rules,
+          leadDays: settings.billReminderLeadDays,
+          notifications: const NotificationService(),
+          currency: ref.read(activeCurrencyProvider),
+          previousRuleIds: prev?.value?.map((r) => r.id),
+        ),
+      );
+    });
 
     // Dark-first per design/wireframes-v3.html: themeModeProvider defaults
     // to ThemeMode.dark, and Settings > Theme is what lets the user pick

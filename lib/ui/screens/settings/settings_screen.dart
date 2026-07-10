@@ -32,6 +32,9 @@ class SettingsScreen extends ConsumerWidget {
     final activeRecurring = recurringAsync.value?.where((r) => r.active).length;
     final displayName = settings?.displayName?.trim();
     final monthStartDay = settings?.monthStartDay ?? 1;
+    final budgetAlertsEnabled = settings?.budgetAlertsEnabled ?? true;
+    final billRemindersEnabled = settings?.billRemindersEnabled ?? true;
+    final billReminderLeadDays = settings?.billReminderLeadDays ?? 1;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -125,6 +128,38 @@ class SettingsScreen extends ConsumerWidget {
                   danger: true,
                   onTap: () => _eraseAllData(context, ref),
                 ),
+              ],
+            ),
+            _SettingsGroup(
+              header: 'Reminders & alerts',
+              children: [
+                _SettingsSwitchTile(
+                  key: const ValueKey('settings-budget-alerts-switch'),
+                  icon: Icons.donut_large_outlined,
+                  label: 'Budget alerts',
+                  value: budgetAlertsEnabled,
+                  onChanged: (enabled) => ref
+                      .read(settingsControllerProvider)
+                      .updateBudgetAlertsEnabled(enabled),
+                ),
+                _SettingsSwitchTile(
+                  key: const ValueKey('settings-bill-reminders-switch'),
+                  icon: Icons.notifications_outlined,
+                  label: 'Bill reminders',
+                  value: billRemindersEnabled,
+                  onChanged: (enabled) => ref
+                      .read(settingsControllerProvider)
+                      .updateBillRemindersEnabled(enabled),
+                ),
+                if (billRemindersEnabled)
+                  _SettingsTile(
+                    key: const ValueKey('settings-bill-reminder-lead-days'),
+                    icon: Icons.schedule_outlined,
+                    label: 'Remind me',
+                    value: _leadDaysLabel(billReminderLeadDays),
+                    onTap: () =>
+                        _showLeadDaysSheet(context, ref, billReminderLeadDays),
+                  ),
               ],
             ),
             const SizedBox(height: 22),
@@ -298,6 +333,74 @@ String _ordinal(int day) {
   }
 }
 
+String _leadDaysLabel(int days) {
+  if (days <= 0) return 'On the day';
+  return '$days day${days == 1 ? '' : 's'} before';
+}
+
+/// Reuses [_DayChip] (already built for the month-start picker above) for a
+/// 0-7 day range - a bill reminder further than a week out isn't much of a
+/// heads-up, so the picker doesn't offer more than that.
+void _showLeadDaysSheet(BuildContext context, WidgetRef ref, int current) {
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) {
+      final colors = sheetContext.colors;
+      return SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+              child: Text(
+                'Remind me before a bill is due',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: colors.ink,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(
+                "0 means the day it's due",
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: colors.ink3,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (var day = 0; day <= 7; day++)
+                    _DayChip(
+                      day: day,
+                      selected: day == current,
+                      onTap: () {
+                        ref
+                            .read(settingsControllerProvider)
+                            .updateBillReminderLeadDays(day);
+                        Navigator.of(sheetContext).pop();
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 class _DayChip extends StatelessWidget {
   final int day;
   final bool selected;
@@ -454,6 +557,62 @@ class _SettingsTile extends StatelessWidget {
   }
 }
 
+/// Same icon-bubble-plus-label layout as [_SettingsTile], with a [Switch]
+/// in place of the value text/chevron - for a preference that toggles
+/// right here instead of drilling into a picker.
+class _SettingsSwitchTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _SettingsSwitchTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: colors.card2,
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(icon, size: 16, color: colors.ink2),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: colors.ink,
+              ),
+            ),
+          ),
+          Switch(
+            value: value,
+            onChanged: onChanged,
+            activeThumbColor: colors.brand,
+            activeTrackColor: colors.brandSoft,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // Hardcoded to match pubspec.yaml's version: field - bump both together.
 const _appVersion = '1.0.0';
 
@@ -537,7 +696,12 @@ void _showBackupSheet(BuildContext context, WidgetRef ref) {
     showDragHandle: true,
     builder: (sheetContext) {
       final colors = sheetContext.colors;
-      Widget tile(IconData icon, String label, String subtitle, VoidCallback onTap) {
+      Widget tile(
+        IconData icon,
+        String label,
+        String subtitle,
+        VoidCallback onTap,
+      ) {
         return ListTile(
           leading: Icon(icon, color: colors.ink2),
           title: Text(label),
@@ -559,7 +723,11 @@ void _showBackupSheet(BuildContext context, WidgetRef ref) {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'Backup & restore',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: colors.ink),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: colors.ink,
+                  ),
                 ),
               ),
             ),
@@ -640,7 +808,11 @@ String _importSummaryMessage(CsvImportSummary summary) {
     lines.add('Skipped ${summary.skipped.length}:');
     const maxReasonsShown = 6;
     for (final issue in summary.skipped.take(maxReasonsShown)) {
-      lines.add(issue.rowNumber > 0 ? '- row ${issue.rowNumber}: ${issue.reason}' : '- ${issue.reason}');
+      lines.add(
+        issue.rowNumber > 0
+            ? '- row ${issue.rowNumber}: ${issue.reason}'
+            : '- ${issue.reason}',
+      );
     }
     final remaining = summary.skipped.length - maxReasonsShown;
     if (remaining > 0) lines.add('- and $remaining more');
