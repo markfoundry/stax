@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
+import 'package:stax/services/home_widget_service.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/state/settings_providers.dart';
+import 'package:stax/state/transaction_providers.dart';
 import 'package:stax/ui/screens/shell/app_shell.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 
@@ -18,6 +22,17 @@ Future<void> main() async {
   if (kDebugMode) {
     await _seedDevData(db);
   }
+
+  // Fire-and-forget: pushes this month's numbers to the home-screen widgets
+  // (see HomeWidgetService) without delaying the app's first frame on a
+  // platform-channel round-trip. Reactive updates after this are wired in
+  // StaxApp.build via ref.listen, below.
+  unawaited(
+    const HomeWidgetService().sync(
+      transactionRepository: db.transactionRepository,
+      budgetRepository: db.budgetRepository,
+    ),
+  );
 
   runApp(
     ProviderScope(
@@ -32,6 +47,22 @@ class StaxApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Keep the home-screen widgets in sync with every transaction/budget
+    // change. budgetVsSpentForMonthProvider already re-fires on both (it
+    // watches transactionsForMonthProvider and budgetsProvider - see
+    // state/transaction_providers.dart), so listening to it alone is enough
+    // to catch every case HomeWidgetService.sync needs to react to; the
+    // sync call itself re-reads the repos directly rather than trusting
+    // this provider's own (possibly stale-mid-transition) value.
+    ref.listen(budgetVsSpentForMonthProvider(currentMonthKey()), (_, _) {
+      unawaited(
+        const HomeWidgetService().sync(
+          transactionRepository: ref.read(transactionRepositoryProvider),
+          budgetRepository: ref.read(budgetRepositoryProvider),
+        ),
+      );
+    });
+
     // Dark-first per design/wireframes-v3.html: themeModeProvider defaults
     // to ThemeMode.dark, and Settings > Theme is what lets the user pick
     // System/Light/Dark from there.

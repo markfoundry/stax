@@ -25,7 +25,39 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Lets home_widget's HomeWidget.initiallyLaunchedFromHomeWidget()/
+                 widgetClicked recognize a launch that came from tapping a
+                 widget (see HomeWidgetLaunchIntent in the two AppWidgetProviders
+                 below). -->
+            <intent-filter>
+                <action android:name="es.antonborri.home_widget.action.LAUNCH"/>
+            </intent-filter>
         </activity>
+
+        <!-- Home-screen widgets - see lib/services/home_widget_service.dart
+             for what pushes their data, and the two *WidgetProvider.kt
+             classes for how it's rendered. -->
+        <receiver android:name=".ThisMonthWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_this_month_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/this_month_widget_info"/>
+        </receiver>
+        <receiver android:name=".BudgetRingWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_budget_ring_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/budget_ring_widget_info"/>
+        </receiver>
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
