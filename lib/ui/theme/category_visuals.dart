@@ -76,7 +76,7 @@ CategoryVisual categoryVisual(Category category, StaxColors colors) {
   }
 
   return CategoryVisual(
-    color: _colorFromHex(category.color) ?? palette.other,
+    color: colorFromHex(category.color) ?? palette.other,
     icon: _iconForKey(category.icon),
   );
 }
@@ -125,26 +125,9 @@ CategoryVisual categoryVisualForNameAndColor(
     return CategoryVisual(color: palette.other, icon: Icons.category);
   }
   return CategoryVisual(
-    color: _colorFromHex(colorHex) ?? palette.other,
+    color: colorFromHex(colorHex) ?? palette.other,
     icon: Icons.category,
   );
-}
-
-Color? _colorFromHex(String hex) {
-  var value = hex.replaceFirst('#', '');
-  if (value.length == 6) value = 'FF$value';
-  final parsed = int.tryParse(value, radix: 16);
-  return parsed == null ? null : Color(parsed);
-}
-
-/// Inverse of [_colorFromHex]: renders a picked [Color] back to the
-/// `#RRGGBB` string `Category.color` stores (the category create/edit form's
-/// color picker only ever offers exact [CategoryPalette.swatches] values, so
-/// this round-trips losslessly). Built on [Color.toARGB32] rather than the
-/// deprecated `.value`/`.red`/`.green`/`.blue` getters.
-String colorToHex(Color color) {
-  final argb = color.toARGB32() & 0xFFFFFF;
-  return '#${argb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
 }
 
 /// Lookup keys used by lib/data/local/seed_data.dart's defaults, plus every
