@@ -47,7 +47,7 @@ class _RecurringFormSheetState extends ConsumerState<RecurringFormSheet> {
     final now = DateTime.now();
     _nextRunAt = editing?.nextRunAt ?? DateTime(now.year, now.month, now.day);
     _amountController = TextEditingController(
-      text: editing == null ? '' : _formatAmountInput(editing.amountPaise),
+      text: editing == null ? '' : formatAmountInput(editing.amountPaise),
     );
     _payeeController = TextEditingController(text: editing?.payee ?? '');
     if (editing != null) {
@@ -404,16 +404,6 @@ TextStyle _sectionLabelStyle(StaxColors colors) => TextStyle(
   letterSpacing: 0.4,
   color: colors.ink3,
 );
-
-/// Inverse of the `(amount * 100).round()` parse in [_RecurringFormSheetState._save]:
-/// renders stored paise back into the same plain-decimal text the amount
-/// field expects, e.g. 19900 -> "199".
-String _formatAmountInput(int amountPaise) {
-  final rupees = amountPaise / 100;
-  return rupees == rupees.truncateToDouble()
-      ? rupees.truncate().toString()
-      : rupees.toString();
-}
 
 /// Shared with recurring_entries_screen.dart's swipe-to-delete confirmation,
 /// so both delete entry points (this sheet's own link, and the list row's

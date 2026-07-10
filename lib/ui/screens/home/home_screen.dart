@@ -15,6 +15,7 @@ import '../../widgets/category_donut.dart';
 import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/pressable_scale.dart';
+import '../goals/goals_screen.dart';
 import '../profile/profile_screen.dart';
 import '../settings/settings_screen.dart';
 
@@ -57,6 +58,14 @@ class HomeScreen extends ConsumerWidget {
                     onTap: onSeeAllTransactions,
                   ),
                   _RecentRow(),
+                  _SectionHeader(
+                    title: 'Savings goals',
+                    action: 'See all',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const GoalsScreen()),
+                    ),
+                  ),
+                  const _GoalsPeekCard(),
                 ],
               ),
             ),
@@ -809,6 +818,111 @@ class _RecentCard extends StatelessWidget {
               color: colors.ink3,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Compact "Savings goals" peek: a count + total saved across every goal,
+/// tapping through to the full [GoalsScreen] - Home only ever shows a
+/// summary, never per-goal detail.
+class _GoalsPeekCard extends ConsumerWidget {
+  const _GoalsPeekCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final goalsAsync = ref.watch(savingsGoalsProvider);
+    final currency = ref.watch(activeCurrencyProvider);
+
+    Widget tappableCard(Widget child) {
+      return PressableScale(
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            key: const ValueKey('home-goals-card'),
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const GoalsScreen())),
+            child: _Card(child: child),
+          ),
+        ),
+      );
+    }
+
+    final firstLoad = goalsAsync.isLoading && !goalsAsync.hasValue;
+    if (firstLoad) {
+      return tappableCard(
+        const SizedBox(
+          height: 56,
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      );
+    }
+
+    final goals = goalsAsync.value ?? const <SavingsGoal>[];
+    if (goals.isEmpty) {
+      return tappableCard(
+        const EmptyState(
+          icon: Icons.savings_outlined,
+          title: 'No savings goals yet',
+          subtitle: 'Tap to start one',
+          iconSize: 36,
+        ),
+      );
+    }
+
+    var totalSaved = 0;
+    var totalTarget = 0;
+    for (final goal in goals) {
+      totalSaved += goal.savedPaise;
+      totalTarget += goal.targetPaise;
+    }
+    final fraction = totalTarget > 0 ? totalSaved / totalTarget : 0.0;
+
+    return tappableCard(
+      Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: colors.brandSoft,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(Icons.savings_rounded, color: colors.brand, size: 20),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${goals.length} savings goal${goals.length == 1 ? '' : 's'}',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: colors.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${formatRupeesCompact(totalSaved, currency: currency)} saved of '
+                  '${formatRupeesCompact(totalTarget, currency: currency)} · '
+                  '${(fraction * 100).round()}%',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: colors.ink3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.chevron_right, color: colors.ink3),
         ],
       ),
     );

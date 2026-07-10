@@ -202,3 +202,24 @@ class StaxColors extends ThemeExtension<StaxColors> {
 /// aren't part of the curated [CategoryPalette].
 Color tintOnCard(Color foreground, Color card) =>
     Color.lerp(card, foreground, 0.16)!;
+
+/// Parses a stored `#RRGGBB` hex string (a [Category] or [SavingsGoal]'s
+/// `color` column) back to a [Color] - null if [hex] isn't valid. Shared by
+/// both domains since neither's color picker offers anything an app-neutral
+/// hex codec can't round-trip.
+Color? colorFromHex(String hex) {
+  var value = hex.replaceFirst('#', '');
+  if (value.length == 6) value = 'FF$value';
+  final parsed = int.tryParse(value, radix: 16);
+  return parsed == null ? null : Color(parsed);
+}
+
+/// Inverse of [colorFromHex]: renders a picked [Color] back to the
+/// `#RRGGBB` string form the database stores (the category/goal create-edit
+/// forms' color pickers only ever offer exact swatch values, so this
+/// round-trips losslessly). Built on [Color.toARGB32] rather than the
+/// deprecated `.value`/`.red`/`.green`/`.blue` getters.
+String colorToHex(Color color) {
+  final argb = color.toARGB32() & 0xFFFFFF;
+  return '#${argb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
+}

@@ -96,6 +96,17 @@ String _trimTrailingZero(double value) {
 /// total spend, for the Home donut and the home-screen widgets' mini-cats.
 int pctOf(int part, int whole) => whole > 0 ? (part * 100 / whole).round() : 0;
 
+/// Inverse of the `(amount * 100).round()` parse an amount-entry form does
+/// on save: renders stored paise back into the plain-decimal text such a
+/// field expects to prefill, e.g. 19900 -> "199", 19950 -> "199.5". Shared by
+/// every form that edits a paise amount (recurring rules, savings goals, ...).
+String formatAmountInput(int amountPaise) {
+  final units = amountPaise / 100;
+  return units == units.truncateToDouble()
+      ? units.truncate().toString()
+      : units.toString();
+}
+
 /// 2-2-3 grouping from the right, e.g. 1234567 -> "12,34,567".
 String _groupIndian(int n) {
   final digits = n.toString();
