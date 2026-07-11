@@ -46,3 +46,10 @@ app.*.map.json
 
 # gradle build output (was accidentally tracked)
 android/build/
+
+# Secrets / env (never commit; belt-and-suspenders with android/.gitignore)
+.env
+.env.*
+*.keystore
+*.jks
+key.properties
