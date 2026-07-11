@@ -1,7 +1,5 @@
-import 'dart:io';
+import 'dart:convert';
 
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../data/local/daos/account_repository.dart';
@@ -47,8 +45,10 @@ class CsvExportService {
     return encodeTransactionsCsv(rows);
   }
 
-  /// Writes [buildCsv]'s output to a temp file and opens the native share
-  /// sheet. Platform-channel call - not unit-tested, exercised manually.
+  /// Shares [buildCsv]'s output via the native share sheet (or the Web
+  /// Share API/download on web). Builds the [XFile] straight from bytes
+  /// rather than writing a temp file first - see BackupService.shareBackup
+  /// for why. Platform-channel call - not unit-tested, exercised manually.
   Future<void> shareCsv({
     required TransactionRepository transactionRepository,
     required CategoryRepository categoryRepository,
@@ -60,12 +60,17 @@ class CsvExportService {
       accountRepository: accountRepository,
     );
 
-    final dir = await getTemporaryDirectory();
-    final file = File(p.join(dir.path, 'stax_transactions.csv'));
-    await file.writeAsString(csvContent);
-
     await SharePlus.instance.share(
-      ShareParams(files: [XFile(file.path)], subject: 'Stax transactions'),
+      ShareParams(
+        files: [
+          XFile.fromData(
+            utf8.encode(csvContent),
+            name: 'stax_transactions.csv',
+            mimeType: 'text/csv',
+          ),
+        ],
+        subject: 'Stax transactions',
+      ),
     );
   }
 }

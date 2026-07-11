@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:file_picker/file_picker.dart';
@@ -122,9 +122,12 @@ class CsvImportService {
     );
   }
 
-  /// Opens the native file picker for a .csv file and delegates to
-  /// [importCsv]. Returns null if the user cancels. Platform-channel call -
-  /// not unit-tested, exercised manually.
+  /// Opens the file picker for a .csv file and delegates to [importCsv].
+  /// Returns null if the user cancels. Reads the picked file as in-memory
+  /// bytes (`withData: true`) rather than a filesystem path - the same code
+  /// path works on every platform file_picker supports, web included,
+  /// where there's no path to read from. Platform-channel call - not
+  /// unit-tested, exercised manually.
   Future<CsvImportSummary?> pickAndImportCsv({
     required TransactionRepository transactionRepository,
     required CategoryRepository categoryRepository,
@@ -133,11 +136,12 @@ class CsvImportService {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['csv'],
+      withData: true,
     );
-    final path = result?.files.single.path;
-    if (path == null) return null;
+    final bytes = result?.files.single.bytes;
+    if (bytes == null) return null;
 
-    final content = await File(path).readAsString();
+    final content = utf8.decode(bytes);
     return importCsv(
       csvContent: content,
       transactionRepository: transactionRepository,
