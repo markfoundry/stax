@@ -1,10 +1,6 @@
-import 'dart:io';
-
 import 'package:drift/drift.dart';
-import 'package:drift/native.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
+import 'connection/connection.dart' as connection;
 import 'daos/account_repository.dart';
 import 'daos/budget_repository.dart';
 import 'daos/category_repository.dart';
@@ -52,7 +48,7 @@ class AppDatabase extends _$AppDatabase {
   /// inserted the first time the schema is created (see [seedDefaults]).
   /// Tests that want a blank slate can set this to false.
   AppDatabase({QueryExecutor? executor, this.seedOnCreate = true})
-    : super(executor ?? _openConnection());
+    : super(executor ?? connection.connect());
 
   final bool seedOnCreate;
 
@@ -103,14 +99,6 @@ class AppDatabase extends _$AppDatabase {
       await delete(recurringRules).go();
       await delete(categories).go();
       await seedDefaultCategories(this);
-    });
-  }
-
-  static LazyDatabase _openConnection() {
-    return LazyDatabase(() async {
-      final dbFolder = await getApplicationDocumentsDirectory();
-      final file = File(p.join(dbFolder.path, 'stax.sqlite'));
-      return NativeDatabase.createInBackground(file);
     });
   }
 }

@@ -47,6 +47,12 @@ app.*.map.json
 # gradle build output (was accidentally tracked)
 android/build/
 
+# byproducts of `dart compile js` for web/drift_worker.dart - only the
+# .js output is needed at runtime, regenerate with:
+#   dart compile js -o web/drift_worker.js web/drift_worker.dart -O4
+web/drift_worker.js.deps
+web/drift_worker.js.map
+
 # Secrets / env (never commit; belt-and-suspenders with android/.gitignore)
 .env
 .env.*
