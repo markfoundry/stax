@@ -1,11 +1,11 @@
 {
-    "name": "stax",
-    "short_name": "stax",
+    "name": "Stax",
+    "short_name": "Stax",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0c0c0e",
+    "theme_color": "#a3e635",
+    "description": "Stax - a simple, fast expense tracker.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
