@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart' show Value;
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
@@ -49,8 +49,9 @@ Future<void> main() async {
   // Fire-and-forget: pushes this month's numbers to the home-screen widgets
   // (see HomeWidgetService) without delaying the app's first frame on a
   // platform-channel round-trip. Reactive updates after this are wired in
-  // StaxApp.build via ref.listen, below.
-  unawaited(_syncHomeWidgets(db));
+  // StaxApp.build via ref.listen, below. Skipped on web - there's no
+  // Android home screen to push widgets to.
+  if (!kIsWeb) unawaited(_syncHomeWidgets(db));
 
   // Fire-and-forget, same reasoning: sets up local notifications and runs
   // the first budget-alert check and bill-reminder scheduling pass off
@@ -75,7 +76,8 @@ Future<void> main() async {
   // Fire-and-forget, same as the widget sync above: awaits the platform
   // channel for any share Stax was opened with, then routes to a prefilled
   // Add screen. See ShareIntentService for cold vs warm start handling.
-  unawaited(ShareIntentService(_navigatorKey).start());
+  // Skipped on web - there's no OS share sheet to have been opened from.
+  if (!kIsWeb) unawaited(ShareIntentService(_navigatorKey).start());
 }
 
 /// Reads the persisted currency directly off [db] (no ProviderScope exists
@@ -162,11 +164,14 @@ class StaxApp extends ConsumerWidget {
     // sync call itself re-reads the repos directly rather than trusting
     // this provider's own (possibly stale-mid-transition) value. A currency
     // change alone doesn't touch either of those, so it gets its own listener.
-    ref.listen(
-      budgetVsSpentForMonthProvider(currentMonthKey()),
-      (_, _) => syncWidgets(),
-    );
-    ref.listen(activeCurrencyProvider, (_, _) => syncWidgets());
+    // Skipped entirely on web - no widgets exist there for it to sync.
+    if (!kIsWeb) {
+      ref.listen(
+        budgetVsSpentForMonthProvider(currentMonthKey()),
+        (_, _) => syncWidgets(),
+      );
+      ref.listen(activeCurrencyProvider, (_, _) => syncWidgets());
+    }
 
     // Budget alerts: re-checks the same budget-vs-spent snapshot the widget
     // sync above already reacts to (transaction saves, budget edits) and
