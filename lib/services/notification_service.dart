@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -42,7 +43,13 @@ class NotificationService {
   /// Loads the timezone database and wires up the platform plugin. Safe to
   /// call more than once - main() calls it once at startup and nothing
   /// else needs to.
+  ///
+  /// No-ops on web: local notifications aren't wired up there for this
+  /// first web version (no service worker/permission flow yet), so every
+  /// other method on this class below also bails out via [kIsWeb] rather
+  /// than touching a plugin that was never initialized.
   Future<void> init() async {
+    if (kIsWeb) return;
     tz_data.initializeTimeZones();
     await _plugin.initialize(
       settings: const InitializationSettings(
@@ -56,6 +63,7 @@ class NotificationService {
   /// any platform this plugin doesn't recognize (there's only an Android
   /// build of Stax today - see NotificationService's own doc comment).
   Future<bool> requestPermission() async {
+    if (kIsWeb) return true;
     final android = _plugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
@@ -70,6 +78,7 @@ class NotificationService {
     required String body,
     required AndroidNotificationDetails channel,
   }) {
+    if (kIsWeb) return Future.value();
     return _plugin.show(
       id: id,
       title: title,
@@ -102,6 +111,7 @@ class NotificationService {
     required DateTime scheduledAt,
     required AndroidNotificationDetails channel,
   }) {
+    if (kIsWeb) return Future.value();
     if (!scheduledAt.isAfter(DateTime.now())) return Future.value();
     return _plugin.zonedSchedule(
       id: id,
@@ -113,5 +123,8 @@ class NotificationService {
     );
   }
 
-  Future<void> cancel(int id) => _plugin.cancel(id: id);
+  Future<void> cancel(int id) {
+    if (kIsWeb) return Future.value();
+    return _plugin.cancel(id: id);
+  }
 }

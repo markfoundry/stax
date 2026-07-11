@@ -1,8 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../data/local/daos/account_repository.dart';
@@ -125,9 +122,12 @@ class BackupService {
     return const JsonEncoder.withIndent('  ').convert(backup);
   }
 
-  /// Writes [buildBackupJson]'s output to a temp file and opens the native
-  /// share sheet. Platform-channel call - not unit-tested, exercised
-  /// manually.
+  /// Shares [buildBackupJson]'s output via the native share sheet (or the
+  /// Web Share API/download on web). Builds the [XFile] straight from bytes
+  /// rather than writing a temp file first - works the same way on every
+  /// platform share_plus supports, web included, since there's no
+  /// filesystem to stage a temp file on there. Platform-channel call - not
+  /// unit-tested, exercised manually.
   Future<void> shareBackup({
     required TransactionRepository transactionRepository,
     required CategoryRepository categoryRepository,
@@ -143,12 +143,17 @@ class BackupService {
       recurringRuleRepository: recurringRuleRepository,
     );
 
-    final dir = await getTemporaryDirectory();
-    final file = File(p.join(dir.path, 'stax_backup.json'));
-    await file.writeAsString(json);
-
     await SharePlus.instance.share(
-      ShareParams(files: [XFile(file.path)], subject: 'Stax backup'),
+      ShareParams(
+        files: [
+          XFile.fromData(
+            utf8.encode(json),
+            name: 'stax_backup.json',
+            mimeType: 'application/json',
+          ),
+        ],
+        subject: 'Stax backup',
+      ),
     );
   }
 }
