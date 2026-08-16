@@ -919,6 +919,17 @@ class $RecurringRulesTable extends RecurringRules
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _anchorDayMeta = const VerificationMeta(
+    'anchorDay',
+  );
+  @override
+  late final GeneratedColumn<int> anchorDay = GeneratedColumn<int>(
+    'anchor_day',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _endAtMeta = const VerificationMeta('endAt');
   @override
   late final GeneratedColumn<DateTime> endAt = GeneratedColumn<DateTime>(
@@ -953,6 +964,7 @@ class $RecurringRulesTable extends RecurringRules
     frequency,
     interval,
     nextRunAt,
+    anchorDay,
     endAt,
     active,
   ];
@@ -1022,6 +1034,12 @@ class $RecurringRulesTable extends RecurringRules
     } else if (isInserting) {
       context.missing(_nextRunAtMeta);
     }
+    if (data.containsKey('anchor_day')) {
+      context.handle(
+        _anchorDayMeta,
+        anchorDay.isAcceptableOrUnknown(data['anchor_day']!, _anchorDayMeta),
+      );
+    }
     if (data.containsKey('end_at')) {
       context.handle(
         _endAtMeta,
@@ -1087,6 +1105,10 @@ class $RecurringRulesTable extends RecurringRules
         DriftSqlType.dateTime,
         data['${effectivePrefix}next_run_at'],
       )!,
+      anchorDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}anchor_day'],
+      ),
       endAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}end_at'],
@@ -1125,6 +1147,16 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
   /// Next time this rule should generate a transaction.
   final DateTime nextRunAt;
 
+  /// Day-of-month this rule is anchored to, for monthly/yearly frequencies.
+  ///
+  /// Needed because a month can be too short to hold the anchor: a rule on
+  /// the 31st has to fire on the 28th in February but must return to the
+  /// 31st in March. Advancing from the previous occurrence alone can't
+  /// express that - it ratchets the day down to 28 permanently. Null on
+  /// rules created before this column existed and on daily/weekly rules,
+  /// where it's meaningless; callers fall back to `nextRunAt.day`.
+  final int? anchorDay;
+
   /// Stop generating transactions after this date, if set.
   final DateTime? endAt;
   final bool active;
@@ -1139,6 +1171,7 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
     required this.frequency,
     required this.interval,
     required this.nextRunAt,
+    this.anchorDay,
     this.endAt,
     required this.active,
   });
@@ -1169,6 +1202,9 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
     }
     map['interval'] = Variable<int>(interval);
     map['next_run_at'] = Variable<DateTime>(nextRunAt);
+    if (!nullToAbsent || anchorDay != null) {
+      map['anchor_day'] = Variable<int>(anchorDay);
+    }
     if (!nullToAbsent || endAt != null) {
       map['end_at'] = Variable<DateTime>(endAt);
     }
@@ -1192,6 +1228,9 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
       frequency: Value(frequency),
       interval: Value(interval),
       nextRunAt: Value(nextRunAt),
+      anchorDay: anchorDay == null && nullToAbsent
+          ? const Value.absent()
+          : Value(anchorDay),
       endAt: endAt == null && nullToAbsent
           ? const Value.absent()
           : Value(endAt),
@@ -1219,6 +1258,7 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
       ),
       interval: serializer.fromJson<int>(json['interval']),
       nextRunAt: serializer.fromJson<DateTime>(json['nextRunAt']),
+      anchorDay: serializer.fromJson<int?>(json['anchorDay']),
       endAt: serializer.fromJson<DateTime?>(json['endAt']),
       active: serializer.fromJson<bool>(json['active']),
     );
@@ -1241,6 +1281,7 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
       ),
       'interval': serializer.toJson<int>(interval),
       'nextRunAt': serializer.toJson<DateTime>(nextRunAt),
+      'anchorDay': serializer.toJson<int?>(anchorDay),
       'endAt': serializer.toJson<DateTime?>(endAt),
       'active': serializer.toJson<bool>(active),
     };
@@ -1257,6 +1298,7 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
     RecurringFrequency? frequency,
     int? interval,
     DateTime? nextRunAt,
+    Value<int?> anchorDay = const Value.absent(),
     Value<DateTime?> endAt = const Value.absent(),
     bool? active,
   }) => RecurringRule(
@@ -1270,6 +1312,7 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
     frequency: frequency ?? this.frequency,
     interval: interval ?? this.interval,
     nextRunAt: nextRunAt ?? this.nextRunAt,
+    anchorDay: anchorDay.present ? anchorDay.value : this.anchorDay,
     endAt: endAt.present ? endAt.value : this.endAt,
     active: active ?? this.active,
   );
@@ -1289,6 +1332,7 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
       frequency: data.frequency.present ? data.frequency.value : this.frequency,
       interval: data.interval.present ? data.interval.value : this.interval,
       nextRunAt: data.nextRunAt.present ? data.nextRunAt.value : this.nextRunAt,
+      anchorDay: data.anchorDay.present ? data.anchorDay.value : this.anchorDay,
       endAt: data.endAt.present ? data.endAt.value : this.endAt,
       active: data.active.present ? data.active.value : this.active,
     );
@@ -1307,6 +1351,7 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
           ..write('frequency: $frequency, ')
           ..write('interval: $interval, ')
           ..write('nextRunAt: $nextRunAt, ')
+          ..write('anchorDay: $anchorDay, ')
           ..write('endAt: $endAt, ')
           ..write('active: $active')
           ..write(')'))
@@ -1325,6 +1370,7 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
     frequency,
     interval,
     nextRunAt,
+    anchorDay,
     endAt,
     active,
   );
@@ -1342,6 +1388,7 @@ class RecurringRule extends DataClass implements Insertable<RecurringRule> {
           other.frequency == this.frequency &&
           other.interval == this.interval &&
           other.nextRunAt == this.nextRunAt &&
+          other.anchorDay == this.anchorDay &&
           other.endAt == this.endAt &&
           other.active == this.active);
 }
@@ -1357,6 +1404,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
   final Value<RecurringFrequency> frequency;
   final Value<int> interval;
   final Value<DateTime> nextRunAt;
+  final Value<int?> anchorDay;
   final Value<DateTime?> endAt;
   final Value<bool> active;
   const RecurringRulesCompanion({
@@ -1370,6 +1418,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
     this.frequency = const Value.absent(),
     this.interval = const Value.absent(),
     this.nextRunAt = const Value.absent(),
+    this.anchorDay = const Value.absent(),
     this.endAt = const Value.absent(),
     this.active = const Value.absent(),
   });
@@ -1384,6 +1433,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
     required RecurringFrequency frequency,
     this.interval = const Value.absent(),
     required DateTime nextRunAt,
+    this.anchorDay = const Value.absent(),
     this.endAt = const Value.absent(),
     this.active = const Value.absent(),
   }) : amountPaise = Value(amountPaise),
@@ -1402,6 +1452,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
     Expression<int>? frequency,
     Expression<int>? interval,
     Expression<DateTime>? nextRunAt,
+    Expression<int>? anchorDay,
     Expression<DateTime>? endAt,
     Expression<bool>? active,
   }) {
@@ -1416,6 +1467,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
       if (frequency != null) 'frequency': frequency,
       if (interval != null) 'interval': interval,
       if (nextRunAt != null) 'next_run_at': nextRunAt,
+      if (anchorDay != null) 'anchor_day': anchorDay,
       if (endAt != null) 'end_at': endAt,
       if (active != null) 'active': active,
     });
@@ -1432,6 +1484,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
     Value<RecurringFrequency>? frequency,
     Value<int>? interval,
     Value<DateTime>? nextRunAt,
+    Value<int?>? anchorDay,
     Value<DateTime?>? endAt,
     Value<bool>? active,
   }) {
@@ -1446,6 +1499,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
       frequency: frequency ?? this.frequency,
       interval: interval ?? this.interval,
       nextRunAt: nextRunAt ?? this.nextRunAt,
+      anchorDay: anchorDay ?? this.anchorDay,
       endAt: endAt ?? this.endAt,
       active: active ?? this.active,
     );
@@ -1488,6 +1542,9 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
     if (nextRunAt.present) {
       map['next_run_at'] = Variable<DateTime>(nextRunAt.value);
     }
+    if (anchorDay.present) {
+      map['anchor_day'] = Variable<int>(anchorDay.value);
+    }
     if (endAt.present) {
       map['end_at'] = Variable<DateTime>(endAt.value);
     }
@@ -1510,6 +1567,7 @@ class RecurringRulesCompanion extends UpdateCompanion<RecurringRule> {
           ..write('frequency: $frequency, ')
           ..write('interval: $interval, ')
           ..write('nextRunAt: $nextRunAt, ')
+          ..write('anchorDay: $anchorDay, ')
           ..write('endAt: $endAt, ')
           ..write('active: $active')
           ..write(')'))
@@ -5349,6 +5407,7 @@ typedef $$RecurringRulesTableCreateCompanionBuilder =
       required RecurringFrequency frequency,
       Value<int> interval,
       required DateTime nextRunAt,
+      Value<int?> anchorDay,
       Value<DateTime?> endAt,
       Value<bool> active,
     });
@@ -5364,6 +5423,7 @@ typedef $$RecurringRulesTableUpdateCompanionBuilder =
       Value<RecurringFrequency> frequency,
       Value<int> interval,
       Value<DateTime> nextRunAt,
+      Value<int?> anchorDay,
       Value<DateTime?> endAt,
       Value<bool> active,
     });
@@ -5477,6 +5537,11 @@ class $$RecurringRulesTableFilterComposer
 
   ColumnFilters<DateTime> get nextRunAt => $composableBuilder(
     column: $table.nextRunAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get anchorDay => $composableBuilder(
+    column: $table.anchorDay,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5611,6 +5676,11 @@ class $$RecurringRulesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get anchorDay => $composableBuilder(
+    column: $table.anchorDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get endAt => $composableBuilder(
     column: $table.endAt,
     builder: (column) => ColumnOrderings(column),
@@ -5702,6 +5772,9 @@ class $$RecurringRulesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get nextRunAt =>
       $composableBuilder(column: $table.nextRunAt, builder: (column) => column);
+
+  GeneratedColumn<int> get anchorDay =>
+      $composableBuilder(column: $table.anchorDay, builder: (column) => column);
 
   GeneratedColumn<DateTime> get endAt =>
       $composableBuilder(column: $table.endAt, builder: (column) => column);
@@ -5825,6 +5898,7 @@ class $$RecurringRulesTableTableManager
                 Value<RecurringFrequency> frequency = const Value.absent(),
                 Value<int> interval = const Value.absent(),
                 Value<DateTime> nextRunAt = const Value.absent(),
+                Value<int?> anchorDay = const Value.absent(),
                 Value<DateTime?> endAt = const Value.absent(),
                 Value<bool> active = const Value.absent(),
               }) => RecurringRulesCompanion(
@@ -5838,6 +5912,7 @@ class $$RecurringRulesTableTableManager
                 frequency: frequency,
                 interval: interval,
                 nextRunAt: nextRunAt,
+                anchorDay: anchorDay,
                 endAt: endAt,
                 active: active,
               ),
@@ -5853,6 +5928,7 @@ class $$RecurringRulesTableTableManager
                 required RecurringFrequency frequency,
                 Value<int> interval = const Value.absent(),
                 required DateTime nextRunAt,
+                Value<int?> anchorDay = const Value.absent(),
                 Value<DateTime?> endAt = const Value.absent(),
                 Value<bool> active = const Value.absent(),
               }) => RecurringRulesCompanion.insert(
@@ -5866,6 +5942,7 @@ class $$RecurringRulesTableTableManager
                 frequency: frequency,
                 interval: interval,
                 nextRunAt: nextRunAt,
+                anchorDay: anchorDay,
                 endAt: endAt,
                 active: active,
               ),

@@ -12,7 +12,7 @@ class RecurringRuleRepository extends DatabaseAccessor<AppDatabase>
   RecurringRuleRepository(super.db);
 
   Future<int> create(RecurringRulesCompanion entry) =>
-      into(recurringRules).insert(entry);
+      into(recurringRules).insert(_withAnchorDay(entry));
 
   Future<RecurringRule?> getById(int id) =>
       (select(
@@ -24,7 +24,22 @@ class RecurringRuleRepository extends DatabaseAccessor<AppDatabase>
   Stream<List<RecurringRule>> watchAll() => select(recurringRules).watch();
 
   Future<int> updateRecurringRule(int id, RecurringRulesCompanion entry) =>
-      (update(recurringRules)..where((r) => r.id.equals(id))).write(entry);
+      (update(recurringRules)
+        ..where((r) => r.id.equals(id))).write(_withAnchorDay(entry));
+
+  /// Derives [RecurringRules.anchorDay] from the companion's own
+  /// `nextRunAt` whenever the caller sets a date but not an anchor - which
+  /// is every UI call site, since the form only ever asks for a date.
+  ///
+  /// Doing it here rather than in the form means the anchor can't drift out
+  /// of sync with the date the user actually picked, and re-editing a rule
+  /// to a new day correctly re-anchors it. The catch-up loop deliberately
+  /// does NOT go through this path: it writes a clamped `nextRunAt` and
+  /// must leave the original anchor intact.
+  RecurringRulesCompanion _withAnchorDay(RecurringRulesCompanion entry) {
+    if (entry.anchorDay.present || !entry.nextRunAt.present) return entry;
+    return entry.copyWith(anchorDay: Value(entry.nextRunAt.value.day));
+  }
 
   Future<int> deleteRecurringRule(int id) =>
       (delete(recurringRules)..where((r) => r.id.equals(id))).go();
@@ -80,14 +95,15 @@ class RecurringRuleRepository extends DatabaseAccessor<AppDatabase>
           createdIds.add(txId);
           posted++;
 
-          // TODO(anchor): pass the rule's stored anchor day once the
-          // RecurringRules.anchorDay column lands (blocked on drift codegen
-          // - see AUDIT.md). Until then the anchor falls back to the
-          // current occurrence's day, so a rule clamped into a short month
-          // stays on the clamped day (Jan 31 -> Feb 28 -> Mar 28) instead
-          // of returning to the 31st. The period-skipping bug this
-          // replaced was far worse.
-          var next = _nextOccurrence(runAt, rule.frequency, rule.interval);
+          // Advance from the rule's stored anchor, not from the occurrence
+          // we just posted - otherwise a clamped month permanently drags
+          // the day down (Jan 31 -> Feb 28 -> Mar 28 instead of Mar 31).
+          var next = _nextOccurrence(
+            runAt,
+            rule.frequency,
+            rule.interval,
+            anchorDay: rule.anchorDay,
+          );
           // Guard against a zero/negative interval looping forever.
           if (!next.isAfter(runAt)) {
             next = runAt.add(const Duration(days: 1));
@@ -100,6 +116,10 @@ class RecurringRuleRepository extends DatabaseAccessor<AppDatabase>
           rule.id,
           RecurringRulesCompanion(
             nextRunAt: Value(runAt),
+            // Passed explicitly so _withAnchorDay leaves it alone. Without
+            // this it would re-derive the anchor from the clamped date we
+            // just wrote, undoing the whole point of storing it.
+            anchorDay: Value(rule.anchorDay ?? rule.nextRunAt.day),
             active: pastEnd ? const Value(false) : const Value(true),
           ),
         );

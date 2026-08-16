@@ -93,6 +93,38 @@ void main() {
       expect(occurred, [DateTime(2026, 8, 31), DateTime(2026, 9, 30)]);
     });
 
+    test('the anchor returns to the 31st after a short month', () async {
+      // The clamp alone isn't enough: advancing from the clamped Feb 28
+      // would ratchet the rule down to the 28th for good. anchorDay is
+      // what lets March go back to the 31st.
+      await db.recurringRuleRepository.create(
+        monthlyRule(nextRunAt: DateTime(2026, 1, 31)),
+      );
+
+      await db.recurringRuleRepository.generateDueTransactions(
+        asOf: DateTime(2026, 5, 15),
+      );
+
+      final occurred =
+          (await db.transactionRepository.getAll())
+              .map((t) => t.occurredAt)
+              .toList()
+            ..sort();
+      expect(occurred, [
+        DateTime(2026, 1, 31),
+        DateTime(2026, 2, 28), // clamped
+        DateTime(2026, 3, 31), // back to the anchor
+        DateTime(2026, 4, 30), // clamped again (April has 30)
+      ]);
+    });
+
+    test('create derives the anchor from the date the user picked', () async {
+      final id = await db.recurringRuleRepository.create(
+        monthlyRule(nextRunAt: DateTime(2026, 1, 31)),
+      );
+      expect((await db.recurringRuleRepository.getById(id))!.anchorDay, 31);
+    });
+
     test('a Feb 29 yearly rule clamps to Feb 28 in a non-leap year', () async {
       await db.recurringRuleRepository.create(
         RecurringRulesCompanion.insert(
