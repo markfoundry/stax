@@ -127,6 +127,7 @@ Future<void> _checkBudgetsNow(
   await const BudgetAlertService().checkBudgets(
     budgets: budgets,
     notifications: notifications,
+    period: DateTime(month.year, month.month),
     currency: currencyForCode(settings.currencyCode),
   );
 }
@@ -267,6 +268,7 @@ class _StaxAppState extends ConsumerState<StaxApp>
         const BudgetAlertService().checkBudgets(
           budgets: budgets,
           notifications: const NotificationService(),
+          period: DateTime(currentMonth.year, currentMonth.month),
           currency: ref.read(activeCurrencyProvider),
         ),
       );

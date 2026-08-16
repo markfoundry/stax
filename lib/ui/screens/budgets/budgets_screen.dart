@@ -687,18 +687,29 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
 
     setState(() => _saving = true);
     try {
-      if (_isEditing) {
+      // Keyed on (category, viewed month) rather than on whether the sheet
+      // was opened in "edit" mode. Budgets carry forward, so the row being
+      // edited may belong to an earlier month - updating it in place would
+      // retroactively change what those months were measured against.
+      // Superseding it with a row for this month keeps that history intact,
+      // and looking the row up this way also prevents a second "overall"
+      // budget for the same month, which the unique key can't catch.
+      final existing = await repo.budgetForMonth(
+        categoryId: _categoryId,
+        year: widget.month.year,
+        month: widget.month.month,
+      );
+      if (existing != null) {
         await repo.updateBudget(
-          widget.editing!.budgetId,
+          existing.id,
           BudgetsCompanion(amountPaise: Value(amountPaise)),
         );
       } else {
-        final monthStart = DateTime(widget.month.year, widget.month.month);
         await repo.create(
           BudgetsCompanion.insert(
             categoryId: Value(_categoryId),
             amountPaise: amountPaise,
-            periodStart: monthStart,
+            periodStart: DateTime(widget.month.year, widget.month.month),
           ),
         );
       }
