@@ -225,9 +225,22 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   }
 
   Future<void> _save({required bool addAnother}) async {
+    // Re-entrancy guard. The Save button is disabled via `saving`, but
+    // setState doesn't rebuild synchronously, so two taps landing in the
+    // same frame both saw the old value and both wrote.
+    if (_saving) return;
+
     final amountPaise = parseMoneyToMinorUnits(_amountController.text);
     if (amountPaise == null || amountPaise <= 0) {
       _showMessage('Enter a valid amount');
+      return;
+    }
+
+    // Saving before the existing tags have loaded would write an empty tag
+    // list over them, silently stripping every tag off the transaction.
+    // The seed happens in build() once transactionTagIdsProvider resolves.
+    if (_isEditing && !_tagsSeeded) {
+      _showMessage('Still loading - try again in a moment');
       return;
     }
 

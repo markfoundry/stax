@@ -112,19 +112,27 @@ final tagsByTransactionProvider = Provider<Map<int, List<Tag>>>((ref) {
   return result;
 });
 
-/// Tag ids attached to one transaction - a one-shot fetch rather than the
-/// reactive [tagsByTransactionProvider] map, so AddScreen can tell "not
-/// loaded yet" (null) apart from "genuinely no tags" (an empty list) when
-/// seeding its local tag selection exactly once for an existing transaction.
-final transactionTagIdsProvider = FutureProvider.family<List<int>, int>((
-  ref,
-  transactionId,
-) async {
-  final tags = await ref
-      .watch(tagRepositoryProvider)
-      .tagsForTransaction(transactionId);
-  return [for (final tag in tags) tag.id];
-});
+/// Tag ids attached to one transaction, as an async value so AddScreen can
+/// tell "not loaded yet" (null) apart from "genuinely no tags" (an empty
+/// list) when seeding its local tag selection for an existing transaction.
+///
+/// Derived from the reactive [transactionTagLinksProvider] stream and
+/// autoDispose, both deliberately. It used to be a plain (non-autoDispose)
+/// `FutureProvider.family` that read the repository once, and since nothing
+/// in the app ever called `ref.invalidate`, the result was cached for the
+/// life of the process: removing a tag, saving, then reopening the same
+/// transaction re-seeded the selection from the stale list and silently
+/// re-attached the tag the user had just removed. Deriving from the stream
+/// means it can't go stale, and autoDispose stops one entry accumulating
+/// per transaction ever edited.
+final transactionTagIdsProvider = FutureProvider.autoDispose
+    .family<List<int>, int>((ref, transactionId) async {
+      final links = await ref.watch(transactionTagLinksProvider.future);
+      return [
+        for (final link in links)
+          if (link.transactionId == transactionId) link.tagId,
+      ];
+    });
 
 /// All transactions, newest first. Backs the Transactions screen, which
 /// shows every transaction (not just the current month) with search/filter
