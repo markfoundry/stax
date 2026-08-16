@@ -58,6 +58,39 @@ class CsvParseResult {
 
 final _csvCodec = Csv();
 
+/// Written at the front of an export so Excel reads it as UTF-8 instead of
+/// the system ANSI codepage - without it, any non-ASCII payee or category
+/// (emoji, accented or non-Latin names) opens as mojibake. Stripped again
+/// on import; see [parseTransactionsCsv].
+const _utf8Bom = '﻿';
+
+/// Leading characters that make Excel, LibreOffice and Google Sheets treat
+/// a cell as a formula rather than text.
+const _formulaTriggers = {'=', '+', '-', '@', '\t', '\r'};
+
+/// Prefixes a lone `'` to any free-text cell that would otherwise be
+/// evaluated as a formula when the export is opened in a spreadsheet.
+///
+/// `payee` and `note` are unrestricted free text, and `payee` can also be
+/// populated from text shared in by any other app, so a value like
+/// `=HYPERLINK("http://evil","x")` would execute on open. Quoting the field
+/// doesn't help - spreadsheets evaluate quoted formulas too - so the lone
+/// apostrophe is the standard mitigation.
+///
+/// Applied only to the free-text columns, never to date/type/amount, so it
+/// can't mangle a number. [_unescapeFormula] reverses it precisely (only
+/// when a trigger character actually follows), keeping the round trip
+/// lossless for a payee that genuinely begins with an apostrophe.
+String _escapeFormula(String value) {
+  if (value.isEmpty) return value;
+  return _formulaTriggers.contains(value[0]) ? "'$value" : value;
+}
+
+String _unescapeFormula(String value) {
+  if (value.length < 2 || value[0] != "'") return value;
+  return _formulaTriggers.contains(value[1]) ? value.substring(1) : value;
+}
+
 /// Encodes [rows] with Stax's own header, most portable column order, and
 /// currency-neutral amount (plain decimal rupees, no ₹ symbol or grouping).
 String encodeTransactionsCsv(List<CsvTransactionRow> rows) {
@@ -68,13 +101,13 @@ String encodeTransactionsCsv(List<CsvTransactionRow> rows) {
         row.occurredAt.toIso8601String(),
         row.type == TransactionType.expense ? 'expense' : 'income',
         (row.amountPaise / 100).toStringAsFixed(2),
-        row.categoryName,
-        row.accountName ?? '',
-        row.payee ?? '',
-        row.note ?? '',
+        _escapeFormula(row.categoryName),
+        _escapeFormula(row.accountName ?? ''),
+        _escapeFormula(row.payee ?? ''),
+        _escapeFormula(row.note ?? ''),
       ],
   ];
-  return _csvCodec.encode(table);
+  return '$_utf8Bom${_csvCodec.encode(table)}';
 }
 
 /// Tolerantly parses a CSV export: accepts Stax's own header verbatim, plus
@@ -83,11 +116,19 @@ String encodeTransactionsCsv(List<CsvTransactionRow> rows) {
 /// column, and currency symbols/commas in amounts). Never throws - anything
 /// that can't be made sense of is reported as a [CsvRowIssue] instead.
 CsvParseResult parseTransactionsCsv(String content) {
-  if (content.trim().isEmpty) return const CsvParseResult(rows: [], issues: []);
+  // Our own exports lead with a UTF-8 BOM (see encodeTransactionsCsv), and
+  // so do plenty of spreadsheet exports; left in place it would become part
+  // of the first header name and stop that column resolving.
+  final withoutBom = content.startsWith(_utf8Bom)
+      ? content.substring(_utf8Bom.length)
+      : content;
+  if (withoutBom.trim().isEmpty) {
+    return const CsvParseResult(rows: [], issues: []);
+  }
 
   List<List<dynamic>> table;
   try {
-    table = _csvCodec.decode(content);
+    table = _csvCodec.decode(withoutBom);
   } catch (_) {
     return const CsvParseResult(
       rows: [],
@@ -248,10 +289,10 @@ String? _emptyToNull(String s) => s.isEmpty ? null : s;
       occurredAt: occurredAt,
       type: type,
       amountPaise: amount.absPaise,
-      categoryName: category.isEmpty ? 'Other' : category,
-      accountName: _emptyToNull(_cell(raw, columns.account)),
-      payee: _emptyToNull(_cell(raw, columns.payee)),
-      note: _emptyToNull(_cell(raw, columns.note)),
+      categoryName: category.isEmpty ? 'Other' : _unescapeFormula(category),
+      accountName: _emptyToNull(_unescapeFormula(_cell(raw, columns.account))),
+      payee: _emptyToNull(_unescapeFormula(_cell(raw, columns.payee))),
+      note: _emptyToNull(_unescapeFormula(_cell(raw, columns.note))),
     ),
     null,
   );

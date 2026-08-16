@@ -19,10 +19,16 @@ class CsvImportSummary {
   final int categoriesCreated;
   final List<CsvRowIssue> skipped;
 
+  /// Rows that exactly matched a transaction already in the database and
+  /// were skipped rather than inserted a second time. Surfaced to the user
+  /// so a skip is never silent - see [CsvImportService.importCsv].
+  final int duplicatesSkipped;
+
   const CsvImportSummary({
     required this.importedCount,
     required this.categoriesCreated,
     required this.skipped,
+    this.duplicatesSkipped = 0,
   });
 }
 
@@ -43,14 +49,42 @@ class CsvImportService {
   /// insensitive). Never throws for bad data - malformed or unsaveable rows
   /// are counted in the returned summary instead. No file IO or platform
   /// calls, so it's directly testable against an in-memory database.
+  ///
+  /// Re-importing a file is a no-op rather than a doubling: a row whose
+  /// date, amount, type, category, payee and note all match a transaction
+  /// already present is skipped and counted in
+  /// [CsvImportSummary.duplicatesSkipped]. Two genuinely identical
+  /// purchases on the same day are indistinguishable from a re-import, so
+  /// the count is surfaced rather than hidden - previously a second import
+  /// of the same file silently doubled every transaction, corrupting every
+  /// total, budget and report.
+  ///
+  /// The whole import runs inside one database transaction, so an
+  /// interruption partway through rolls back instead of leaving a
+  /// half-imported file that nothing can detect afterward.
   Future<CsvImportSummary> importCsv({
     required String csvContent,
     required TransactionRepository transactionRepository,
     required CategoryRepository categoryRepository,
     required AccountRepository accountRepository,
+    required AppDatabase database,
   }) async {
     final parsed = parseTransactionsCsv(csvContent);
     final issues = [...parsed.issues];
+
+    // Fingerprints of what's already stored, so a re-import can recognise
+    // its own rows. Built once up front rather than queried per row.
+    final existingFingerprints = {
+      for (final t in await transactionRepository.getAll())
+        _fingerprint(
+          occurredAt: t.occurredAt,
+          amountPaise: t.amountPaise,
+          type: t.type,
+          categoryId: t.categoryId,
+          payee: t.payee,
+          note: t.note,
+        ),
+    };
 
     final categories = await categoryRepository.getAll();
     final categoryIdByName = {
@@ -68,59 +102,100 @@ class CsvImportService {
 
     var imported = 0;
     var categoriesCreated = 0;
+    var duplicates = 0;
 
-    for (final entry in parsed.rows) {
-      final row = entry.row;
-      try {
-        final key = row.categoryName.trim().toLowerCase();
-        var categoryId = categoryIdByName[key];
-        if (categoryId == null) {
-          categoryId = await categoryRepository.create(
-            CategoriesCompanion.insert(
-              name: row.categoryName.trim(),
-              color: _defaultCategoryColor,
-              icon: _defaultCategoryIcon,
-              kind: row.type == TransactionType.expense
-                  ? CategoryKind.expense
-                  : CategoryKind.income,
-              sortOrder: Value(nextSortOrder++),
-            ),
-          );
-          categoryIdByName[key] = categoryId;
-          categoriesCreated++;
-        }
+    // One transaction around the whole loop: tens of thousands of
+    // individually-autocommitted inserts is a known SQLite performance
+    // cliff, and an interruption partway through previously left rows
+    // permanently committed with no way to tell the import was incomplete.
+    await database.transaction(() async {
+      for (final entry in parsed.rows) {
+        final row = entry.row;
+        try {
+          final key = row.categoryName.trim().toLowerCase();
+          var categoryId = categoryIdByName[key];
+          if (categoryId == null) {
+            categoryId = await categoryRepository.create(
+              CategoriesCompanion.insert(
+                name: row.categoryName.trim(),
+                color: _defaultCategoryColor,
+                icon: _defaultCategoryIcon,
+                kind: row.type == TransactionType.expense
+                    ? CategoryKind.expense
+                    : CategoryKind.income,
+                sortOrder: Value(nextSortOrder++),
+              ),
+            );
+            categoryIdByName[key] = categoryId;
+            categoriesCreated++;
+          }
 
-        final accountId = row.accountName == null
-            ? null
-            : accountIdByName[row.accountName!.trim().toLowerCase()];
+          final accountId = row.accountName == null
+              ? null
+              : accountIdByName[row.accountName!.trim().toLowerCase()];
 
-        await transactionRepository.create(
-          TransactionsCompanion.insert(
+          final fingerprint = _fingerprint(
+            occurredAt: row.occurredAt,
             amountPaise: row.amountPaise,
             type: row.type,
             categoryId: categoryId,
-            accountId: Value(accountId),
-            payee: Value(row.payee),
-            note: Value(row.note),
-            occurredAt: row.occurredAt,
-          ),
-        );
-        imported++;
-      } catch (_) {
-        // A row that parsed fine but failed to save (e.g. an unexpected
-        // constraint violation) shouldn't abort the rest of the import.
-        issues.add(
-          CsvRowIssue(rowNumber: entry.rowNumber, reason: 'could not be saved'),
-        );
+            payee: row.payee,
+            note: row.note,
+          );
+          if (!existingFingerprints.add(fingerprint)) {
+            // Already present - either a re-import of the same file, or a
+            // file with repeated rows. Counted, not silently dropped.
+            duplicates++;
+            continue;
+          }
+
+          await transactionRepository.create(
+            TransactionsCompanion.insert(
+              amountPaise: row.amountPaise,
+              type: row.type,
+              categoryId: categoryId,
+              accountId: Value(accountId),
+              payee: Value(row.payee),
+              note: Value(row.note),
+              occurredAt: row.occurredAt,
+            ),
+          );
+          imported++;
+        } catch (_) {
+          // A row that parsed fine but failed to save (e.g. an unexpected
+          // constraint violation) shouldn't abort the rest of the import.
+          issues.add(
+            CsvRowIssue(
+              rowNumber: entry.rowNumber,
+              reason: 'could not be saved',
+            ),
+          );
+        }
       }
-    }
+    });
 
     return CsvImportSummary(
       importedCount: imported,
       categoriesCreated: categoriesCreated,
       skipped: issues,
+      duplicatesSkipped: duplicates,
     );
   }
+
+  /// Identity of a transaction for duplicate detection. Deliberately
+  /// excludes accountId - a CSV whose account name doesn't match anything
+  /// imports with a null account, and re-importing it shouldn't then look
+  /// like a different transaction.
+  String _fingerprint({
+    required DateTime occurredAt,
+    required int amountPaise,
+    required TransactionType type,
+    required int categoryId,
+    required String? payee,
+    required String? note,
+  }) =>
+      '${occurredAt.toIso8601String()}|$amountPaise|${type.index}'
+      '|$categoryId|${payee ?? ''}|${note ?? ''}';
 
   /// Opens the file picker for a .csv file and delegates to [importCsv].
   /// Returns null if the user cancels. Reads the picked file as in-memory
@@ -132,6 +207,7 @@ class CsvImportService {
     required TransactionRepository transactionRepository,
     required CategoryRepository categoryRepository,
     required AccountRepository accountRepository,
+    required AppDatabase database,
   }) async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
@@ -147,6 +223,7 @@ class CsvImportService {
       transactionRepository: transactionRepository,
       categoryRepository: categoryRepository,
       accountRepository: accountRepository,
+      database: database,
     );
   }
 }

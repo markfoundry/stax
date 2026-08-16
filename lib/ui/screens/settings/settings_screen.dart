@@ -802,6 +802,7 @@ Future<void> _importCsv(BuildContext context, WidgetRef ref) async {
       transactionRepository: ref.read(transactionRepositoryProvider),
       categoryRepository: ref.read(categoryRepositoryProvider),
       accountRepository: ref.read(accountRepositoryProvider),
+      database: ref.read(databaseProvider),
     );
   } catch (e) {
     if (context.mounted) _toast(context, 'Import failed: $e');
@@ -828,6 +829,13 @@ String _importSummaryMessage(CsvImportSummary summary) {
   final lines = <String>[
     'Imported ${summary.importedCount} transaction${summary.importedCount == 1 ? '' : 's'}.',
   ];
+  if (summary.duplicatesSkipped > 0) {
+    // Never silent: two identical purchases on one day look exactly like a
+    // re-imported row, so the user has to be told one was skipped.
+    lines.add(
+      'Skipped ${summary.duplicatesSkipped} row${summary.duplicatesSkipped == 1 ? '' : 's'} already in Stax.',
+    );
+  }
   if (summary.categoriesCreated > 0) {
     lines.add(
       'Created ${summary.categoriesCreated} new categor${summary.categoriesCreated == 1 ? 'y' : 'ies'}.',
