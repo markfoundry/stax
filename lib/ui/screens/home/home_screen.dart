@@ -279,7 +279,13 @@ class _HeroCardContent extends StatelessWidget {
     }
     final budgetAmount = overall?.budgetedPaise ?? 0;
     final hasBudget = budgetAmount > 0;
-    final progress = hasBudget ? (spent / budgetAmount).clamp(0.0, 1.0) : 0.0;
+    // Two separate values on purpose. The ring can only draw 0..1, but the
+    // caption must report the true figure: clamping both meant 250% of
+    // budget read "100% of ₹60,000", pixel-identical to landing exactly on
+    // budget, on the screen the user opens most.
+    final usedFraction = hasBudget ? spent / budgetAmount : 0.0;
+    final progress = usedFraction.clamp(0.0, 1.0);
+    final isOverBudget = hasBudget && spent > budgetAmount;
 
     final now = DateTime.now();
     final isCurrentMonth = month.year == now.year && month.month == now.month;
@@ -352,16 +358,33 @@ class _HeroCardContent extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 hasBudget
-                    ? '${(progress * 100).round()}% of ${formatRupeesCompact(budgetAmount, currency: currency)}'
+                    ? '${(usedFraction * 100).round()}% of ${formatRupeesCompact(budgetAmount, currency: currency)}'
                     : 'No budget set',
                 style: tabularFigures(
                   TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: hasBudget ? colors.brand : colors.ink3,
+                    color: !hasBudget
+                        ? colors.ink3
+                        : isOverBudget
+                        ? colors.crit
+                        : colors.brand,
                   ),
                 ),
               ),
+              if (isOverBudget) ...[
+                const SizedBox(height: 3),
+                Text(
+                  '${formatRupeesCompact(spent - budgetAmount, currency: currency)} over',
+                  style: tabularFigures(
+                    TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: colors.crit,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -420,13 +443,32 @@ class _DuoFigure extends StatelessWidget {
     final crossAxis = alignEnd
         ? CrossAxisAlignment.end
         : CrossAxisAlignment.start;
+    // Flexible + FittedBox, because this Row only ever gets half the card's
+    // width (~147px on a 360dp phone) while formatRupees renders the full
+    // ungrouped amount at 21pt bold. A large monthly total like ₹9,99,99,999
+    // overflowed at ordinary text scale, no accessibility settings needed -
+    // the neighbouring _TripStat avoided it only by using the compact
+    // format. Scaling down beats truncating here: the figure stays readable
+    // and complete instead of losing its most significant digits.
     final row = [
       Icon(icon, size: 15, color: color),
       const SizedBox(width: 4),
-      Text(
-        formatRupees(paise, currency: currency),
-        style: tabularFigures(
-          TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: color),
+      Flexible(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
+          child: Text(
+            formatRupees(paise, currency: currency),
+            maxLines: 1,
+            softWrap: false,
+            style: tabularFigures(
+              TextStyle(
+                fontSize: 21,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+          ),
         ),
       ),
     ];
@@ -770,8 +812,15 @@ class _RecentCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: colors.line2),
       ),
+      // The parent locks these cards to a fixed height in a horizontal
+      // ListView, which imposes a tight cross-axis constraint - so this
+      // Column has no room to grow. mainAxisSize.min plus a Flexible amount
+      // row keeps a large total (or a bigger system font scale) from
+      // overflowing that fixed box; the amount scales down rather than
+      // spilling out of the card.
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           CategoryIconBubble(icon: icon, color: iconColor, size: 34),
           const SizedBox(height: 9),
@@ -797,25 +846,37 @@ class _RecentCard extends StatelessWidget {
                 color: isIncome ? colors.goodInk : colors.ink3,
               ),
               const SizedBox(width: 2),
-              Text(
-                formatRupees(paise, currency: currency),
-                style: tabularFigures(
-                  TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                    color: isIncome ? colors.goodInk : colors.ink,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    formatRupees(paise, currency: currency),
+                    maxLines: 1,
+                    softWrap: false,
+                    style: tabularFigures(
+                      TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: isIncome ? colors.goodInk : colors.ink,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 2),
-          Text(
-            time,
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              color: colors.ink3,
+          Flexible(
+            child: Text(
+              time,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: colors.ink3,
+              ),
             ),
           ),
         ],
