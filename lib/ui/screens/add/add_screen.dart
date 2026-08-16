@@ -6,6 +6,7 @@ import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/services/receipt_scan/parsed_receipt.dart';
 import 'package:stax/services/receipt_scan/receipt_parser.dart';
+import 'package:stax/utils/money_parse.dart';
 
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
@@ -224,8 +225,8 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   }
 
   Future<void> _save({required bool addAnother}) async {
-    final amount = double.tryParse(_amountController.text.trim());
-    if (amount == null || amount <= 0) {
+    final amountPaise = parseMoneyToMinorUnits(_amountController.text);
+    if (amountPaise == null || amountPaise <= 0) {
       _showMessage('Enter a valid amount');
       return;
     }
@@ -237,7 +238,6 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       return;
     }
 
-    final amountPaise = (amount * 100).round();
     final payee = _nullIfBlank(_payeeController.text);
     final note = _nullIfBlank(_noteController.text);
 
@@ -671,7 +671,7 @@ class _AmountField extends StatelessWidget {
                       decimal: true,
                     ),
                     inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                      FilteringTextInputFormatter.allow(amountInputPattern),
                     ],
                     style: tabularFigures(
                       TextStyle(

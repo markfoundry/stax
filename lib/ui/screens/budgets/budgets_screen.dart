@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/data/local/models/query_results.dart';
+import 'package:stax/utils/money_parse.dart';
 
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
@@ -677,12 +678,11 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
   }
 
   Future<void> _save() async {
-    final amount = double.tryParse(_amountController.text.trim());
-    if (amount == null || amount <= 0) {
+    final amountPaise = parseMoneyToMinorUnits(_amountController.text);
+    if (amountPaise == null || amountPaise <= 0) {
       _showMessage('Enter a valid amount');
       return;
     }
-    final amountPaise = (amount * 100).round();
     final repo = ref.read(budgetRepositoryProvider);
 
     setState(() => _saving = true);
@@ -837,7 +837,7 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
                   decimal: true,
                 ),
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                  FilteringTextInputFormatter.allow(amountInputPattern),
                 ],
                 style: tabularFigures(
                   TextStyle(

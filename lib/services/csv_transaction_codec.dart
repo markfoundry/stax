@@ -1,6 +1,7 @@
 import 'package:csv/csv.dart';
 
 import '../data/local/enums.dart';
+import '../utils/money_parse.dart';
 
 /// The header Stax writes on export - also the first alias checked for each
 /// column when reading one back in; see the `_...Aliases` sets below for
@@ -292,14 +293,16 @@ _ParsedAmount? _parseAmount(String raw) {
     s = s.substring(1);
   }
 
-  s = s.replaceAll(RegExp(r'[^0-9.]'), '');
-  if (s.isEmpty) return null;
-
-  final value = double.tryParse(s);
-  if (value == null) return null;
+  // Shared with every amount field in the UI - see parseMoneyToMinorUnits
+  // for how the decimal separator is decided. This used to be
+  // `replaceAll(RegExp(r'[^0-9.]'), '')`, which deleted the comma and glued
+  // the remaining dot-groups together, silently importing the European
+  // "1.234,56" as 1.23.
+  final absPaise = parseMoneyToMinorUnits(s);
+  if (absPaise == null) return null;
 
   return _ParsedAmount(
-    absPaise: (value * 100).round(),
+    absPaise: absPaise,
     hadSign: hadSign,
     isNegative: negative,
   );
