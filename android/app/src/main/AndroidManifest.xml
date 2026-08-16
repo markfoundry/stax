@@ -6,7 +6,9 @@
         android:label="Stax"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:enableOnBackInvokedCallback="true">
+        android:enableOnBackInvokedCallback="true"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <!-- singleTask (not singleTop) so an incoming share intent always
              reaches this same running instance via onNewIntent instead of
              spinning up a second, unwired one - see share_intent_service.dart. -->
