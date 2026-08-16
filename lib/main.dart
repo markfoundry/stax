@@ -23,14 +23,6 @@ import 'package:stax/ui/utils/currency.dart';
 /// on a share intent without needing a BuildContext of its own.
 final _navigatorKey = GlobalKey<NavigatorState>();
 
-/// Re-checks budgets on the "app resume" trigger Budget Alerts asks for
-/// (alongside the transaction-change listener in StaxApp.build) - held here
-/// so the listener itself isn't dropped once main() returns. Never read
-/// again after that assignment - it self-registers with WidgetsBinding in
-/// its own constructor and lives for the process's whole lifetime - hence
-/// the lint ignore below.
-// ignore: unused_element
-late final AppLifecycleListener _resumeListener;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -59,12 +51,10 @@ Future<void> main() async {
   // ref.listen, below.
   unawaited(_initNotifications(db));
 
-  // The other Budget Alerts trigger (see _checkBudgetsNow's doc comment) -
-  // catches spend that changed while Stax wasn't in the foreground.
-  _resumeListener = AppLifecycleListener(
-    onResume: () =>
-        unawaited(_checkBudgetsNow(db, const NotificationService())),
-  );
+  // Resume/rollover handling (budget re-check, month re-sync, recurring
+  // catch-up) lives in _StaxAppState, which owns the only lifecycle
+  // observer in the app - it needs a WidgetRef, which isn't available out
+  // here before the ProviderScope exists.
 
   runApp(
     ProviderScope(
@@ -141,11 +131,95 @@ Future<void> _checkBudgetsNow(
   );
 }
 
-class StaxApp extends ConsumerWidget {
+class StaxApp extends ConsumerStatefulWidget {
   const StaxApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<StaxApp> createState() => _StaxAppState();
+}
+
+/// Owns every "wall-clock time has moved" trigger in the app.
+///
+/// Without this, all time-derived state froze at whatever the clock said
+/// when the process started: the month shown on Home/Budgets/Analytics,
+/// the `MonthKey` the widget-sync and budget-alert listeners below are
+/// keyed to, and the recurring-rule catch-up that posts rent/salary rows.
+/// A backgrounded Android process routinely outlives a month boundary, so
+/// "it's fixed by a cold start" was not a real backstop.
+///
+/// Two triggers, deliberately both: [didChangeAppLifecycleState] catches
+/// the common case (app backgrounded overnight, foregrounded the next
+/// day), and [_scheduleMidnightTick] catches an app left open across
+/// midnight, which never fires a lifecycle event at all.
+class _StaxAppState extends ConsumerState<StaxApp>
+    with WidgetsBindingObserver {
+  Timer? _midnightTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleMidnightTick();
+  }
+
+  @override
+  void dispose() {
+    _midnightTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _onClockMoved();
+      // Re-arm: the pending timer was computed against the old "now", and
+      // if the device slept through its deadline it may never have fired.
+      _scheduleMidnightTick();
+    }
+  }
+
+  /// Fires just after the next local midnight, then re-arms itself. Uses a
+  /// calendar-constructed next-day (not `add(Duration(days: 1))`) so a DST
+  /// shift doesn't land it an hour early or late.
+  void _scheduleMidnightTick() {
+    _midnightTimer?.cancel();
+    final now = DateTime.now();
+    final nextMidnight = DateTime(now.year, now.month, now.day + 1);
+    final untilMidnight = nextMidnight.difference(now) + const Duration(seconds: 1);
+    _midnightTimer = Timer(untilMidnight, () {
+      _onClockMoved();
+      _scheduleMidnightTick();
+    });
+  }
+
+  /// Re-reads the clock and catches up everything that depends on it.
+  /// Safe to call often - [CurrentMonth.syncToNow] no-ops within a month,
+  /// and `generateDueTransactions` no-ops when nothing is due.
+  void _onClockMoved() {
+    if (!mounted) return;
+    ref.read(currentMonthProvider.notifier).syncToNow();
+    // Post rent/salary/subscription rows that came due while the process
+    // was alive. Previously this only ran at cold start or on a visit to
+    // Settings > Recurring entries, so a warm app silently under-reported.
+    unawaited(
+      ref.read(recurringRuleRepositoryProvider).generateDueTransactions(),
+    );
+    // Spend can also change while Stax is backgrounded (a recurring rule
+    // just posted above, for one), so re-run the budget check on the real
+    // current month rather than trusting the listener below.
+    unawaited(
+      _checkBudgetsNow(ref.read(databaseProvider), const NotificationService()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Watched, not read: this is what re-runs build() on a month rollover
+    // and so re-keys the two budgetVsSpentForMonthProvider listeners below
+    // onto the new month.
+    final currentMonth = ref.watch(currentMonthProvider);
+
     void syncWidgets() {
       unawaited(
         const HomeWidgetService().sync(
@@ -165,9 +239,16 @@ class StaxApp extends ConsumerWidget {
     // this provider's own (possibly stale-mid-transition) value. A currency
     // change alone doesn't touch either of those, so it gets its own listener.
     // Skipped entirely on web - no widgets exist there for it to sync.
+    //
+    // Keyed off currentMonthProvider, which this build() also watches
+    // below. That watch is load-bearing: ref.listen's family argument is
+    // captured at build time, so keying these to a bare currentMonthKey()
+    // call pinned them to the cold-start month forever - after a rollover
+    // both listeners stayed subscribed to a month nothing writes to again,
+    // and the widget sync went silently dead until the next cold start.
     if (!kIsWeb) {
       ref.listen(
-        budgetVsSpentForMonthProvider(currentMonthKey()),
+        budgetVsSpentForMonthProvider(currentMonth),
         (_, _) => syncWidgets(),
       );
       ref.listen(activeCurrencyProvider, (_, _) => syncWidgets());
@@ -177,7 +258,7 @@ class StaxApp extends ConsumerWidget {
     // sync above already reacts to (transaction saves, budget edits) and
     // fires an 80%/100%/over notification per budget that just crossed one -
     // see BudgetAlertService for the dedupe that keeps this from repeating.
-    ref.listen(budgetVsSpentForMonthProvider(currentMonthKey()), (_, next) {
+    ref.listen(budgetVsSpentForMonthProvider(currentMonth), (_, next) {
       final settings = ref.read(settingsProvider).value;
       final budgets = next.value;
       if (settings == null || !settings.budgetAlertsEnabled) return;

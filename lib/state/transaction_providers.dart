@@ -15,14 +15,42 @@ MonthKey currentMonthKey() {
   return (year: now.year, month: now.month);
 }
 
-/// The month Home/Analytics/Budgets are currently looking at. Defaults to
-/// the current month; phase 1 doesn't add month-navigation UI yet (the
-/// wireframe's Home breadcrumb is a static label), but screens already
-/// watch this instead of computing "now" themselves so that's a pure UI
-/// addition later, not a re-plumbing.
-class SelectedMonth extends Notifier<MonthKey> {
+/// The real wall-clock month, as a provider rather than a bare
+/// `DateTime.now()` read.
+///
+/// `build()` only runs once, so this would freeze at whatever month the
+/// process started in - [syncToNow] is what re-reads the clock, and
+/// `StaxApp` calls it on every resume and on a timer that fires at each
+/// midnight. Anything keyed to "the current month" (the home-widget sync,
+/// budget alerts, the default view) must go through this rather than
+/// calling [currentMonthKey] inline, or it will silently keep serving last
+/// month once the process outlives a rollover.
+class CurrentMonth extends Notifier<MonthKey> {
   @override
   MonthKey build() => currentMonthKey();
+
+  /// Re-reads the clock. No-ops when the month hasn't actually changed, so
+  /// the every-resume call doesn't churn dependents.
+  void syncToNow() {
+    final now = currentMonthKey();
+    if (now != state) state = now;
+  }
+}
+
+final currentMonthProvider = NotifierProvider<CurrentMonth, MonthKey>(
+  CurrentMonth.new,
+);
+
+/// The month Home/Analytics/Budgets are currently looking at.
+///
+/// Watches [currentMonthProvider], so a rollover rebuilds this back onto
+/// the new month instead of stranding every screen on the old one. [set]
+/// is for future month-navigation UI; a rollover deliberately resets that
+/// choice, since the alternative is silently leaving the user parked on a
+/// month that is no longer current.
+class SelectedMonth extends Notifier<MonthKey> {
+  @override
+  MonthKey build() => ref.watch(currentMonthProvider);
 
   // ignore: unused_element
   void set(MonthKey month) => state = month;
