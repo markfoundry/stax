@@ -33,6 +33,144 @@ void main() {
         endAt: Value(endAt),
       );
 
+  // Regression: DateTime(y, m, 31) silently NORMALIZES an overflowing day
+  // into the next month rather than clamping. A rule anchored on the 31st
+  // advanced from Jan 31 used to land on Mar 3 - February never fired, and
+  // because the bad date was written back to the DB the rule relocated
+  // itself to the 3rd permanently. Rent/salary/subscriptions all live here.
+  group('month-end anchors clamp instead of overflowing', () {
+    test('a Jan 31 monthly rule fires in February, not March', () async {
+      final id = await db.recurringRuleRepository.create(
+        monthlyRule(nextRunAt: DateTime(2026, 1, 31)),
+      );
+
+      // Catch up through to the end of February.
+      await db.recurringRuleRepository.generateDueTransactions(
+        asOf: DateTime(2026, 2, 28, 23, 59),
+      );
+
+      // getAll() returns newest-first; sort so the assertion reads
+      // chronologically.
+      final occurred = (await db.transactionRepository.getAll())
+          .map((t) => t.occurredAt)
+          .toList()
+        ..sort();
+      expect(
+        occurred,
+        [DateTime(2026, 1, 31), DateTime(2026, 2, 28)],
+        reason: 'February clamps to the 28th rather than spilling into March',
+      );
+
+      final rule = await db.recurringRuleRepository.getById(id);
+      expect(rule!.nextRunAt.month, 3, reason: 'next occurrence is in March');
+    });
+
+    test('a Jan 31 rule does not skip February entirely', () async {
+      await db.recurringRuleRepository.create(
+        monthlyRule(nextRunAt: DateTime(2026, 1, 31)),
+      );
+      await db.recurringRuleRepository.generateDueTransactions(
+        asOf: DateTime(2026, 2, 28, 23, 59),
+      );
+
+      final february = (await db.transactionRepository.getAll())
+          .where((t) => t.occurredAt.month == 2);
+      expect(february, hasLength(1));
+    });
+
+    test('an Aug 31 rule clamps into 30-day September', () async {
+      await db.recurringRuleRepository.create(
+        monthlyRule(nextRunAt: DateTime(2026, 8, 31)),
+      );
+      await db.recurringRuleRepository.generateDueTransactions(
+        asOf: DateTime(2026, 9, 30, 23, 59),
+      );
+
+      final occurred = (await db.transactionRepository.getAll())
+          .map((t) => t.occurredAt)
+          .toList()
+        ..sort();
+      expect(occurred, [DateTime(2026, 8, 31), DateTime(2026, 9, 30)]);
+    });
+
+    test('a Feb 29 yearly rule clamps to Feb 28 in a non-leap year', () async {
+      await db.recurringRuleRepository.create(
+        RecurringRulesCompanion.insert(
+          amountPaise: 150000,
+          type: TransactionType.expense,
+          categoryId: foodId,
+          frequency: RecurringFrequency.yearly,
+          nextRunAt: DateTime(2028, 2, 29),
+        ),
+      );
+      await db.recurringRuleRepository.generateDueTransactions(
+        asOf: DateTime(2029, 3, 1),
+      );
+
+      final occurred = (await db.transactionRepository.getAll())
+          .map((t) => t.occurredAt)
+          .toList()
+        ..sort();
+      expect(
+        occurred,
+        [DateTime(2028, 2, 29), DateTime(2029, 2, 28)],
+        reason: 'not Mar 1 2029, which is where normalization used to land',
+      );
+    });
+  });
+
+  test('catch-up posts every missed period, not just the latest', () async {
+    // Three months behind. The single-step version posted one transaction
+    // and left nextRunAt still in the past, so the rule never caught up and
+    // the other two occurrences were silently lost.
+    final ruleId = await db.recurringRuleRepository.create(
+      monthlyRule(nextRunAt: DateTime(2026, 4, 10)),
+    );
+
+    final createdIds = await db.recurringRuleRepository.generateDueTransactions(
+      asOf: DateTime(2026, 7, 5),
+    );
+
+    expect(createdIds, hasLength(3));
+    final occurred =
+        (await db.transactionRepository.getAll())
+            .map((t) => t.occurredAt)
+            .toList()
+          ..sort();
+    expect(occurred, [
+      DateTime(2026, 4, 10),
+      DateTime(2026, 5, 10),
+      DateTime(2026, 6, 10),
+    ]);
+
+    final rule = await db.recurringRuleRepository.getById(ruleId);
+    expect(
+      rule!.nextRunAt,
+      DateTime(2026, 7, 10),
+      reason: 'nextRunAt ends up past asOf, so the rule is caught up',
+    );
+  });
+
+  test('catch-up stops at endAt instead of posting past it', () async {
+    final ruleId = await db.recurringRuleRepository.create(
+      monthlyRule(
+        nextRunAt: DateTime(2026, 4, 10),
+        endAt: DateTime(2026, 5, 20),
+      ),
+    );
+
+    final createdIds = await db.recurringRuleRepository.generateDueTransactions(
+      asOf: DateTime(2026, 7, 5),
+    );
+
+    expect(
+      createdIds,
+      hasLength(2),
+      reason: 'April and May only - June is past endAt',
+    );
+    expect((await db.recurringRuleRepository.getById(ruleId))!.active, isFalse);
+  });
+
   test('create + getById round-trips a recurring rule', () async {
     final id = await db.recurringRuleRepository.create(monthlyRule());
 
