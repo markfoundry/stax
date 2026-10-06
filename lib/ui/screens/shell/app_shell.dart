@@ -1,6 +1,9 @@
 import 'package:animations/animations.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:stax/services/web_utils.dart';
 
 import '../../widgets/app_bottom_nav.dart';
 import '../add/add_screen.dart';
@@ -33,6 +36,7 @@ class _AppShellState extends State<AppShell>
     with SingleTickerProviderStateMixin {
   AppTab _tab = AppTab.home;
   DateTime? _lastBackPressAt;
+  bool _showInstallNudge = false;
 
   /// Drives a fade+scale reveal of whichever tab body just became active
   /// (see [FadeScaleTransition] below). Starts settled at 1 so the first
@@ -42,6 +46,25 @@ class _AppShellState extends State<AppShell>
     duration: const Duration(milliseconds: 240),
     value: 1,
   );
+
+  @override
+  void initState() {
+    super.initState();
+    _checkIosInstallNudge();
+  }
+
+  Future<void> _checkIosInstallNudge() async {
+    if (!kIsWeb || !isIosSafari || isStandalonePwa) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool('ios_nudge_dismissed') ?? false) return;
+    if (mounted) setState(() => _showInstallNudge = true);
+  }
+
+  Future<void> _dismissInstallNudge() async {
+    setState(() => _showInstallNudge = false);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('ios_nudge_dismissed', true);
+  }
 
   @override
   void dispose() {
@@ -116,10 +139,68 @@ class _AppShellState extends State<AppShell>
             ],
           ),
         ),
-        bottomNavigationBar: AppBottomNav(
-          currentTab: _tab,
-          onTabSelected: _selectTab,
-          onAddTap: _openAdd,
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_showInstallNudge)
+              _IosInstallBanner(onDismiss: _dismissInstallNudge),
+            AppBottomNav(
+              currentTab: _tab,
+              onTabSelected: _selectTab,
+              onAddTap: _openAdd,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _IosInstallBanner extends StatelessWidget {
+  const _IosInstallBanner({required this.onDismiss});
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Material(
+      color: colors.surfaceContainerHigh,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(
+          children: [
+            Icon(Icons.ios_share_rounded, size: 20, color: colors.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  style: text.bodySmall?.copyWith(color: colors.onSurface),
+                  children: const [
+                    TextSpan(text: 'Install Stax — tap '),
+                    TextSpan(
+                      text: 'Share',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    TextSpan(text: ' then '),
+                    TextSpan(
+                      text: '"Add to Home Screen"',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            GestureDetector(
+              onTap: onDismiss,
+              child: Icon(
+                Icons.close_rounded,
+                size: 18,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
       ),
     );
