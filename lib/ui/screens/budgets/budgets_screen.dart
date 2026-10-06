@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/data/local/models/query_results.dart';
+import 'package:stax/utils/money_parse.dart';
 
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
@@ -677,28 +678,38 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
   }
 
   Future<void> _save() async {
-    final amount = double.tryParse(_amountController.text.trim());
-    if (amount == null || amount <= 0) {
+    final amountPaise = parseMoneyToMinorUnits(_amountController.text);
+    if (amountPaise == null || amountPaise <= 0) {
       _showMessage('Enter a valid amount');
       return;
     }
-    final amountPaise = (amount * 100).round();
     final repo = ref.read(budgetRepositoryProvider);
 
     setState(() => _saving = true);
     try {
-      if (_isEditing) {
+      // Keyed on (category, viewed month) rather than on whether the sheet
+      // was opened in "edit" mode. Budgets carry forward, so the row being
+      // edited may belong to an earlier month - updating it in place would
+      // retroactively change what those months were measured against.
+      // Superseding it with a row for this month keeps that history intact,
+      // and looking the row up this way also prevents a second "overall"
+      // budget for the same month, which the unique key can't catch.
+      final existing = await repo.budgetForMonth(
+        categoryId: _categoryId,
+        year: widget.month.year,
+        month: widget.month.month,
+      );
+      if (existing != null) {
         await repo.updateBudget(
-          widget.editing!.budgetId,
+          existing.id,
           BudgetsCompanion(amountPaise: Value(amountPaise)),
         );
       } else {
-        final monthStart = DateTime(widget.month.year, widget.month.month);
         await repo.create(
           BudgetsCompanion.insert(
             categoryId: Value(_categoryId),
             amountPaise: amountPaise,
-            periodStart: monthStart,
+            periodStart: DateTime(widget.month.year, widget.month.month),
           ),
         );
       }
@@ -826,7 +837,7 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
                   decimal: true,
                 ),
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                  FilteringTextInputFormatter.allow(amountInputPattern),
                 ],
                 style: tabularFigures(
                   TextStyle(

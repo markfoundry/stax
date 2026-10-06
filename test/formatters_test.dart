@@ -86,4 +86,27 @@ void main() {
       expect(formatRupeesCompact(250000000, currency: _usd), '\$2.5M');
     });
   });
+
+  group('negative amounts stay visible', () {
+    // .abs() used to swallow the sign, so -19950 formatted as "₹200" -
+    // identical to a genuine credit. A savings-goal over-withdrawal or a
+    // bad import can produce a negative, and hiding it is worse than
+    // showing it.
+    test('formatRupees shows a minus', () {
+      expect(formatRupees(-19950), '−₹200');
+      expect(formatRupees(-100), '−₹1');
+      expect(formatRupees(19950), '₹200');
+    });
+
+    test('formatRupeesCompact shows a minus', () {
+      expect(formatRupeesCompact(-4238000), '−₹42.4k');
+      expect(formatRupeesCompact(4238000), '₹42.4k');
+    });
+
+    test('formatSignedRupees does not double up the sign', () {
+      expect(formatSignedRupees(-48000, isIncome: false), '−₹480');
+      expect(formatSignedRupees(48000, isIncome: false), '−₹480');
+      expect(formatSignedRupees(48000, isIncome: true), '+₹480');
+    });
+  });
 }

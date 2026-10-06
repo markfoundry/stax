@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
+import 'package:stax/utils/money_parse.dart';
 
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
@@ -62,9 +63,10 @@ class _AddToSavingsSheetState extends ConsumerState<AddToSavingsSheet> {
   }
 
   Future<void> _save() async {
-    final amount = double.tryParse(_amountController.text.trim());
+    final amountPaise = parseMoneyToMinorUnits(_amountController.text);
     final valid =
-        amount != null && (_mode == _AmountMode.add ? amount > 0 : amount >= 0);
+        amountPaise != null &&
+        (_mode == _AmountMode.add ? amountPaise > 0 : amountPaise >= 0);
     if (!valid) {
       _showMessage(
         _mode == _AmountMode.add
@@ -73,7 +75,6 @@ class _AddToSavingsSheetState extends ConsumerState<AddToSavingsSheet> {
       );
       return;
     }
-    final amountPaise = (amount * 100).round();
 
     setState(() => _saving = true);
     try {
@@ -165,7 +166,7 @@ class _AddToSavingsSheetState extends ConsumerState<AddToSavingsSheet> {
                   decimal: true,
                 ),
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                  FilteringTextInputFormatter.allow(amountInputPattern),
                 ],
                 style: tabularFigures(
                   TextStyle(

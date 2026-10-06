@@ -109,8 +109,9 @@ void main() {
     // seed the selection.
     await tester.pump(const Duration(milliseconds: 200));
 
-    // Save without touching tags - if the seed hadn't landed, this would
-    // wipe the tag instead of keeping it.
+    // Save without touching tags. _save() now refuses to run until the
+    // seed has landed, so this can no longer wipe the tag - see the
+    // 'saving before tags load' test below.
     await tester.tap(find.byKey(const ValueKey('add-save-btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -196,6 +197,31 @@ void main() {
     expect((await db.tagRepository.tagsForTransaction(first.id)).map((t) => t.id), [tagId]);
     expect(await db.tagRepository.tagsForTransaction(second.id), isEmpty);
 
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('saving before tags load is refused rather than wiping them', (
+    tester,
+  ) async {
+    final tagId = await db.tagRepository.create(
+      TagsCompanion.insert(name: 'Work', color: '#42A5F5'),
+    );
+    final txId = await makeTransaction();
+    await db.tagRepository.setTagsForTransaction(txId, [tagId]);
+    final tx = (await db.transactionRepository.getById(txId))!;
+
+    await pumpAddScreen(tester, editing: tx);
+    // Deliberately do NOT wait for the seed - tap Save immediately.
+    await tester.tap(find.byKey(const ValueKey('add-save-btn')));
+    await tester.pump();
+
+    expect(
+      await db.tagRepository.tagsForTransaction(txId),
+      hasLength(1),
+      reason: 'an unseeded save must not strip the existing tags',
+    );
+
+    await tester.pump(const Duration(milliseconds: 300));
     await drainPendingTimers(tester);
   });
 }

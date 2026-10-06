@@ -274,4 +274,78 @@ void main() {
       },
     );
   });
+
+  group('spreadsheet safety', () {
+    test('escapes cells that would execute as formulas in Excel/Sheets', () {
+      final csv = encodeTransactionsCsv([
+        CsvTransactionRow(
+          occurredAt: DateTime(2026, 7, 1),
+          type: TransactionType.expense,
+          amountPaise: 10000,
+          categoryName: 'Food',
+          payee: '=HYPERLINK("http://evil","x")',
+          note: '+1234',
+        ),
+      ]);
+
+      expect(csv, contains('\'=HYPERLINK'));
+      expect(csv, contains('\'+1234'));
+    });
+
+    test('escaping round-trips back to the original text', () {
+      final original = CsvTransactionRow(
+        occurredAt: DateTime(2026, 7, 1),
+        type: TransactionType.expense,
+        amountPaise: 10000,
+        categoryName: 'Food',
+        payee: '=SUM(A1:A2)',
+        note: '@handle',
+      );
+
+      final parsed = parseTransactionsCsv(encodeTransactionsCsv([original]));
+
+      expect(parsed.issues, isEmpty);
+      expect(parsed.rows.single.row.payee, '=SUM(A1:A2)');
+      expect(parsed.rows.single.row.note, '@handle');
+    });
+
+    test('a payee that genuinely starts with an apostrophe is preserved', () {
+      final original = CsvTransactionRow(
+        occurredAt: DateTime(2026, 7, 1),
+        type: TransactionType.expense,
+        amountPaise: 10000,
+        categoryName: 'Food',
+        payee: "'Tis the season",
+      );
+
+      final parsed = parseTransactionsCsv(encodeTransactionsCsv([original]));
+
+      expect(parsed.rows.single.row.payee, "'Tis the season");
+    });
+
+    test('exports lead with a UTF-8 BOM and re-import cleanly', () {
+      final csv = encodeTransactionsCsv([
+        CsvTransactionRow(
+          occurredAt: DateTime(2026, 7, 1),
+          type: TransactionType.expense,
+          amountPaise: 10000,
+          categoryName: 'Food',
+          payee: 'Café naïve 🍜',
+        ),
+      ]);
+
+      expect(csv.codeUnitAt(0), 0xFEFF, reason: 'Excel needs the BOM to read UTF-8');
+      final parsed = parseTransactionsCsv(csv);
+      expect(parsed.issues, isEmpty);
+      expect(parsed.rows.single.row.payee, 'Café naïve 🍜');
+    });
+
+    test('European-formatted amounts import at the right magnitude', () {
+      final parsed = parseTransactionsCsv(
+        'date,amount,category\n2026-07-01,"1.234,56",Food\n',
+      );
+
+      expect(parsed.rows.single.row.amountPaise, 123456);
+    });
+  });
 }

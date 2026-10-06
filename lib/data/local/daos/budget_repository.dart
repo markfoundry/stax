@@ -30,19 +30,43 @@ class BudgetRepository extends DatabaseAccessor<AppDatabase>
   Future<int> deleteBudget(int id) =>
       (delete(budgets)..where((b) => b.id.equals(id))).go();
 
-  /// Every monthly budget for [year]-[month] joined with how much was
-  /// actually spent against it (overall budget = every expense that month;
-  /// a per-category budget = expenses in that category that month). Backs
-  /// the Budgets screen.
+  /// Every monthly budget in effect for [year]-[month], joined with how
+  /// much was actually spent against it (overall budget = every expense
+  /// that month; a per-category budget = expenses in that category that
+  /// month). Backs the Budgets screen.
+  ///
+  /// A monthly budget CARRIES FORWARD: it stays in effect for every month
+  /// from its `periodStart` onward until a newer budget for the same
+  /// category supersedes it. Matching used to be `periodStart == the 1st of
+  /// this month`, which meant every budget silently vanished on the 1st and
+  /// had to be re-created by hand each month - and, because that equality
+  /// compared absolute instants, a budget could also disappear simply
+  /// because the device's timezone changed after it was created.
+  ///
+  /// "In effect" is anything starting before the end of this month, so a
+  /// budget created for a future month correctly doesn't apply yet, and one
+  /// whose stored instant drifted a few hours inside its own month still
+  /// counts.
   Future<List<BudgetVsSpent>> budgetVsSpentForMonth(int year, int month) async {
     final range = monthRange(year, month);
 
-    final budgetRows =
-        await (select(budgets)..where(
-          (b) =>
-              b.periodStart.equals(range.start) &
-              b.periodType.equalsValue(BudgetPeriodType.monthly),
-        )).get();
+    final candidates =
+        await (select(budgets)
+              ..where(
+                (b) =>
+                    b.periodStart.isSmallerThanValue(range.endExclusive) &
+                    b.periodType.equalsValue(BudgetPeriodType.monthly),
+              )
+              ..orderBy([(b) => OrderingTerm.desc(b.periodStart)]))
+            .get();
+
+    // Ordered newest-first, so the first row seen for a category is the one
+    // in effect. A null categoryId is the "overall" budget and keys itself.
+    final latestPerCategory = <int?, Budget>{};
+    for (final candidate in candidates) {
+      latestPerCategory.putIfAbsent(candidate.categoryId, () => candidate);
+    }
+    final budgetRows = latestPerCategory.values;
 
     final results = <BudgetVsSpent>[];
     for (final budget in budgetRows) {
@@ -74,6 +98,34 @@ class BudgetRepository extends DatabaseAccessor<AppDatabase>
       );
     }
     return results;
+  }
+
+  /// The budget row stamped for exactly [year]-[month] and [categoryId]
+  /// (null = the overall budget), if one exists.
+  ///
+  /// Callers use this to decide create-vs-update, which keeps two invariants
+  /// that the schema alone can't. First, editing a budget that CARRIED
+  /// FORWARD from an earlier month supersedes it with a new row for this
+  /// month rather than rewriting what past months were measured against.
+  /// Second, it stops duplicate "overall" budgets: the
+  /// `{categoryId, periodStart}` unique key can't catch those, because SQL
+  /// never treats two NULLs as equal.
+  Future<Budget?> budgetForMonth({
+    required int? categoryId,
+    required int year,
+    required int month,
+  }) async {
+    final range = monthRange(year, month);
+    final rows = await (select(budgets)..where((b) {
+      final inPeriod =
+          b.periodStart.isBiggerOrEqualValue(range.start) &
+          b.periodStart.isSmallerThanValue(range.endExclusive) &
+          b.periodType.equalsValue(BudgetPeriodType.monthly);
+      return categoryId == null
+          ? inPeriod & b.categoryId.isNull()
+          : inPeriod & b.categoryId.equals(categoryId);
+    })).get();
+    return rows.isEmpty ? null : rows.first;
   }
 
   /// Expense transactions in-range; additionally scoped to [categoryId]

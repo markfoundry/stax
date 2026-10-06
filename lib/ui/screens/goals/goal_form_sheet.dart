@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
+import 'package:stax/utils/money_parse.dart';
 
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
@@ -93,12 +94,11 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
       _showMessage('Enter a goal name');
       return;
     }
-    final target = double.tryParse(_targetController.text.trim());
-    if (target == null || target <= 0) {
+    final targetPaise = parseMoneyToMinorUnits(_targetController.text);
+    if (targetPaise == null || targetPaise <= 0) {
       _showMessage('Enter a valid target amount');
       return;
     }
-    final targetPaise = (target * 100).round();
 
     setState(() => _saving = true);
     try {
@@ -200,7 +200,7 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
                   decimal: true,
                 ),
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                  FilteringTextInputFormatter.allow(amountInputPattern),
                 ],
                 style: tabularFigures(
                   TextStyle(

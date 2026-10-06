@@ -70,10 +70,37 @@ void main() {
       await const BudgetAlertService().checkBudgets(
         budgets: [_budget(budgetId: 1, budgetedPaise: 10000, spentPaise: 8000)],
         notifications: notifications,
+        period: DateTime(2026, 8),
       );
 
       expect(notifications.shown, hasLength(1));
       expect(notifications.shown.single.title, 'Budget check-in');
+    });
+
+    test('re-notifies in a new month for the same budget row', () async {
+      // Budgets carry forward, so one row stays in effect across months.
+      // A dedupe watermark keyed on budgetId alone would remember last
+      // month's alert and stay silent for the whole of the next month.
+      final notifications = RecordingNotificationService();
+      const service = BudgetAlertService();
+      final budget = _budget(
+        budgetId: 7,
+        budgetedPaise: 10000,
+        spentPaise: 9000,
+      );
+
+      await service.checkBudgets(
+        budgets: [budget],
+        notifications: notifications,
+        period: DateTime(2026, 8),
+      );
+      await service.checkBudgets(
+        budgets: [budget],
+        notifications: notifications,
+        period: DateTime(2026, 9),
+      );
+
+      expect(notifications.shown, hasLength(2));
     });
 
     test(
@@ -90,10 +117,12 @@ void main() {
         await service.checkBudgets(
           budgets: [budget],
           notifications: notifications,
+          period: DateTime(2026, 8),
         );
         await service.checkBudgets(
           budgets: [budget],
           notifications: notifications,
+          period: DateTime(2026, 8),
         );
 
         expect(notifications.shown, hasLength(1)); // deduped
@@ -111,6 +140,7 @@ void main() {
             _budget(budgetId: 3, budgetedPaise: 10000, spentPaise: 9000),
           ], // warn
           notifications: notifications,
+          period: DateTime(2026, 8),
         );
         await service.checkBudgets(
           // spend dropped back under 80% (e.g. a transaction was deleted)
@@ -118,12 +148,14 @@ void main() {
             _budget(budgetId: 3, budgetedPaise: 10000, spentPaise: 4000),
           ],
           notifications: notifications,
+          period: DateTime(2026, 8),
         );
         await service.checkBudgets(
           budgets: [
             _budget(budgetId: 3, budgetedPaise: 10000, spentPaise: 8200),
           ], // warn again
           notifications: notifications,
+          period: DateTime(2026, 8),
         );
 
         expect(notifications.shown, hasLength(2));
@@ -139,6 +171,7 @@ void main() {
             _budget(budgetId: 4, budgetedPaise: 10000, spentPaise: 15000),
           ],
           notifications: notifications,
+          period: DateTime(2026, 8),
         );
 
         expect(notifications.shown, hasLength(1));
@@ -164,6 +197,7 @@ void main() {
           ),
         ],
         notifications: notifications,
+        period: DateTime(2026, 8),
       );
 
       expect(notifications.shown, hasLength(1));
@@ -181,6 +215,7 @@ void main() {
           _budget(budgetId: 5, budgetedPaise: 100000, spentPaise: 100000),
         ],
         notifications: notifications,
+        period: DateTime(2026, 8),
         currency: const Currency(
           code: 'USD',
           symbol: '\$',
@@ -197,6 +232,7 @@ void main() {
       await const BudgetAlertService().checkBudgets(
         budgets: [_budget(budgetId: 6, budgetedPaise: 0, spentPaise: 500)],
         notifications: notifications,
+        period: DateTime(2026, 8),
       );
 
       expect(notifications.shown, isEmpty);

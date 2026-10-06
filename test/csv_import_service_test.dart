@@ -27,6 +27,7 @@ void main() {
         transactionRepository: db.transactionRepository,
         categoryRepository: db.categoryRepository,
         accountRepository: db.accountRepository,
+        database: db,
       );
 
       expect(summary.importedCount, 1);
@@ -50,6 +51,7 @@ void main() {
         transactionRepository: db.transactionRepository,
         categoryRepository: db.categoryRepository,
         accountRepository: db.accountRepository,
+        database: db,
       );
 
       expect(summary.categoriesCreated, 1);
@@ -73,6 +75,7 @@ void main() {
         transactionRepository: db.transactionRepository,
         categoryRepository: db.categoryRepository,
         accountRepository: db.accountRepository,
+        database: db,
       );
 
       expect(summary.importedCount, 2);
@@ -93,6 +96,7 @@ void main() {
       transactionRepository: db.transactionRepository,
       categoryRepository: db.categoryRepository,
       accountRepository: db.accountRepository,
+      database: db,
     );
 
     final saved = (await db.transactionRepository.getAll()).single;
@@ -111,6 +115,7 @@ void main() {
         transactionRepository: db.transactionRepository,
         categoryRepository: db.categoryRepository,
         accountRepository: db.accountRepository,
+        database: db,
       );
 
       final saved = (await db.transactionRepository.getAll()).single;
@@ -135,6 +140,7 @@ void main() {
         transactionRepository: db.transactionRepository,
         categoryRepository: db.categoryRepository,
         accountRepository: db.accountRepository,
+        database: db,
       );
 
       expect(summary.importedCount, 1);
@@ -189,6 +195,7 @@ void main() {
         transactionRepository: freshDb.transactionRepository,
         categoryRepository: freshDb.categoryRepository,
         accountRepository: freshDb.accountRepository,
+        database: freshDb,
       );
 
       expect(summary.importedCount, 2);
@@ -223,4 +230,62 @@ void main() {
       expect(income.amountPaise, 6500000);
     },
   );
+
+  test('re-importing the same file skips duplicates instead of doubling', () async {
+    const csv =
+        'date,amount,category,payee\n'
+        '2026-07-01,100,food & dining,Cafe\n'
+        '2026-07-02,250,food & dining,Deli\n';
+
+    final first = await const CsvImportService().importCsv(
+      csvContent: csv,
+      transactionRepository: db.transactionRepository,
+      categoryRepository: db.categoryRepository,
+      accountRepository: db.accountRepository,
+      database: db,
+    );
+    final second = await const CsvImportService().importCsv(
+      csvContent: csv,
+      transactionRepository: db.transactionRepository,
+      categoryRepository: db.categoryRepository,
+      accountRepository: db.accountRepository,
+      database: db,
+    );
+
+    expect(first.importedCount, 2);
+    expect(second.importedCount, 0);
+    expect(second.duplicatesSkipped, 2);
+    expect(
+      await db.transactionRepository.getAll(),
+      hasLength(2),
+      reason: 'the second import must not double the ledger',
+    );
+  });
+
+  test('a genuinely new row still imports alongside duplicates', () async {
+    const first = 'date,amount,category,payee\n2026-07-01,100,food & dining,Cafe\n';
+    const second =
+        'date,amount,category,payee\n'
+        '2026-07-01,100,food & dining,Cafe\n'
+        '2026-07-03,400,food & dining,Diner\n';
+
+    await const CsvImportService().importCsv(
+      csvContent: first,
+      transactionRepository: db.transactionRepository,
+      categoryRepository: db.categoryRepository,
+      accountRepository: db.accountRepository,
+      database: db,
+    );
+    final summary = await const CsvImportService().importCsv(
+      csvContent: second,
+      transactionRepository: db.transactionRepository,
+      categoryRepository: db.categoryRepository,
+      accountRepository: db.accountRepository,
+      database: db,
+    );
+
+    expect(summary.importedCount, 1);
+    expect(summary.duplicatesSkipped, 1);
+    expect(await db.transactionRepository.getAll(), hasLength(2));
+  });
 }

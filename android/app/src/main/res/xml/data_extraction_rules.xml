@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ (API 31+) backup/transfer policy. Below API 31 this file is
+  ignored and android:allowBackup="false" in the manifest does the whole job.
+
+  Stax tells the user "Nothing uploaded" (onboarding) and "On-device only"
+  (Settings). Android's Auto Backup is opt-OUT, so without this the sqlite
+  database, the receipts/ image directory and shared_prefs would be copied
+  to the user's Google Drive - directly contradicting that promise.
+
+  cloud-backup: everything excluded. Nothing about a user's finances leaves
+  the device.
+
+  device-transfer: allowed. A phone-to-phone migration is a local, explicitly
+  user-initiated copy, not an upload, so it doesn't break the promise - and
+  it's the one path that saves a user's history when they change devices.
+  (On API 31+, allowBackup="false" only disables cloud backup; D2D has to be
+  governed here.)
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" />
+        <exclude domain="file" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+        <exclude domain="external" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="." />
+        <include domain="database" path="." />
+        <include domain="sharedpref" path="." />
+    </device-transfer>
+</data-extraction-rules>

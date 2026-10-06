@@ -15,14 +15,42 @@ MonthKey currentMonthKey() {
   return (year: now.year, month: now.month);
 }
 
-/// The month Home/Analytics/Budgets are currently looking at. Defaults to
-/// the current month; phase 1 doesn't add month-navigation UI yet (the
-/// wireframe's Home breadcrumb is a static label), but screens already
-/// watch this instead of computing "now" themselves so that's a pure UI
-/// addition later, not a re-plumbing.
-class SelectedMonth extends Notifier<MonthKey> {
+/// The real wall-clock month, as a provider rather than a bare
+/// `DateTime.now()` read.
+///
+/// `build()` only runs once, so this would freeze at whatever month the
+/// process started in - [syncToNow] is what re-reads the clock, and
+/// `StaxApp` calls it on every resume and on a timer that fires at each
+/// midnight. Anything keyed to "the current month" (the home-widget sync,
+/// budget alerts, the default view) must go through this rather than
+/// calling [currentMonthKey] inline, or it will silently keep serving last
+/// month once the process outlives a rollover.
+class CurrentMonth extends Notifier<MonthKey> {
   @override
   MonthKey build() => currentMonthKey();
+
+  /// Re-reads the clock. No-ops when the month hasn't actually changed, so
+  /// the every-resume call doesn't churn dependents.
+  void syncToNow() {
+    final now = currentMonthKey();
+    if (now != state) state = now;
+  }
+}
+
+final currentMonthProvider = NotifierProvider<CurrentMonth, MonthKey>(
+  CurrentMonth.new,
+);
+
+/// The month Home/Analytics/Budgets are currently looking at.
+///
+/// Watches [currentMonthProvider], so a rollover rebuilds this back onto
+/// the new month instead of stranding every screen on the old one. [set]
+/// is for future month-navigation UI; a rollover deliberately resets that
+/// choice, since the alternative is silently leaving the user parked on a
+/// month that is no longer current.
+class SelectedMonth extends Notifier<MonthKey> {
+  @override
+  MonthKey build() => ref.watch(currentMonthProvider);
 
   // ignore: unused_element
   void set(MonthKey month) => state = month;
@@ -84,19 +112,27 @@ final tagsByTransactionProvider = Provider<Map<int, List<Tag>>>((ref) {
   return result;
 });
 
-/// Tag ids attached to one transaction - a one-shot fetch rather than the
-/// reactive [tagsByTransactionProvider] map, so AddScreen can tell "not
-/// loaded yet" (null) apart from "genuinely no tags" (an empty list) when
-/// seeding its local tag selection exactly once for an existing transaction.
-final transactionTagIdsProvider = FutureProvider.family<List<int>, int>((
-  ref,
-  transactionId,
-) async {
-  final tags = await ref
-      .watch(tagRepositoryProvider)
-      .tagsForTransaction(transactionId);
-  return [for (final tag in tags) tag.id];
-});
+/// Tag ids attached to one transaction, as an async value so AddScreen can
+/// tell "not loaded yet" (null) apart from "genuinely no tags" (an empty
+/// list) when seeding its local tag selection for an existing transaction.
+///
+/// Derived from the reactive [transactionTagLinksProvider] stream and
+/// autoDispose, both deliberately. It used to be a plain (non-autoDispose)
+/// `FutureProvider.family` that read the repository once, and since nothing
+/// in the app ever called `ref.invalidate`, the result was cached for the
+/// life of the process: removing a tag, saving, then reopening the same
+/// transaction re-seeded the selection from the stale list and silently
+/// re-attached the tag the user had just removed. Deriving from the stream
+/// means it can't go stale, and autoDispose stops one entry accumulating
+/// per transaction ever edited.
+final transactionTagIdsProvider = FutureProvider.autoDispose
+    .family<List<int>, int>((ref, transactionId) async {
+      final links = await ref.watch(transactionTagLinksProvider.future);
+      return [
+        for (final link in links)
+          if (link.transactionId == transactionId) link.tagId,
+      ];
+    });
 
 /// All transactions, newest first. Backs the Transactions screen, which
 /// shows every transaction (not just the current month) with search/filter

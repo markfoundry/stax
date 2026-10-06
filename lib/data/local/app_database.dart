@@ -53,7 +53,7 @@ class AppDatabase extends _$AppDatabase {
   final bool seedOnCreate;
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -75,6 +75,15 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(settings, settings.billReminderLeadDays);
         await m.createTable(savingsGoals);
       }
+      if (from < 4) {
+        await m.addColumn(recurringRules, recurringRules.anchorDay);
+        // Backfill each existing rule's anchor from the day it currently
+        // runs on, so a pre-existing "31st" rule keeps returning to the
+        // 31st instead of ratcheting down the first time it hits a short
+        // month. Done in Dart rather than SQL so the day is read in local
+        // time, matching how every other date in the app is interpreted.
+        await _backfillRecurringAnchorDays();
+      }
     },
     beforeOpen: (details) async {
       // drift doesn't enable FK enforcement by default; the schema relies
@@ -82,6 +91,19 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  /// Sets `anchorDay` on every rule that predates the column, from the day
+  /// its `nextRunAt` currently falls on. See the column's own doc comment
+  /// in tables.dart for why the anchor can't be derived at advance time.
+  Future<void> _backfillRecurringAnchorDays() async {
+    final rules = await select(recurringRules).get();
+    for (final rule in rules) {
+      if (rule.anchorDay != null) continue;
+      await (update(recurringRules)..where((r) => r.id.equals(rule.id))).write(
+        RecurringRulesCompanion(anchorDay: Value(rule.nextRunAt.day)),
+      );
+    }
+  }
 
   /// Wipes all user data back to a fresh-install state: every transaction,
   /// budget and recurring rule is deleted, categories reset to the seeded

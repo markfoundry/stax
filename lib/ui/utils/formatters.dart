@@ -46,13 +46,20 @@ String monthShortName(int month) => _monthsShort[month - 1];
 /// app only ever enters/displays whole currency units. Names are legacy
 /// ("rupees") from the INR-only days - kept as-is since other files already
 /// call these without a currency argument and default to INR unchanged.
+/// A negative [minorUnits] renders with a leading minus. It used to be
+/// silently dropped by `.abs()`, so -19950 formatted as "₹200" -
+/// indistinguishable from a genuine credit. Nothing prevents a negative
+/// reaching here (an over-withdrawal from a savings goal, a bad import), so
+/// the display has to show it rather than hide it.
 String formatRupees(int minorUnits, {Currency currency = defaultCurrency}) {
-  final units = (minorUnits / 100).round().abs();
+  final rounded = (minorUnits / 100).round();
+  final units = rounded.abs();
   final grouped = switch (currency.grouping) {
     CurrencyGrouping.indian => _groupIndian(units),
     CurrencyGrouping.western => _groupWestern(units),
   };
-  return '${currency.symbol}$grouped';
+  final sign = rounded < 0 ? '−' : ''; // U+2212 minus sign, not a hyphen.
+  return '$sign${currency.symbol}$grouped';
 }
 
 /// Same as [formatRupees] but with an explicit sign, for transaction rows
@@ -62,8 +69,10 @@ String formatSignedRupees(
   required bool isIncome,
   Currency currency = defaultCurrency,
 }) {
+  // The caller's isIncome decides the sign here, so pass the magnitude and
+  // don't let formatRupees add a second one for an already-negative value.
   final sign = isIncome ? '+' : '−'; // U+2212 minus sign, not a hyphen.
-  return '$sign${formatRupees(minorUnits, currency: currency)}';
+  return '$sign${formatRupees(minorUnits.abs(), currency: currency)}';
 }
 
 /// Abbreviated form for tight spaces (budget ring, safe/day, donut center):
@@ -74,8 +83,11 @@ String formatRupeesCompact(
   int minorUnits, {
   Currency currency = defaultCurrency,
 }) {
-  final units = (minorUnits / 100).round().abs();
-  final symbol = currency.symbol;
+  final rounded = (minorUnits / 100).round();
+  final units = rounded.abs();
+  // Same reasoning as formatRupees: a negative must stay visible.
+  final sign = rounded < 0 ? '−' : '';
+  final symbol = '$sign${currency.symbol}';
   if (units < 1000) return '$symbol$units';
 
   if (currency.grouping == CurrencyGrouping.indian) {

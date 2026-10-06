@@ -233,9 +233,17 @@ void main() {
   testWidgets('Opening the screen materializes an already-due recurring rule', (
     tester,
   ) async {
-    final ruleId = await createRentRule(
-      nextRunAt: DateTime(2020, 1, 1),
-    ); // long past - always due
+    // Due yesterday, so exactly one occurrence is owed regardless of what
+    // today's date happens to be. The exact multi-period arithmetic is
+    // covered in recurring_rule_repository_test.dart, where `asOf` can be
+    // pinned; this test only proves the screen triggers the catch-up.
+    final now = DateTime.now();
+    final dueYesterday = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(const Duration(days: 1));
+    final ruleId = await createRentRule(nextRunAt: dueYesterday);
 
     await pumpRecurringScreen(tester);
     await tester.pump(const Duration(milliseconds: 500));
@@ -243,9 +251,12 @@ void main() {
     final transactions = await db.transactionRepository.getAll();
     expect(transactions, hasLength(1));
     expect(transactions.single.recurringRuleId, ruleId);
+    expect(transactions.single.occurredAt, dueYesterday);
 
+    // The contract is "advances nextRunAt PAST asOf", not "advances it by
+    // one period" - a rule left behind the clock would never catch up.
     final rule = await db.recurringRuleRepository.getById(ruleId);
-    expect(rule!.nextRunAt.isAfter(DateTime(2020, 1, 1)), isTrue);
+    expect(rule!.nextRunAt.isAfter(now), isTrue);
 
     await drainPendingTimers(tester);
   });

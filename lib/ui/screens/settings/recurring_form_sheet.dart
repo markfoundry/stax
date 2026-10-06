@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
+import 'package:stax/utils/money_parse.dart';
 
 import '../../../state/database_providers.dart';
 import '../../../state/transaction_providers.dart';
@@ -113,8 +114,8 @@ class _RecurringFormSheetState extends ConsumerState<RecurringFormSheet> {
   }
 
   Future<void> _save() async {
-    final amount = double.tryParse(_amountController.text.trim());
-    if (amount == null || amount <= 0) {
+    final amountPaise = parseMoneyToMinorUnits(_amountController.text);
+    if (amountPaise == null || amountPaise <= 0) {
       _showMessage('Enter a valid amount');
       return;
     }
@@ -126,7 +127,6 @@ class _RecurringFormSheetState extends ConsumerState<RecurringFormSheet> {
       return;
     }
 
-    final amountPaise = (amount * 100).round();
     final payee = _nullIfBlank(_payeeController.text);
 
     setState(() => _saving = true);
@@ -241,7 +241,7 @@ class _RecurringFormSheetState extends ConsumerState<RecurringFormSheet> {
                   decimal: true,
                 ),
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                  FilteringTextInputFormatter.allow(amountInputPattern),
                 ],
                 style: tabularFigures(
                   TextStyle(

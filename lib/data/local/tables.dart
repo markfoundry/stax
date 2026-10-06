@@ -140,6 +140,16 @@ class RecurringRules extends Table {
   /// Next time this rule should generate a transaction.
   DateTimeColumn get nextRunAt => dateTime()();
 
+  /// Day-of-month this rule is anchored to, for monthly/yearly frequencies.
+  ///
+  /// Needed because a month can be too short to hold the anchor: a rule on
+  /// the 31st has to fire on the 28th in February but must return to the
+  /// 31st in March. Advancing from the previous occurrence alone can't
+  /// express that - it ratchets the day down to 28 permanently. Null on
+  /// rules created before this column existed and on daily/weekly rules,
+  /// where it's meaningless; callers fall back to `nextRunAt.day`.
+  IntColumn get anchorDay => integer().nullable()();
+
   /// Stop generating transactions after this date, if set.
   DateTimeColumn get endAt => dateTime().nullable()();
 

@@ -58,15 +58,21 @@ class BudgetAlertService {
   /// the notification plugin aren't wired up in every environment this can
   /// run from (e.g. widget tests), and a missed check is never worth
   /// crashing whatever triggered it (a transaction save, an app resume).
+  /// [period] scopes the dedupe watermark to one month. This is load-bearing
+  /// now that budgets carry forward: the same budget row stays in effect
+  /// across months, so a watermark keyed on budgetId alone would remember
+  /// "already alerted at 100%" from last month and stay silent for the whole
+  /// of the next one.
   Future<void> checkBudgets({
     required List<BudgetVsSpent> budgets,
     required NotificationService notifications,
+    required DateTime period,
     Currency currency = defaultCurrency,
   }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       for (final budget in budgets) {
-        await _checkOne(budget, prefs, currency, notifications);
+        await _checkOne(budget, prefs, currency, notifications, period);
       }
     } catch (e) {
       debugPrint('BudgetAlertService.checkBudgets: skipped ($e)');
@@ -78,9 +84,11 @@ class BudgetAlertService {
     SharedPreferences prefs,
     Currency currency,
     NotificationService notifications,
+    DateTime period,
   ) async {
     final tier = budgetAlertTierFor(budget);
-    final key = '$_keyPrefix${budget.budgetId}';
+    final month = '${period.year}-${period.month.toString().padLeft(2, '0')}';
+    final key = '$_keyPrefix${budget.budgetId}_$month';
     final lastIndex = prefs.getInt(key) ?? BudgetAlertTier.none.index;
     if (tier.index == lastIndex) return;
 
