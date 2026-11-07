@@ -350,8 +350,9 @@ class _TrendBar extends StatelessWidget {
                   child: Text(
                     formatRupeesCompact(month.totalPaise, currency: currency),
                     style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                       color: colors.ink,
                     ),
                   ),
@@ -362,8 +363,9 @@ class _TrendBar extends StatelessWidget {
           height: barHeight,
           margin: const EdgeInsets.symmetric(horizontal: 3),
           decoration: BoxDecoration(
+            // Trend bars are data (indigo); lime stays for actions only.
             color: isCurrent
-                ? colors.brand
+                ? colors.data
                 : colors.data.withValues(alpha: 0.42),
             borderRadius: const BorderRadius.only(
               topLeft: Radius.circular(6),
@@ -378,8 +380,8 @@ class _TrendBar extends StatelessWidget {
           monthShortName(month.month),
           style: TextStyle(
             fontSize: 11,
-            fontWeight: isCurrent ? FontWeight.w800 : FontWeight.w600,
-            color: isCurrent ? colors.brand : colors.ink3,
+            fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w600,
+            color: isCurrent ? colors.ink : colors.ink3,
           ),
         ),
       ],
