@@ -72,6 +72,12 @@ final settingsControllerProvider = Provider<SettingsController>(
   (ref) => SettingsController(ref.watch(settingsRepositoryProvider)),
 );
 
+/// The saved theme as read straight off the database in main() before
+/// runApp, so the first frame already matches it. Only a seed for
+/// [themeModeProvider] while [settingsProvider] loads; the row stays the
+/// one source of truth.
+final initialThemeModeProvider = Provider<ThemeMode>((ref) => ThemeMode.dark);
+
 /// The user's light/dark/system preference, read by [StaxApp]'s
 /// `MaterialApp.themeMode` and written from the Settings screen - backed by
 /// the settings table (via [settingsProvider]/[SettingsController]) so it
@@ -81,8 +87,8 @@ class AppThemeMode extends Notifier<ThemeMode> {
   ThemeMode build() {
     final settings = ref.watch(settingsProvider).value;
     return settings == null
-        ? ThemeMode.dark
-        : _themeModeFromDb(settings.themeMode);
+        ? ref.watch(initialThemeModeProvider)
+        : themeModeFromDb(settings.themeMode);
   }
 
   Future<void> set(ThemeMode mode) async {
@@ -95,7 +101,7 @@ final themeModeProvider = NotifierProvider<AppThemeMode, ThemeMode>(
   AppThemeMode.new,
 );
 
-ThemeMode _themeModeFromDb(String value) => switch (value) {
+ThemeMode themeModeFromDb(String value) => switch (value) {
   'light' => ThemeMode.light,
   'dark' => ThemeMode.dark,
   _ => ThemeMode.system,

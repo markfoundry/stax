@@ -23,7 +23,6 @@ import 'package:stax/ui/utils/currency.dart';
 /// on a share intent without needing a BuildContext of its own.
 final _navigatorKey = GlobalKey<NavigatorState>();
 
-
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -56,9 +55,18 @@ Future<void> main() async {
   // observer in the app - it needs a WidgetRef, which isn't available out
   // here before the ProviderScope exists.
 
+  // Seeds the theme from the saved row so a light-mode user never sees a
+  // dark first frame while settingsProvider's stream warms up.
+  final themeMode = themeModeFromDb(
+    (await db.settingsRepository.getSettings()).themeMode,
+  );
+
   runApp(
     ProviderScope(
-      overrides: [databaseProvider.overrideWithValue(db)],
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        initialThemeModeProvider.overrideWithValue(themeMode),
+      ],
       child: const StaxApp(),
     ),
   );
@@ -152,8 +160,7 @@ class StaxApp extends ConsumerStatefulWidget {
 /// the common case (app backgrounded overnight, foregrounded the next
 /// day), and [_scheduleMidnightTick] catches an app left open across
 /// midnight, which never fires a lifecycle event at all.
-class _StaxAppState extends ConsumerState<StaxApp>
-    with WidgetsBindingObserver {
+class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
   Timer? _midnightTimer;
 
   @override
@@ -187,7 +194,8 @@ class _StaxAppState extends ConsumerState<StaxApp>
     _midnightTimer?.cancel();
     final now = DateTime.now();
     final nextMidnight = DateTime(now.year, now.month, now.day + 1);
-    final untilMidnight = nextMidnight.difference(now) + const Duration(seconds: 1);
+    final untilMidnight =
+        nextMidnight.difference(now) + const Duration(seconds: 1);
     _midnightTimer = Timer(untilMidnight, () {
       _onClockMoved();
       _scheduleMidnightTick();
@@ -294,9 +302,8 @@ class _StaxAppState extends ConsumerState<StaxApp>
       );
     });
 
-    // Dark-first per design/wireframes-v3.html: themeModeProvider defaults
-    // to ThemeMode.dark, and Settings > Theme is what lets the user pick
-    // System/Light/Dark from there.
+    // Dark-first: themeModeProvider falls back to the theme main() read off
+    // the settings row (dark on a fresh install) until settings load.
     final themeMode = ref.watch(themeModeProvider);
     return MaterialApp(
       title: 'Stax',
