@@ -436,11 +436,10 @@ class _AddScreenState extends ConsumerState<AddScreen> {
             Padding(
               padding: const EdgeInsets.only(left: 4, top: 4, bottom: 8),
               child: Text(
-                'category'.toUpperCase(),
+                'Category',
                 style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
                   color: colors.ink3,
                 ),
               ),
@@ -519,11 +518,10 @@ class _AddScreenState extends ConsumerState<AddScreen> {
             Padding(
               padding: const EdgeInsets.only(left: 4, bottom: 8),
               child: Text(
-                'tags'.toUpperCase(),
+                'Tags',
                 style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
                   color: colors.ink3,
                 ),
               ),
