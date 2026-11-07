@@ -350,15 +350,15 @@ class _HeroCardContent extends StatelessWidget {
       label = 'Budget used up';
       figure = '${money(-pace.left)} over';
       figureColor = colors.crit;
-      line = pace.daysLeft == null
-          ? null
-          : _PaceLine(
-              icon: Icons.error_outline_rounded,
-              color: colors.crit,
-              lead: '',
-              state: '${_days(pace.daysLeft!)} left in the month.',
-              stateColor: colors.ink2,
-            );
+      line = _PaceLine(
+        icon: Icons.error_outline_rounded,
+        color: colors.crit,
+        lead: '',
+        state: pace.daysLeft == null
+            ? 'Month closed past budget.'
+            : '${_days(pace.daysLeft!)} left in the month.',
+        stateColor: colors.ink2,
+      );
       semantics = '${money(-pace.left)} past the ${money(budget)} budget';
     } else {
       label = 'Left to spend';

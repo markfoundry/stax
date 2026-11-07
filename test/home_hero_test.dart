@@ -6,6 +6,7 @@ import 'package:stax/data/local/enums.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/ui/screens/home/home_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
+import 'package:stax/ui/utils/formatters.dart';
 import 'package:stax/ui/utils/pace.dart';
 
 import 'test_utils.dart';
@@ -140,7 +141,7 @@ void main() {
       await pumpHome(tester);
 
       expect(find.text('Left to spend'), findsOneWidget);
-      expect(find.text('₹37,500'), findsOneWidget);
+      expect(find.text(formatRupees(3750000)), findsOneWidget);
       expect(find.textContaining(' pace.'), findsOneWidget);
       expect(find.text('Safe/day'), findsNothing);
       expect(find.text('Days left'), findsNothing);
@@ -158,8 +159,9 @@ void main() {
       expect(
         find.bySemanticsLabel(
           RegExp(
-            r'^₹37,500 left of ₹60,000, \d+% (under|ahead of) pace$|'
-            r'^₹37,500 left of ₹60,000, on pace$',
+            '^${RegExp.escape(formatRupees(3750000))} left of '
+            '${RegExp.escape(formatRupees(6000000))}, '
+            r'(\d+% (under|ahead of) pace|on pace)$',
           ),
         ),
         findsOneWidget,
