@@ -9,8 +9,8 @@
     <color name="stax_card">#1C1D23</color>
     <color name="stax_line2">#212228</color>
     <color name="stax_ink">#F2F2EE</color>
-    <color name="stax_ink2">#B0B0B8</color>
-    <color name="stax_ink3">#7F7F88</color>
+    <color name="stax_ink2">#B4B9C6</color>
+    <color name="stax_ink3">#8D93A3</color>
     <color name="stax_brand">#A3E635</color>
     <color name="stax_brand_on">#0C1400</color>
     <color name="stax_data">#8983F2</color>
@@ -20,5 +20,7 @@
          "card 2" token, the same tone used for every other track/chip
          background against the card color. -->
     <color name="stax_data_track">#26272F</color>
-    <color name="stax_crit">#E66767</color>
+    <color name="stax_good">#4FD1B5</color>
+    <color name="stax_warn">#F0895F</color>
+    <color name="stax_crit">#FF6B6B</color>
 </resources>

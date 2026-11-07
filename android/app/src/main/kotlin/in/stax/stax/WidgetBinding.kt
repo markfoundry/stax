@@ -26,8 +26,8 @@ fun Context.overBudgetColor(overBudget: Boolean): Int =
 fun Context.trendDirectionColor(direction: String?): Int =
     getColor(
         when (direction) {
-            "up" -> R.color.stax_crit
-            "down" -> R.color.stax_brand
+            "up" -> R.color.stax_warn
+            "down" -> R.color.stax_good
             else -> R.color.stax_ink2
         },
     )
