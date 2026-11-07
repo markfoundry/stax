@@ -13,6 +13,7 @@ import '../../theme/category_visuals.dart';
 import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/calendar_heatmap.dart';
+import '../../widgets/category_donut.dart';
 import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/pressable_scale.dart';
@@ -48,7 +49,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final hasNoDataAtAll = allAsync.hasValue && allAsync.value!.isEmpty;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Analytics')),
+      appBar: AppBar(title: const Text('Insights')),
       body: SafeArea(
         child: hasNoDataAtAll
             ? const Center(
@@ -567,8 +568,15 @@ class _CategoryBreakdownCard extends ConsumerWidget {
             ),
           ),
         ),
-        data: (spend) =>
+        data: (spend) => Column(
+          children: [
+            if (spend.isNotEmpty) ...[
+              CategoryDonutCard(spend: spend, currency: currency),
+              const SizedBox(height: 12),
+            ],
             _CategoryBars(rows: spend, colors: colors, currency: currency),
+          ],
+        ),
       );
     }
 
