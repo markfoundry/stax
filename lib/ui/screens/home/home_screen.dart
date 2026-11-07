@@ -588,85 +588,82 @@ class _HeroCardContentState extends State<_HeroCardContent>
         if (pace == null && onSetBudget != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
+            // Tonal pill; no empty ring, which read as a spinner.
             child: TextButton.icon(
               key: const ValueKey('home-hero-set-budget-btn'),
               onPressed: onSetBudget,
               style: TextButton.styleFrom(
                 foregroundColor: colors.brand,
+                backgroundColor: colors.brandSoft,
+                shape: const StadiumBorder(),
                 minimumSize: const Size(48, 48),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
               ),
               icon: const Icon(Icons.add_rounded, size: 18),
               label: Text('Set budget', style: AppType.headline),
             ),
           ),
         const SizedBox(height: 20),
-        Center(
-          child: TweenAnimationBuilder<Color?>(
-            tween: ColorTween(
-              end: used >= 1
-                  ? colors.crit
-                  : used >= 0.8
-                  ? colors.warn
-                  : colors.data,
-            ),
-            duration: Motion.of(context, Motion.short),
-            curve: Motion.shortCurve,
-            builder: (context, ringColor, center) => RepaintBoundary(
-              child: BudgetRing(
-                size: 168,
-                strokeWidth: 12,
-                progress: ring,
-                pace: pace?.elapsed,
-                paceColor: colors.ink,
-                semanticLabel: semantics,
-                trackColor: colors.dataTrack,
-                progressColor: ringColor ?? colors.data,
-                dotColor: colors.brand,
-                haloColor: colors.card,
-                center: center!,
+        if (pace != null) ...[
+          Center(
+            child: TweenAnimationBuilder<Color?>(
+              tween: ColorTween(
+                end: used >= 1
+                    ? colors.crit
+                    : used >= 0.8
+                    ? colors.warn
+                    : colors.data,
               ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 22),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: pace == null
-                    ? Icon(
-                        Icons.donut_large_rounded,
-                        size: 28,
-                        color: colors.ink3,
-                      )
-                    : Text.rich(
+              duration: Motion.of(context, Motion.short),
+              curve: Motion.shortCurve,
+              builder: (context, ringColor, center) => RepaintBoundary(
+                child: BudgetRing(
+                  size: 168,
+                  strokeWidth: 12,
+                  progress: ring,
+                  pace: pace.elapsed,
+                  paceColor: colors.ink,
+                  semanticLabel: semantics,
+                  trackColor: colors.dataTrack,
+                  progressColor: ringColor ?? colors.data,
+                  dotColor: colors.brand,
+                  haloColor: colors.card,
+                  center: center!,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
                         TextSpan(
-                          children: [
-                            TextSpan(
-                              text: '${(used * 100).round()}%',
-                              style: AppType.title.copyWith(
-                                color: pace.state == PaceState.over
-                                    ? colors.crit
-                                    : colors.ink,
-                              ),
-                            ),
-                            TextSpan(
-                              text:
-                                  ' of ${formatRupeesCompact(budget, currency: currency)}',
-                              style: AppType.caption.copyWith(
-                                color: colors.ink2,
-                              ),
-                            ),
-                          ],
+                          text: '${(used * 100).round()}%',
+                          style: AppType.title.copyWith(
+                            color: pace.state == PaceState.over
+                                ? colors.crit
+                                : colors.ink,
+                          ),
                         ),
-                        maxLines: 1,
-                        style: const TextStyle(
-                          fontFeatures: [FontFeature.tabularFigures()],
+                        TextSpan(
+                          text:
+                              ' of ${formatRupeesCompact(budget, currency: currency)}',
+                          style: AppType.caption.copyWith(color: colors.ink2),
                         ),
-                      ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 20),
+          const SizedBox(height: 20),
+        ],
         Container(
           padding: const EdgeInsets.only(top: 16),
           decoration: BoxDecoration(
