@@ -23,11 +23,9 @@ class CategoryVisual {
 /// lib/data/local/seed_data.dart), which we deliberately leave untouched.
 ///
 /// So: every category this app seeds by default (lib/data/local/seed_data.dart)
-/// is matched by name to a curated wireframe token. "Entertainment" gets its
-/// own [CategoryPalette.entertainment] accent (added post-v3, once sharing
-/// "other"'s coral turned out to make the two indistinguishable); "Income"
-/// still folds onto the app's existing green "money in" convention
-/// ([StaxColors.good]) rather than getting its own category-palette slot.
+/// is matched by name to a curated token. Entertainment and Other share the
+/// neutral, so no category ever reads as a state color; "Income" folds onto
+/// the verdigris "money in" convention ([StaxColors.good]).
 /// Only a category outside this curated set - i.e. one a user creates
 /// through the category form - falls back to its own stored `color` +
 /// `icon` fields.
@@ -60,9 +58,6 @@ CategoryVisual categoryVisual(Category category, StaxColors colors) {
     return CategoryVisual(color: palette.health, icon: Icons.local_hospital);
   }
   if (name.contains('entertain') || name.contains('movie')) {
-    // Its own accent - previously grouped under the "other" accent, which
-    // made the two indistinguishable in every dot/bar/legend - rather than
-    // falling back to its raw seed hex (#FFCA28).
     return CategoryVisual(color: palette.entertainment, icon: Icons.movie);
   }
   if (name.contains('income') || name.contains('salary')) {

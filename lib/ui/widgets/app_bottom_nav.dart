@@ -6,7 +6,8 @@ import 'pressable_scale.dart';
 enum AppTab { home, transactions, stats, budget }
 
 /// Edge-to-edge bottom bar (not a floating pill) with 5 visual slots: Home,
-/// Txns, a flush inline "Add" item with a lime circular +, Stats, Budget.
+/// Activity, a flush inline "Add" item with a lime circular +, Insights,
+/// Budgets.
 /// Add is deliberately NOT a raised/floating FAB - it sits inline with the
 /// other four, just with a filled-circle glyph instead of an outline icon.
 class AppBottomNav extends StatelessWidget {
@@ -43,20 +44,20 @@ class AppBottomNav extends StatelessWidget {
               ),
               _NavItem(
                 icon: Icons.receipt_long_rounded,
-                label: 'Txns',
+                label: 'Activity',
                 selected: currentTab == AppTab.transactions,
                 onTap: () => onTabSelected(AppTab.transactions),
               ),
               _AddNavItem(onTap: onAddTap),
               _NavItem(
                 icon: Icons.bar_chart_rounded,
-                label: 'Stats',
+                label: 'Insights',
                 selected: currentTab == AppTab.stats,
                 onTap: () => onTabSelected(AppTab.stats),
               ),
               _NavItem(
                 icon: Icons.pie_chart_outline_rounded,
-                label: 'Budget',
+                label: 'Budgets',
                 selected: currentTab == AppTab.budget,
                 onTap: () => onTabSelected(AppTab.budget),
               ),
