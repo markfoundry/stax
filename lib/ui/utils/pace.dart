@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 
 enum PaceState { under, ahead, over }
@@ -59,7 +61,8 @@ Pace computePace({
   final end = DateTime(year, month + 1);
   final elapsed =
       now.difference(start).inSeconds / end.difference(start).inSeconds;
-  final daysLeft = end.subtract(const Duration(days: 1)).day - now.day + 1;
+  // Calendar day count, not end minus 24h: a 23h DST day would undercount.
+  final daysLeft = DateTime(year, month + 1, 0).day - now.day + 1;
   final points = ((elapsed - used) * 100).round();
   return Pace(
     left: left,
@@ -71,7 +74,7 @@ Pace computePace({
         : PaceState.under,
     elapsed: elapsed,
     daysLeft: daysLeft,
-    perDay: left > 0 ? left ~/ daysLeft : 0,
+    perDay: left > 0 ? left ~/ math.max(1, daysLeft) : 0,
     points: points,
   );
 }

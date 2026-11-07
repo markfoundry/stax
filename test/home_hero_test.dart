@@ -53,6 +53,12 @@ void main() {
       expect(p.perDay, 90000);
     });
 
+    test('last day of a 31-day month has one day left', () {
+      final p = at(10000, month: 12, now: DateTime(2026, 12, 31, 9));
+      expect(p.daysLeft, 1);
+      expect(p.perDay, 90000);
+    });
+
     test('other months have no tick, days or points', () {
       final p = at(30000, month: 10);
       expect(p.elapsed, isNull);
