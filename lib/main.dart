@@ -57,9 +57,7 @@ Future<void> main() async {
 
   // Seeds the theme from the saved row so a light-mode user never sees a
   // dark first frame while settingsProvider's stream warms up.
-  final themeMode = themeModeFromDb(
-    (await db.settingsRepository.getSettings()).themeMode,
-  );
+  final themeMode = await readSavedThemeMode(db);
 
   runApp(
     ProviderScope(

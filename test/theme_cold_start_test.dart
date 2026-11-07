@@ -23,9 +23,7 @@ void main() {
     );
 
     // Same read main() does before runApp.
-    final saved = themeModeFromDb(
-      (await db.settingsRepository.getSettings()).themeMode,
-    );
+    final saved = await readSavedThemeMode(db);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
