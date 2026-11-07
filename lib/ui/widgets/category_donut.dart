@@ -186,6 +186,26 @@ class CategoryDonutCard extends StatelessWidget {
     final colors = context.colors;
     final slices = capCategoriesWithOther(spend);
     final total = slices.fold<int>(0, (sum, s) => sum + s.totalPaise);
+    // Neutral slices (Other, Entertainment) share one gray, so they merge
+    // into a single last arc instead of two same-gray slices reading as one.
+    final neutral = colors.categories.other;
+    final arcs = <DonutSlice>[];
+    var neutralPaise = 0;
+    for (final s in slices) {
+      final color = categoryVisualForNameAndColor(
+        s.categoryName,
+        s.categoryColor,
+        colors,
+      ).color;
+      if (color == neutral) {
+        neutralPaise += s.totalPaise;
+      } else {
+        arcs.add(DonutSlice(value: s.totalPaise.toDouble(), color: color));
+      }
+    }
+    if (neutralPaise > 0) {
+      arcs.add(DonutSlice(value: neutralPaise.toDouble(), color: neutral));
+    }
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -208,17 +228,7 @@ class CategoryDonutCard extends StatelessWidget {
               strokeWidth: 24,
               progress: t,
               trackColor: colors.card2,
-              slices: [
-                for (final s in slices)
-                  DonutSlice(
-                    value: s.totalPaise.toDouble(),
-                    color: categoryVisualForNameAndColor(
-                      s.categoryName,
-                      s.categoryColor,
-                      colors,
-                    ).color,
-                  ),
-              ],
+              slices: arcs,
               center: center!,
             ),
             child: Padding(
