@@ -25,13 +25,22 @@ Visual, motion and honesty pass. No schema change; existing data is fully compat
 - The category donut moved to Insights, restyled with gaps and a one-time sweep. The current
   month's trend bar is indigo instead of lime.
 - Budgets rings use the new tokens; over budget reads "X over" in red with an icon.
-- Home-screen widgets use the new text and state colors. On This Month (4x2) the "+" pill opens
-  Add directly and the category dots use the app palette.
+- Home-screen widgets use the new text and state colors. On This Month (4x2) a "+ Add" pill (48dp
+  target) opens Add directly, the top-3 legend shows full names one per row, and over budget shows
+  the true percent ("113% used"), "X over" and a red bar with an alert icon.
+- Neutral categories (Other, Entertainment) fold into one "Everything else" slab on the Stack and
+  one gray arc on the donut. Past-month trend bars meet 3:1 on the card.
+- Without a budget, Home shows no ring; "Set budget" is a tonal pill under the hero.
 - Labels on Insights, Add and Settings are sentence case instead of ALL-CAPS.
 - The saved theme paints on the first frame (no dark flash for light-theme users).
 
 ### Fixed
 - Progress bar fills on Insights and Budgets never painted.
+- Recent cards on Home clipped the time line, and overflowed at 1.3x text.
+- The empty amount on Add showed a tiny "0" under a hero-height cursor.
+- A widget tap with the app open stacked a second app shell (Flutter deep linking is now off).
+- Days left on Home could divide by zero on a month whose last day is a 23h DST day.
+- Settings showed v1.0.0.
 
 ### Removed
 - The Month start setting (it was not wired to anything).
