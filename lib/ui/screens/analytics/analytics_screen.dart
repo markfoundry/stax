@@ -262,12 +262,11 @@ class _TrendCard extends ConsumerWidget {
           children: [
             Text(
               type == TransactionType.expense
-                  ? 'MONTHLY SPEND'
-                  : 'MONTHLY INCOME',
+                  ? 'Monthly spend'
+                  : 'Monthly income',
               style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.4,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
                 color: colors.ink3,
               ),
             ),
@@ -476,11 +475,10 @@ class _StatTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            label.toUpperCase(),
+            label,
             style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.4,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
               color: colors.ink3,
             ),
           ),
@@ -529,7 +527,7 @@ class _SectionHeader extends StatelessWidget {
               TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
-                color: colors.brand,
+                color: colors.ink2,
               ),
             ),
           ),
