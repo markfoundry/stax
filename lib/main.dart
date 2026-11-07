@@ -491,8 +491,39 @@ Future<void> _seedDevData(AppDatabase db) async {
     occurredAt: DateTime(now.year, now.month, 1, 9, 0),
   );
 
+  // Five past months of spend and salary, so the Insights trend is real.
+  const pastSpendRupees = [41000, 52000, 31000, 44000, 38000];
+  const pastCategories = [
+    'Bills',
+    'Groceries',
+    'Food & Dining',
+    'Shopping',
+    'Transport',
+  ];
+  final history = <TransactionsCompanion>[
+    for (var m = 1; m <= pastSpendRupees.length; m++) ...[
+      for (var i = 0; i < pastCategories.length; i++)
+        TransactionsCompanion.insert(
+          // Weights 5..1 over 15 split the month's total across categories.
+          amountPaise: pastSpendRupees[m - 1] * 100 * (5 - i) ~/ 15,
+          type: TransactionType.expense,
+          categoryId: categoryNamed(pastCategories[i]).id,
+          accountId: Value(accountNamed('Card')),
+          occurredAt: DateTime(now.year, now.month - m, 3 + i * 5, 12),
+        ),
+      TransactionsCompanion.insert(
+        amountPaise: 6500000,
+        type: TransactionType.income,
+        categoryId: categoryNamed('Income').id,
+        accountId: Value(accountNamed('Bank')),
+        payee: const Value('Salary'),
+        occurredAt: DateTime(now.year, now.month - m, 1, 9),
+      ),
+    ],
+  ];
+
   await db.batch((batch) {
-    batch.insertAll(db.transactions, [...expenses, income]);
+    batch.insertAll(db.transactions, [...expenses, income, ...history]);
   });
 
   final currentMonthStart = DateTime(now.year, now.month, 1);
