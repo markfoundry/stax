@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/motion.dart';
 import 'pressable_scale.dart';
 
 enum AppTab { home, transactions, stats, budget }
@@ -118,10 +120,36 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-class _AddNavItem extends StatelessWidget {
+/// The lime Add disc pops back on a springPop (the one place a spring may
+/// overshoot: it is an action, not an amount).
+class _AddNavItem extends StatefulWidget {
   final VoidCallback onTap;
 
   const _AddNavItem({required this.onTap});
+
+  @override
+  State<_AddNavItem> createState() => _AddNavItemState();
+}
+
+class _AddNavItemState extends State<_AddNavItem>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pop = AnimationController.unbounded(
+    vsync: this,
+    value: 1,
+  );
+
+  void _onTap() {
+    if (!Motion.reduce(context)) {
+      _pop.animateWith(SpringSimulation(Motion.springPop, 0.82, 1, 0));
+    }
+    widget.onTap();
+  }
+
+  @override
+  void dispose() {
+    _pop.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -131,15 +159,21 @@ class _AddNavItem extends StatelessWidget {
         scale: 0.90,
         child: InkWell(
           key: const ValueKey('nav-add-item'),
-          onTap: onTap,
+          onTap: _onTap,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(color: colors.brand, shape: BoxShape.circle),
-                child: Icon(Icons.add, size: 20, color: colors.brandOn),
+              ScaleTransition(
+                scale: _pop,
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: colors.brand,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.add, size: 20, color: colors.brandOn),
+                ),
               ),
               const SizedBox(height: 3),
               Text(
