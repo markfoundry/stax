@@ -25,7 +25,9 @@ Visual, motion and honesty pass. No schema change; existing data is fully compat
 - The category donut moved to Insights, restyled with gaps and a one-time sweep. The current
   month's trend bar is indigo instead of lime.
 - Budgets rings use the new tokens; over budget reads "X over" in red with an icon.
-- Home-screen widgets use the new text and state colors.
+- Home-screen widgets use the new text and state colors. On This Month (4x2) the "+" pill opens
+  Add directly and the category dots use the app palette.
+- Labels are sentence case (Insights, Add); no ALL-CAPS captions.
 - The saved theme paints on the first frame (no dark flash for light-theme users).
 
 ### Fixed
@@ -36,8 +38,8 @@ Visual, motion and honesty pass. No schema change; existing data is fully compat
 - Safe per day, Days left and duplicate figures on the Home hero.
 
 ### Known gaps
-- Home widgets were recolored but not re-verified on a launcher; the 2x2 budget ring widget is
-  not in this release.
+- The 2x2 budget ring widget is not in this release. This Month (4x2) was checked on an emulator
+  launcher; the other widget sizes were recolored but not re-checked on a launcher.
 - 60fps on the Home Settle in profile mode is unverified on a real device.
 - Reduced motion is verified in widget tests only; Android animator scale 0 and web
   prefers-reduced-motion still need a device check.
