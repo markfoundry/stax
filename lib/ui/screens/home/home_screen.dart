@@ -386,7 +386,7 @@ class _HeroCardContent extends StatelessWidget {
             );
       semantics =
           '${money(pace.left)} left of ${money(budget)}'
-          '${paceWords == null ? '' : ', ${paceWords.replaceAll('.', '')}'}';
+          '${paceWords == null ? '' : ', ${paceWords.replaceAll('.', '').toLowerCase()}'}';
     }
 
     final used = pace?.used ?? 0;

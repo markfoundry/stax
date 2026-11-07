@@ -159,7 +159,7 @@ void main() {
         find.bySemanticsLabel(
           RegExp(
             r'^₹37,500 left of ₹60,000, \d+% (under|ahead of) pace$|'
-            r'^₹37,500 left of ₹60,000, On pace$',
+            r'^₹37,500 left of ₹60,000, on pace$',
           ),
         ),
         findsOneWidget,
