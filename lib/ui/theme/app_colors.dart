@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 /// The app's curated category accent colors, keyed by name rather than by
-/// the free-form hex a [Category] row stores in the database. These are the
-/// pixel-exact tokens from design/wireframes-v3.html; category_visuals.dart
+/// the free-form hex a [Category] row stores in the database. Six hues plus
+/// a neutral (ink3) shared by Entertainment and Other; category_visuals.dart
 /// maps a real [Category] onto one of these by name, falling back to the
 /// category's own stored color for anything outside this curated set.
 @immutable
@@ -27,19 +27,16 @@ class CategoryPalette {
     required this.other,
   });
 
-  /// Every curated category color, in the app's canonical category order.
-  /// This *is* "the app palette" the category create/edit color picker
-  /// offers (see CategoriesScreen) - keeping it a getter here (rather than a
-  /// literal list built at the call site) means the picker can never drift
-  /// out of sync with this class's fields.
+  /// The picker swatches (see CategoriesScreen), in the fixed category
+  /// order validated with the dataviz palette check, plus the one neutral
+  /// shared by Entertainment and Other. Never includes a state color.
   List<Color> get swatches => [
-    food,
     shopping,
-    transport,
-    bills,
-    groceries,
+    food,
     health,
-    entertainment,
+    bills,
+    transport,
+    groceries,
     other,
   ];
 }
@@ -71,7 +68,11 @@ class StaxColors extends ThemeExtension<StaxColors> {
   final Color data;
   final Color dataTrack;
 
-  // Status.
+  /// Past-month trend bars: dimmer than [data], still 3:1 on card.
+  final Color dataPast;
+
+  // State: good = verdigris (safe, income), warn = copper (caution),
+  // crit = over budget only. Soft tints are fills, never text.
   final Color good;
   final Color goodInk;
   final Color warn;
@@ -95,6 +96,7 @@ class StaxColors extends ThemeExtension<StaxColors> {
     required this.brandSoft,
     required this.data,
     required this.dataTrack,
+    required this.dataPast,
     required this.good,
     required this.goodInk,
     required this.warn,
@@ -111,31 +113,29 @@ class StaxColors extends ThemeExtension<StaxColors> {
     line: Color(0xFF2E2F37),
     line2: Color(0xFF212228),
     ink: Color(0xFFF2F2EE),
-    ink2: Color(0xFFB0B0B8),
-    ink3: Color(0xFF7F7F88),
+    ink2: Color(0xFFB4B9C6),
+    ink3: Color(0xFF8D93A3),
     brand: Color(0xFFA3E635),
     brandOn: Color(0xFF0C1400),
-    brandSoft: Color(0xFF1D2A08),
+    brandSoft: Color(0xFF323D26),
     data: Color(0xFF8983F2),
     dataTrack: Color(0xFF232340),
-    good: Color(0xFF3AD13A),
-    goodInk: Color(0xFF4FD94F),
-    warn: Color(0xFFFAB219),
-    warnSoft: Color(0xFF332A0E),
-    crit: Color(0xFFE66767),
-    critSoft: Color(0xFF3A1F1F),
+    dataPast: Color(0xFF6662B0),
+    good: Color(0xFF4FD1B5),
+    goodInk: Color(0xFF4FD1B5),
+    warn: Color(0xFFF0895F),
+    warnSoft: Color(0xFF3E2E2D),
+    crit: Color(0xFFFF6B6B),
+    critSoft: Color(0xFF402A2F),
     categories: CategoryPalette(
-      food: Color(0xFFEC6BA0),
       shopping: Color(0xFF3987E5),
-      transport: Color(0xFFE0632F),
-      bills: Color(0xFF28AB28),
-      groceries: Color(0xFF1FB488),
-      health: Color(0xFFD59A1E),
-      // Purple, hue ~286°: roughly equidistant from food's pink (335°) and
-      // from the indigo `data` accent (#8983F2, 243°) - see the audit note
-      // on the light palette below for the full 8-color hue map.
-      entertainment: Color(0xFFB83ADF),
-      other: Color(0xFFE66767),
+      food: Color(0xFFD55181),
+      health: Color(0xFFC98500),
+      bills: Color(0xFF1EA5B8),
+      transport: Color(0xFFD95926),
+      groceries: Color(0xFF199E70),
+      entertainment: Color(0xFF8D93A3),
+      other: Color(0xFF8D93A3),
     ),
   );
 
@@ -146,40 +146,29 @@ class StaxColors extends ThemeExtension<StaxColors> {
     line: Color(0xFFE6E6DF),
     line2: Color(0xFFEFEFE9),
     ink: Color(0xFF141410),
-    ink2: Color(0xFF5C5B56),
-    ink3: Color(0xFF8B8A83),
+    ink2: Color(0xFF454B58),
+    ink3: Color(0xFF5E6575),
     brand: Color(0xFF4D7C0F),
     brandOn: Color(0xFFFFFFFF),
-    brandSoft: Color(0xFFEAF3D8),
+    brandSoft: Color(0xFFEAEFE2),
     data: Color(0xFF4A3AA7),
     dataTrack: Color(0xFFE7E5F7),
-    good: Color(0xFF0CA30C),
-    goodInk: Color(0xFF0A7F0A),
-    warn: Color(0xFFC98500),
-    warnSoft: Color(0xFFFBECCD),
-    crit: Color(0xFFD03B3B),
-    critSoft: Color(0xFFF8DEDE),
+    dataPast: Color(0xFF9289CA),
+    good: Color(0xFF0A6F62),
+    goodInk: Color(0xFF0A6F62),
+    warn: Color(0xFFB23F17),
+    warnSoft: Color(0xFFF6E8E3),
+    crit: Color(0xFFC42B2B),
+    critSoft: Color(0xFFF8E6E6),
     categories: CategoryPalette(
-      food: Color(0xFFD6558A),
       shopping: Color(0xFF2A78D6),
+      food: Color(0xFFE87BA4),
+      health: Color(0xFFEDA100),
+      bills: Color(0xFF1A8FB0),
       transport: Color(0xFFEB6834),
-      bills: Color(0xFF1A8A1A),
       groceries: Color(0xFF1BAF7A),
-      health: Color(0xFFC98500),
-      // Same purple hue as dark's `entertainment` (~286°), darkened/desaturated
-      // to match how every other category color shifts between themes.
-      //
-      // Full 8-color hue audit (dark theme; light shares the same hues):
-      // other 0°, transport 18°, health 41°, bills 120°, groceries 162°,
-      // shopping 213°, entertainment 286° (new), food 335°. Closest pair is
-      // now entertainment<->food at 49° apart (was 0° - an exact duplicate
-      // of "other") and entertainment<->data(243°) at 43° apart. transport/
-      // health/other sit closer together (18-23°) but are pre-existing,
-      // pixel-exact wireframe tokens in a deliberately warm orange/gold/red
-      // family, distinguished by saturation+lightness, not a duplicate like
-      // entertainment/other was - left as-is.
-      entertainment: Color(0xFFA72ECC),
-      other: Color(0xFFE34948),
+      entertainment: Color(0xFF5E6575),
+      other: Color(0xFF5E6575),
     ),
   );
 

@@ -5,13 +5,18 @@ import 'package:stax/data/local/enums.dart';
 import 'package:stax/data/local/models/query_results.dart';
 
 import '../../../state/settings_providers.dart';
+import '../../../state/settle_signal.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
+import '../../theme/motion.dart';
+import '../../theme/type.dart';
 import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
+import '../../utils/pace.dart';
 import '../../widgets/budget_ring.dart';
 import '../../widgets/category_donut.dart';
+import '../../widgets/category_stack.dart';
 import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/pressable_scale.dart';
@@ -19,16 +24,25 @@ import '../goals/goals_screen.dart';
 import '../profile/profile_screen.dart';
 import '../settings/settings_screen.dart';
 
+/// Stack on Home (M4). False falls back to the donut card.
+const kHomeStack = true;
+
 class HomeScreen extends ConsumerWidget {
   /// Wired by [AppShell] so "See all"/"Details" can switch tabs instead of
   /// pushing a whole new route on top of the shell.
   final VoidCallback? onSeeAllTransactions;
   final VoidCallback? onOpenAnalytics;
+  final VoidCallback? onOpenBudgets;
+
+  /// Held by [AppShell] around the Add route; plays The Settle on release.
+  final SettleSignal? settle;
 
   const HomeScreen({
     super.key,
     this.onSeeAllTransactions,
     this.onOpenAnalytics,
+    this.onOpenBudgets,
+    this.settle,
   });
 
   @override
@@ -45,13 +59,17 @@ class HomeScreen extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                 children: [
-                  _HeroCard(month: month),
+                  _HeroCard(
+                    month: month,
+                    onSetBudget: onOpenBudgets,
+                    settle: settle,
+                  ),
                   _SectionHeader(
                     title: 'Where it went',
                     action: 'Details',
                     onTap: onOpenAnalytics,
                   ),
-                  _DonutCard(month: month),
+                  _StackCard(month: month, settle: settle),
                   _SectionHeader(
                     title: 'Recent',
                     action: 'See all',
@@ -98,21 +116,29 @@ class _Header extends ConsumerWidget {
               children: [
                 Row(
                   children: [
-                    Text(
-                      'Money Manager',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: colors.ink3,
+                    Flexible(
+                      child: Text(
+                        'Money Manager',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: colors.ink3,
+                        ),
                       ),
                     ),
                     Icon(Icons.chevron_right, size: 14, color: colors.ink3),
-                    Text(
-                      monthFullName(month.month),
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: colors.brand,
+                    Flexible(
+                      child: Text(
+                        monthFullName(month.month),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: colors.brand,
+                        ),
                       ),
                     ),
                   ],
@@ -150,12 +176,16 @@ class _Header extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: 9),
-                    Text(
-                      hasName ? 'Hi, $name' : 'Hi there',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: colors.ink,
+                    Flexible(
+                      child: Text(
+                        hasName ? 'Hi, $name' : 'Hi there',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: colors.ink,
+                        ),
                       ),
                     ),
                   ],
@@ -189,14 +219,17 @@ class _SectionHeader extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(2, 18, 2, 10),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 14.5,
-              fontWeight: FontWeight.w800,
-              color: colors.ink,
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                color: colors.ink,
+              ),
             ),
           ),
           GestureDetector(
@@ -218,8 +251,10 @@ class _SectionHeader extends StatelessWidget {
 
 class _HeroCard extends ConsumerWidget {
   final MonthKey month;
+  final VoidCallback? onSetBudget;
+  final SettleSignal? settle;
 
-  const _HeroCard({required this.month});
+  const _HeroCard({required this.month, this.onSetBudget, this.settle});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -233,30 +268,100 @@ class _HeroCard extends ConsumerWidget {
         (incomeAsync.isLoading && !incomeAsync.hasValue) ||
         (budgetsAsync.isLoading && !budgetsAsync.hasValue);
 
-    final card = _Card(
+    final colors = context.colors;
+    final light = Theme.of(context).brightness == Brightness.light;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(AppRadius.hero),
+        boxShadow: light
+            ? [
+                BoxShadow(
+                  color: colors.ink.withValues(alpha: 0.06),
+                  offset: const Offset(0, 1),
+                  blurRadius: 2,
+                ),
+                BoxShadow(
+                  color: colors.ink.withValues(alpha: 0.08),
+                  offset: const Offset(0, 8),
+                  blurRadius: 24,
+                  spreadRadius: -8,
+                ),
+              ]
+            : null,
+      ),
       child: firstLoad
           ? const SizedBox(
-              height: 260,
+              height: 300,
               child: Center(child: CircularProgressIndicator()),
             )
-          : _HeroCardContent(
-              month: month,
-              spent: spentAsync.value ?? 0,
-              income: incomeAsync.value ?? 0,
-              budgets: budgetsAsync.value ?? const <BudgetVsSpent>[],
-              currency: currency,
+          : _Held<(int, int)>(
+              signal: settle,
+              value: (spentAsync.value ?? 0, incomeAsync.value ?? 0),
+              builder: (v) => _HeroCardContent(
+                month: month,
+                spent: v.$1,
+                income: v.$2,
+                budgets: budgetsAsync.value ?? const <BudgetVsSpent>[],
+                currency: currency,
+                onSetBudget: onSetBudget,
+                settle: settle,
+              ),
             ),
     );
-    return card;
   }
 }
 
-class _HeroCardContent extends StatelessWidget {
+/// Freezes [value] while [signal] holds, so Home keeps the old month on
+/// screen behind the Add route until the settle plays.
+class _Held<T> extends StatefulWidget {
+  final SettleSignal? signal;
+  final T value;
+  final Widget Function(T value) builder;
+
+  const _Held({
+    required this.signal,
+    required this.value,
+    required this.builder,
+  });
+
+  @override
+  State<_Held<T>> createState() => _HeldState<T>();
+}
+
+class _HeldState<T> extends State<_Held<T>> {
+  late T _shown = widget.value;
+
+  @override
+  Widget build(BuildContext context) {
+    final signal = widget.signal;
+    if (signal == null) return widget.builder(widget.value);
+    return ListenableBuilder(
+      listenable: signal,
+      builder: (context, _) {
+        if (!signal.holding) _shown = widget.value;
+        return widget.builder(_shown);
+      },
+    );
+  }
+}
+
+int _overallBudget(List<BudgetVsSpent> budgets) =>
+    budgets.where((b) => b.categoryId == null).firstOrNull?.budgetedPaise ?? 0;
+
+/// The hero, driven by one controller: the ring sweeps in on first build;
+/// on a settle the figure rolls old to new (roll, 450ms) while the ring
+/// sweeps (sweep, 800ms). A tap ends it; reduced motion jumps.
+class _HeroCardContent extends StatefulWidget {
   final MonthKey month;
   final int spent;
   final int income;
   final List<BudgetVsSpent> budgets;
   final Currency currency;
+  final VoidCallback? onSetBudget;
+  final SettleSignal? settle;
 
   const _HeroCardContent({
     required this.month,
@@ -264,153 +369,324 @@ class _HeroCardContent extends StatelessWidget {
     required this.income,
     required this.budgets,
     required this.currency,
+    this.onSetBudget,
+    this.settle,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
+  State<_HeroCardContent> createState() => _HeroCardContentState();
+}
 
-    BudgetVsSpent? overall;
-    for (final b in budgets) {
-      if (b.categoryId == null) {
-        overall = b;
-        break;
-      }
+class _HeroCardContentState extends State<_HeroCardContent>
+    with SingleTickerProviderStateMixin {
+  static const _rollInterval = Interval(0, 450 / 800, curve: Motion.rollCurve);
+
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: Motion.sweep,
+  )..addStatusListener(_onStatus);
+  bool _started = false;
+  late int _plays = widget.settle?.plays ?? 0;
+
+  /// Settle start values; null = entrance (ring only, figure final).
+  int? _fromSpent;
+  int _fromIncome = 0;
+  bool _crossed = false;
+
+  double _used(int spent) {
+    final budget = _overallBudget(widget.budgets);
+    return budget > 0 ? (spent / budget).clamp(0.0, 1.0) : 0;
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && _crossed) {
+      _crossed = false;
+      Haptics.warning();
     }
-    final budgetAmount = overall?.budgetedPaise ?? 0;
-    final hasBudget = budgetAmount > 0;
-    // Two separate values on purpose. The ring can only draw 0..1, but the
-    // caption must report the true figure: clamping both meant 250% of
-    // budget read "100% of ₹60,000", pixel-identical to landing exactly on
-    // budget, on the screen the user opens most.
-    final usedFraction = hasBudget ? spent / budgetAmount : 0.0;
-    final progress = usedFraction.clamp(0.0, 1.0);
-    final isOverBudget = hasBudget && spent > budgetAmount;
+  }
 
-    final now = DateTime.now();
-    final isCurrentMonth = month.year == now.year && month.month == now.month;
-    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
-    final daysLeft = isCurrentMonth ? (daysInMonth - now.day + 1) : daysInMonth;
-    final remaining = hasBudget ? (budgetAmount - spent) : 0;
-    final safePerDay = (hasBudget && daysLeft > 0)
-        ? (remaining > 0 ? remaining ~/ daysLeft : 0)
-        : 0;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (Motion.reduce(context)) {
+      _c.value = 1;
+    } else {
+      _c.forward();
+    }
+  }
 
+  @override
+  void didUpdateWidget(_HeroCardContent old) {
+    super.didUpdateWidget(old);
+    final plays = widget.settle?.plays ?? 0;
+    if (plays == _plays) return;
+    _plays = plays;
+    _fromSpent = old.spent;
+    _fromIncome = old.income;
+    final budget = _overallBudget(widget.budgets);
+    bool past(int spent, double f) => budget > 0 && spent >= budget * f;
+    _crossed = [
+      0.8,
+      1.0,
+    ].any((f) => !past(old.spent, f) && past(widget.spent, f));
+    if (Motion.reduce(context)) {
+      _c.value = 1;
+      _onStatus(AnimationStatus.completed);
+    } else {
+      _c.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (_) {
+        if (_c.isAnimating) _c.value = 1;
+      },
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) {
+          final t = _c.value;
+          final from = _fromSpent;
+          int roll(int a, int b) =>
+              (a + (b - a) * _rollInterval.transform(t)).round();
+          final ringFrom = from == null ? 0.0 : _used(from);
+          return _buildHero(
+            context,
+            shownSpent: from == null ? widget.spent : roll(from, widget.spent),
+            shownIncome: from == null
+                ? widget.income
+                : roll(_fromIncome, widget.income),
+            ring:
+                ringFrom +
+                (_used(widget.spent) - ringFrom) *
+                    Motion.sweepCurve.transform(t),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildHero(
+    BuildContext context, {
+    required int shownSpent,
+    required int shownIncome,
+    required double ring,
+  }) {
+    final colors = context.colors;
+    final month = widget.month;
+    final spent = widget.spent;
+    final currency = widget.currency;
+    final onSetBudget = widget.onSetBudget;
+    String money(int v) => formatRupees(v, currency: currency);
+
+    final budget = _overallBudget(widget.budgets);
+    final pace = budget > 0
+        ? computePace(
+            spent: spent,
+            budget: budget,
+            year: month.year,
+            month: month.month,
+            now: DateTime.now(),
+          )
+        : null;
+    final shownLeft = budget - shownSpent;
+
+    final String label;
+    final String figure;
+    final Color figureColor;
+    final _PaceLine? line;
+    final String semantics;
+    if (pace == null) {
+      label = 'Spent this month';
+      figure = money(shownSpent);
+      figureColor = colors.ink;
+      line = _PaceLine(
+        icon: Icons.info_outline_rounded,
+        color: colors.ink3,
+        lead: '',
+        state: 'No budget set',
+        stateColor: colors.ink2,
+      );
+      semantics = '${money(spent)} spent, no budget set';
+    } else if (pace.state == PaceState.over) {
+      label = 'Budget used up';
+      figure = shownLeft < 0 ? '${money(-shownLeft)} over' : money(shownLeft);
+      figureColor = colors.crit;
+      line = _PaceLine(
+        icon: Icons.error_outline_rounded,
+        color: colors.crit,
+        lead: '',
+        state: pace.daysLeft == null
+            ? 'Month closed past budget.'
+            : '${_days(pace.daysLeft!)} left in the month.',
+        stateColor: colors.ink2,
+      );
+      semantics = '${money(-pace.left)} past the ${money(budget)} budget';
+    } else {
+      label = 'Left to spend';
+      figure = money(shownLeft < 0 ? 0 : shownLeft);
+      figureColor = colors.ink;
+      final points = pace.points;
+      final ahead = pace.state == PaceState.ahead;
+      final paceWords = points == null
+          ? null
+          : points == 0
+          ? 'On pace.'
+          : '${points.abs()}% ${ahead ? 'ahead of' : 'under'} pace.';
+      line = paceWords == null
+          ? null
+          : _PaceLine(
+              icon: ahead
+                  ? Icons.trending_up_rounded
+                  : Icons.check_circle_outline_rounded,
+              color: ahead ? colors.warn : colors.good,
+              lead: pace.left > 0
+                  ? '${money(pace.perDay!)} a day for ${_days(pace.daysLeft!)}. '
+                  : '',
+              state: paceWords,
+              stateColor: ahead ? colors.warn : colors.goodInk,
+            );
+      semantics =
+          '${money(pace.left)} left of ${money(budget)}'
+          '${paceWords == null ? '' : ', ${paceWords.replaceAll('.', '').toLowerCase()}'}';
+    }
+
+    final used = pace?.used ?? 0;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Spent in ${monthFullName(month.month)}',
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.4,
-            color: colors.ink3,
+        Text(label, style: AppType.secondary.copyWith(color: colors.ink2)),
+        const SizedBox(height: 4),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            figure,
+            maxLines: 1,
+            style: AppType.hero.copyWith(color: figureColor),
           ),
         ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _DuoFigure(
-                label: 'Spends',
-                paise: spent,
-                icon: Icons.arrow_upward_rounded,
-                color: colors.ink,
-                alignEnd: false,
-                currency: currency,
-              ),
-            ),
-            Expanded(
-              child: _DuoFigure(
-                label: 'Income',
-                paise: income,
-                icon: Icons.arrow_downward_rounded,
-                color: colors.goodInk,
-                alignEnd: true,
-                currency: currency,
-              ),
-            ),
-          ],
+        AnimatedSwitcher(
+          duration: Motion.fast,
+          child: line == null
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  key: ValueKey('${line.lead}${line.state}'),
+                  padding: const EdgeInsets.only(top: 8),
+                  child: line,
+                ),
         ),
-        const SizedBox(height: 8),
-        BudgetRing(
-          progress: progress,
-          trackColor: colors.dataTrack,
-          progressColor: colors.data,
-          dotColor: colors.brand,
-          haloColor: colors.card,
-          center: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.arrow_upward_rounded, size: 14, color: colors.ink3),
-              const SizedBox(height: 2),
-              Text(
-                formatRupeesCompact(spent, currency: currency),
-                style: tabularFigures(
-                  TextStyle(
-                    fontSize: 30,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.5,
-                    color: colors.ink,
-                  ),
+        if (pace == null && onSetBudget != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            // Tonal pill; no empty ring, which read as a spinner.
+            child: TextButton.icon(
+              key: const ValueKey('home-hero-set-budget-btn'),
+              onPressed: onSetBudget,
+              style: TextButton.styleFrom(
+                foregroundColor: colors.brand,
+                backgroundColor: colors.brandSoft,
+                shape: const StadiumBorder(),
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+              ),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: Text('Set budget', style: AppType.headline),
+            ),
+          ),
+        const SizedBox(height: 20),
+        if (pace != null) ...[
+          Center(
+            child: TweenAnimationBuilder<Color?>(
+              tween: ColorTween(
+                end: used >= 1
+                    ? colors.crit
+                    : used >= 0.8
+                    ? colors.warn
+                    : colors.data,
+              ),
+              duration: Motion.of(context, Motion.short),
+              curve: Motion.shortCurve,
+              builder: (context, ringColor, center) => RepaintBoundary(
+                child: BudgetRing(
+                  size: 168,
+                  strokeWidth: 12,
+                  progress: ring,
+                  pace: pace.elapsed,
+                  paceColor: colors.ink,
+                  semanticLabel: semantics,
+                  trackColor: colors.dataTrack,
+                  progressColor: ringColor ?? colors.data,
+                  dotColor: colors.brand,
+                  haloColor: colors.card,
+                  center: center!,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                hasBudget
-                    ? '${(usedFraction * 100).round()}% of ${formatRupeesCompact(budgetAmount, currency: currency)}'
-                    : 'No budget set',
-                style: tabularFigures(
-                  TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: !hasBudget
-                        ? colors.ink3
-                        : isOverBudget
-                        ? colors.crit
-                        : colors.brand,
-                  ),
-                ),
-              ),
-              if (isOverBudget) ...[
-                const SizedBox(height: 3),
-                Text(
-                  '${formatRupeesCompact(spent - budgetAmount, currency: currency)} over',
-                  style: tabularFigures(
-                    TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      color: colors.crit,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '${(used * 100).round()}%',
+                          style: AppType.title.copyWith(
+                            color: pace.state == PaceState.over
+                                ? colors.crit
+                                : colors.ink,
+                          ),
+                        ),
+                        TextSpan(
+                          text:
+                              ' of ${formatRupeesCompact(budget, currency: currency)}',
+                          style: AppType.caption.copyWith(color: colors.ink2),
+                        ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
-              ],
-            ],
+              ),
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
+          const SizedBox(height: 20),
+        ],
         Container(
-          margin: const EdgeInsets.only(top: 4),
-          padding: const EdgeInsets.only(top: 14),
+          padding: const EdgeInsets.only(top: 16),
           decoration: BoxDecoration(
             border: Border(top: BorderSide(color: colors.line)),
           ),
           child: Row(
             children: [
-              _TripStat(
-                label: 'Income',
-                value: formatRupeesCompact(income, currency: currency),
-                valueColor: colors.goodInk,
+              Expanded(
+                child: _MiniFigure(
+                  label: 'Spent',
+                  value: money(shownSpent),
+                  icon: Icons.arrow_outward_rounded,
+                  color: colors.ink,
+                ),
               ),
-              _TripStat(
-                label: 'Safe/day',
-                value: hasBudget
-                    ? formatRupeesCompact(safePerDay, currency: currency)
-                    : '—',
-              ),
-              _TripStat(
-                label: 'Days left',
-                value: isCurrentMonth ? '$daysLeft' : '—',
+              const SizedBox(width: 12),
+              Expanded(
+                child: _MiniFigure(
+                  label: 'Income',
+                  value: money(shownIncome),
+                  icon: Icons.south_west_rounded,
+                  color: colors.goodInk,
+                ),
               ),
             ],
           ),
@@ -420,174 +696,120 @@ class _HeroCardContent extends StatelessWidget {
   }
 }
 
-class _DuoFigure extends StatelessWidget {
-  final String label;
-  final int paise;
+String _days(int n) => n == 1 ? '1 day' : '$n days';
+
+/// One pace sentence: a state icon plus words, never color alone.
+class _PaceLine extends StatelessWidget {
   final IconData icon;
   final Color color;
-  final bool alignEnd;
-  final Currency currency;
+  final String lead;
+  final String state;
+  final Color stateColor;
 
-  const _DuoFigure({
-    required this.label,
-    required this.paise,
+  const _PaceLine({
     required this.icon,
     required this.color,
-    required this.alignEnd,
-    required this.currency,
+    required this.lead,
+    required this.state,
+    required this.stateColor,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final crossAxis = alignEnd
-        ? CrossAxisAlignment.end
-        : CrossAxisAlignment.start;
-    // Flexible + FittedBox, because this Row only ever gets half the card's
-    // width (~147px on a 360dp phone) while formatRupees renders the full
-    // ungrouped amount at 21pt bold. A large monthly total like ₹9,99,99,999
-    // overflowed at ordinary text scale, no accessibility settings needed -
-    // the neighbouring _TripStat avoided it only by using the compact
-    // format. Scaling down beats truncating here: the figure stays readable
-    // and complete instead of losing its most significant digits.
-    final row = [
-      Icon(icon, size: 15, color: color),
-      const SizedBox(width: 4),
-      Flexible(
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
-          child: Text(
-            formatRupees(paise, currency: currency),
-            maxLines: 1,
-            softWrap: false,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(icon, size: 18, color: color),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: lead),
+                TextSpan(
+                  text: state,
+                  style: TextStyle(
+                    color: stateColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
             style: tabularFigures(
-              TextStyle(
-                fontSize: 21,
-                fontWeight: FontWeight.w800,
-                color: color,
-              ),
+              AppType.secondary.copyWith(color: colors.ink2),
             ),
           ),
-        ),
-      ),
-    ];
-    return Column(
-      crossAxisAlignment: crossAxis,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: colors.ink3,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: alignEnd ? row.reversed.toList() : row,
         ),
       ],
     );
   }
 }
 
-class _TripStat extends StatelessWidget {
+class _MiniFigure extends StatelessWidget {
   final String label;
   final String value;
-  final Color? valueColor;
+  final IconData icon;
+  final Color color;
 
-  const _TripStat({required this.label, required this.value, this.valueColor});
+  const _MiniFigure({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Expanded(
-      child: Column(
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: colors.ink3,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            value,
-            style: tabularFigures(
-              TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: valueColor ?? colors.ink,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 14, color: color),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                label,
+                style: AppType.caption.copyWith(color: colors.ink3),
               ),
             ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            maxLines: 1,
+            style: tabularFigures(AppType.headline.copyWith(color: color)),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-/// Caps [spend] (already sorted largest-first by the repo) to at most
-/// [cap] rows for the donut + legend: keeps the top `cap - 1` categories
-/// and folds everything past that into a single "Other" bucket - merged
-/// into an existing "Other" category if the top set already has one,
-/// rather than showing two "Other" rows.
-List<CategorySpend> _capCategoriesWithOther(
-  List<CategorySpend> spend, {
-  int cap = 6,
-}) {
-  if (spend.length <= cap) return spend;
-
-  final kept = spend.sublist(0, cap - 1);
-  final folded = spend.sublist(cap - 1);
-  final foldedTotal = folded.fold<int>(0, (sum, s) => sum + s.totalPaise);
-
-  final otherIndex = kept.indexWhere(
-    (s) => s.categoryName.toLowerCase() == 'other',
-  );
-  final List<CategorySpend> result;
-  if (otherIndex != -1) {
-    final existing = kept[otherIndex];
-    kept[otherIndex] = CategorySpend(
-      categoryId: existing.categoryId,
-      categoryName: existing.categoryName,
-      categoryColor: existing.categoryColor,
-      totalPaise: existing.totalPaise + foldedTotal,
-    );
-    result = kept;
-  } else {
-    result = [
-      ...kept,
-      CategorySpend(
-        categoryId: -1,
-        categoryName: 'Other',
-        categoryColor: '#78909C',
-        totalPaise: foldedTotal,
-      ),
-    ];
-  }
-  // Re-sort: folding into an existing "Other" (or a large enough tail) can
-  // push it above categories still ranked ahead of it in `kept`.
-  return result..sort((a, b) => b.totalPaise.compareTo(a.totalPaise));
-}
-
-class _DonutCard extends ConsumerWidget {
+/// "Where it went": the Stack (or the donut when [kHomeStack] is off).
+class _StackCard extends ConsumerWidget {
   final MonthKey month;
+  final SettleSignal? settle;
 
-  const _DonutCard({required this.month});
+  const _StackCard({required this.month, this.settle});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final spendAsync = ref.watch(spendByCategoryForMonthProvider(month));
+    final budgets = ref.watch(budgetVsSpentForMonthProvider(month)).value;
     final currency = ref.watch(activeCurrencyProvider);
 
-    final firstLoad = spendAsync.isLoading && !spendAsync.hasValue;
-    if (firstLoad) {
+    if (spendAsync.isLoading && !spendAsync.hasValue) {
       return const _Card(
         child: SizedBox(
           height: 130,
@@ -595,10 +817,7 @@ class _DonutCard extends ConsumerWidget {
         ),
       );
     }
-
-    final spend = _capCategoriesWithOther(
-      spendAsync.value ?? const <CategorySpend>[],
-    );
+    final spend = spendAsync.value ?? const <CategorySpend>[];
     if (spend.isEmpty) {
       return _Card(
         child: SizedBox(
@@ -606,103 +825,25 @@ class _DonutCard extends ConsumerWidget {
           child: Center(
             child: Text(
               'No spending yet this month',
-              style: TextStyle(color: colors.ink3, fontWeight: FontWeight.w600),
+              style: AppType.secondary.copyWith(color: colors.ink3),
             ),
           ),
         ),
       );
     }
-
-    final total = spend.fold<int>(0, (sum, s) => sum + s.totalPaise);
-    final visuals = [
-      for (final s in spend)
-        categoryVisualForNameAndColor(s.categoryName, s.categoryColor, colors),
-    ];
-
+    if (!kHomeStack) {
+      return CategoryDonutCard(spend: spend, currency: currency);
+    }
+    final budget = _overallBudget(budgets ?? const <BudgetVsSpent>[]);
     return _Card(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          CategoryDonut(
-            trackColor: colors.card2,
-            slices: [
-              for (var i = 0; i < spend.length; i++)
-                DonutSlice(
-                  value: spend[i].totalPaise.toDouble(),
-                  color: visuals[i].color,
-                ),
-            ],
-            center: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'TOTAL',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: colors.ink3,
-                  ),
-                ),
-                Text(
-                  formatRupeesCompact(total, currency: currency),
-                  style: tabularFigures(
-                    TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: colors.ink,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < spend.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3.5),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 9,
-                          height: 9,
-                          decoration: BoxDecoration(
-                            color: visuals[i].color,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            spend[i].categoryName,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: colors.ink2,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          total > 0
-                              ? '${(spend[i].totalPaise * 100 / total).round()}%'
-                              : '0%',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                            color: colors.ink,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
+      child: _Held<List<StackSlab>>(
+        signal: settle,
+        value: stackSlabs(spend, colors),
+        builder: (slabs) => CategoryStack(
+          slabs: slabs,
+          budget: budget > 0 ? budget : null,
+          currency: currency,
+        ),
       ),
     );
   }
@@ -747,34 +888,45 @@ class _RecentRow extends ConsumerWidget {
         final categoriesById = {
           for (final c in categoriesAsync.value ?? const <Category>[]) c.id: c,
         };
-        return SizedBox(
-          height: 118,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: transactions.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
-            itemBuilder: (context, index) {
-              final tx = transactions[index];
-              final category = categoriesById[tx.categoryId];
-              final visual = category != null
-                  ? categoryVisual(category, colors)
-                  : CategoryVisual(
-                      color: colors.categories.other,
-                      icon: Icons.category,
-                    );
-              final isIncome = tx.type == TransactionType.income;
-              return _RecentCard(
-                title: tx.payee?.trim().isNotEmpty == true
-                    ? tx.payee!
-                    : (category?.name ?? 'Transaction'),
-                paise: tx.amountPaise,
-                isIncome: isIncome,
-                time: formatRelativeTime(tx.occurredAt),
-                icon: isIncome ? Icons.arrow_downward_rounded : visual.icon,
-                iconColor: isIncome ? colors.good : visual.color,
-                currency: currency,
-              );
-            },
+        // Intrinsic height (min 120 per card) so a larger font scale grows
+        // the row instead of clipping the time line; ten cards are cheap to
+        // lay out eagerly.
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, tx) in transactions.indexed) ...[
+                  if (index > 0) const SizedBox(width: 10),
+                  Builder(
+                    builder: (context) {
+                      final category = categoriesById[tx.categoryId];
+                      final visual = category != null
+                          ? categoryVisual(category, colors)
+                          : CategoryVisual(
+                              color: colors.categories.other,
+                              icon: Icons.category,
+                            );
+                      final isIncome = tx.type == TransactionType.income;
+                      return _RecentCard(
+                        title: tx.payee?.trim().isNotEmpty == true
+                            ? tx.payee!
+                            : (category?.name ?? 'Transaction'),
+                        paise: tx.amountPaise,
+                        isIncome: isIncome,
+                        time: formatRelativeTime(tx.occurredAt),
+                        icon: isIncome
+                            ? Icons.arrow_downward_rounded
+                            : visual.icon,
+                        iconColor: isIncome ? colors.good : visual.color,
+                        currency: currency,
+                      );
+                    },
+                  ),
+                ],
+              ],
+            ),
           ),
         );
       },
@@ -806,18 +958,15 @@ class _RecentCard extends StatelessWidget {
     final colors = context.colors;
     return Container(
       width: 116,
+      constraints: const BoxConstraints(minHeight: 120),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: colors.line2),
       ),
-      // The parent locks these cards to a fixed height in a horizontal
-      // ListView, which imposes a tight cross-axis constraint - so this
-      // Column has no room to grow. mainAxisSize.min plus a Flexible amount
-      // row keeps a large total (or a bigger system font scale) from
-      // overflowing that fixed box; the amount scales down rather than
-      // spilling out of the card.
+      // Height comes from content (the row is intrinsic); a large total
+      // scales down horizontally instead of widening the card.
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -867,16 +1016,14 @@ class _RecentCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 2),
-          Flexible(
-            child: Text(
-              time,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                color: colors.ink3,
-              ),
+          Text(
+            time,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: colors.ink3,
             ),
           ),
         ],

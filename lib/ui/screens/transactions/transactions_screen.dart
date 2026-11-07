@@ -83,6 +83,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        // Tab root: never a back arrow, even if a route sits under the shell.
+        automaticallyImplyLeading: false,
         title: const Text('Transactions'),
         actions: [
           IconButton(

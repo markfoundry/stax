@@ -5,6 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stax/services/web_utils.dart';
 
+import '../../../state/settle_signal.dart';
+import '../../../state/widget_launch.dart';
+import '../../theme/motion.dart';
 import '../../widgets/app_bottom_nav.dart';
 import '../add/add_screen.dart';
 import '../analytics/analytics_screen.dart';
@@ -37,6 +40,8 @@ class _AppShellState extends State<AppShell>
   AppTab _tab = AppTab.home;
   DateTime? _lastBackPressAt;
   bool _showInstallNudge = false;
+  final _settle = SettleSignal();
+  bool _addOpen = false;
 
   /// Drives a fade+scale reveal of whichever tab body just became active
   /// (see [FadeScaleTransition] below). Starts settled at 1 so the first
@@ -51,6 +56,22 @@ class _AppShellState extends State<AppShell>
   void initState() {
     super.initState();
     _checkIosInstallNudge();
+    widgetLaunchUri.addListener(_onWidgetLaunch);
+    _onWidgetLaunch();
+  }
+
+  /// The widget's "+ Add" pill (stax://add) opens Add over Home, through
+  /// [_openAdd] so a save still plays The Settle.
+  void _onWidgetLaunch() {
+    final uri = widgetLaunchUri.value;
+    if (uri == null) return;
+    widgetLaunchUri.value = null;
+    if (uri.scheme != 'stax' || uri.host != 'add') return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_tab != AppTab.home) _selectTab(AppTab.home);
+      _openAdd();
+    });
   }
 
   Future<void> _checkIosInstallNudge() async {
@@ -68,25 +89,41 @@ class _AppShellState extends State<AppShell>
 
   @override
   void dispose() {
+    widgetLaunchUri.removeListener(_onWidgetLaunch);
     _tabFade.dispose();
+    _settle.dispose();
     super.dispose();
   }
 
   void _selectTab(AppTab tab) {
     if (tab == _tab) return;
+    Haptics.selection();
     setState(() => _tab = tab);
     _tabFade
       ..value = 0
       ..forward();
   }
 
+  /// Holds Home on the old month while Add is up; a new save pops `true`
+  /// and plays The Settle, anything else just shows the new values.
   Future<void> _openAdd() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => const AddScreen(),
-        fullscreenDialog: true,
-      ),
-    );
+    // One Add at a time: a widget tap while Add is up must not stack a
+    // second route or release the Settle hold early.
+    if (_addOpen) return;
+    _addOpen = true;
+    Haptics.light();
+    _settle.hold();
+    try {
+      final saved = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => const AddScreen(),
+          fullscreenDialog: true,
+        ),
+      );
+      _settle.release(settle: saved == true);
+    } finally {
+      _addOpen = false;
+    }
   }
 
   /// Off Home, back switches to Home instead of exiting. On Home, back
@@ -132,6 +169,8 @@ class _AppShellState extends State<AppShell>
               HomeScreen(
                 onSeeAllTransactions: () => _selectTab(AppTab.transactions),
                 onOpenAnalytics: () => _selectTab(AppTab.stats),
+                onOpenBudgets: () => _selectTab(AppTab.budget),
+                settle: _settle,
               ),
               const TransactionsScreen(),
               const AnalyticsScreen(),

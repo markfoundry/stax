@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
@@ -29,40 +30,52 @@ class ThisMonthWidgetProvider : HomeWidgetProvider() {
     ) {
         appWidgetIds.forEach { widgetId ->
             val views = RemoteViews(context.packageName, R.layout.widget_this_month).apply {
-                // Tap anywhere on the widget - or the quick-add pill - opens
-                // the app. They're the same action today: there's no
-                // HomeWidget.widgetClicked/initiallyLaunchedFromHomeWidget
-                // listener anywhere in the Dart layer yet to route the pill
-                // to the Add screen specifically, so giving it a distinct
-                // URI here would just be dead plumbing nothing reads.
-                val pendingIntent = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
-                setOnClickPendingIntent(R.id.widget_root, pendingIntent)
-                setOnClickPendingIntent(R.id.quick_add, pendingIntent)
+                // Root opens Home; the pill carries stax://add, which
+                // AppShell routes to Add (see lib/state/widget_launch.dart).
+                // A different data URI keeps the two PendingIntents distinct.
+                setOnClickPendingIntent(
+                    R.id.widget_root,
+                    HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java),
+                )
+                setOnClickPendingIntent(
+                    R.id.quick_add,
+                    HomeWidgetLaunchIntent.getActivity(
+                        context,
+                        MainActivity::class.java,
+                        Uri.parse("stax://add"),
+                    ),
+                )
 
                 setTextViewText(
                     R.id.spent_value,
                     widgetData.getString("spent_this_month_text", "₹0"),
                 )
+                val over = widgetData.getBoolean("over_budget", false)
                 setTextViewText(
                     R.id.spent_vs_budget,
                     widgetData.getString("spent_vs_budget_text", "No budget set"),
                 )
+                setInt(
+                    R.id.spent_vs_budget,
+                    "setTextColor",
+                    context.getColor(if (over) R.color.stax_crit else R.color.stax_ink3),
+                )
+                // Over budget: full crit bar plus an alert icon, not text alone.
                 setProgressBar(
                     R.id.progress_bar,
                     100,
                     widgetData.getInt("budget_progress_pct", 0),
                     false,
                 )
+                setViewVisibility(R.id.progress_bar, if (over) View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.progress_bar_over, if (over) View.VISIBLE else View.GONE)
+                setViewVisibility(R.id.over_icon, if (over) View.VISIBLE else View.GONE)
 
                 setTextViewText(
                     R.id.left_text,
                     widgetData.getString("left_text", "Open Stax to sync"),
                 )
-                setInt(
-                    R.id.left_text,
-                    "setTextColor",
-                    context.overBudgetColor(widgetData.getBoolean("over_budget", false)),
-                )
+                setInt(R.id.left_text, "setTextColor", context.overBudgetColor(over))
 
                 bindCategoryChip(
                     widgetData,

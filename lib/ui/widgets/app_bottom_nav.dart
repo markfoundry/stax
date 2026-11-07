@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/motion.dart';
 import 'pressable_scale.dart';
 
 enum AppTab { home, transactions, stats, budget }
 
 /// Edge-to-edge bottom bar (not a floating pill) with 5 visual slots: Home,
-/// Txns, a flush inline "Add" item with a lime circular +, Stats, Budget.
+/// Activity, a flush inline "Add" item with a lime circular +, Insights,
+/// Budgets.
 /// Add is deliberately NOT a raised/floating FAB - it sits inline with the
 /// other four, just with a filled-circle glyph instead of an outline icon.
 class AppBottomNav extends StatelessWidget {
@@ -43,20 +46,20 @@ class AppBottomNav extends StatelessWidget {
               ),
               _NavItem(
                 icon: Icons.receipt_long_rounded,
-                label: 'Txns',
+                label: 'Activity',
                 selected: currentTab == AppTab.transactions,
                 onTap: () => onTabSelected(AppTab.transactions),
               ),
               _AddNavItem(onTap: onAddTap),
               _NavItem(
                 icon: Icons.bar_chart_rounded,
-                label: 'Stats',
+                label: 'Insights',
                 selected: currentTab == AppTab.stats,
                 onTap: () => onTabSelected(AppTab.stats),
               ),
               _NavItem(
                 icon: Icons.pie_chart_outline_rounded,
-                label: 'Budget',
+                label: 'Budgets',
                 selected: currentTab == AppTab.budget,
                 onTap: () => onTabSelected(AppTab.budget),
               ),
@@ -117,10 +120,36 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-class _AddNavItem extends StatelessWidget {
+/// The lime Add disc pops back on a springPop (the one place a spring may
+/// overshoot: it is an action, not an amount).
+class _AddNavItem extends StatefulWidget {
   final VoidCallback onTap;
 
   const _AddNavItem({required this.onTap});
+
+  @override
+  State<_AddNavItem> createState() => _AddNavItemState();
+}
+
+class _AddNavItemState extends State<_AddNavItem>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pop = AnimationController.unbounded(
+    vsync: this,
+    value: 1,
+  );
+
+  void _onTap() {
+    if (!Motion.reduce(context)) {
+      _pop.animateWith(SpringSimulation(Motion.springPop, 0.82, 1, 0));
+    }
+    widget.onTap();
+  }
+
+  @override
+  void dispose() {
+    _pop.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -130,15 +159,21 @@ class _AddNavItem extends StatelessWidget {
         scale: 0.90,
         child: InkWell(
           key: const ValueKey('nav-add-item'),
-          onTap: onTap,
+          onTap: _onTap,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(color: colors.brand, shape: BoxShape.circle),
-                child: Icon(Icons.add, size: 20, color: colors.brandOn),
+              ScaleTransition(
+                scale: _pop,
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: colors.brand,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.add, size: 20, color: colors.brandOn),
+                ),
               ),
               const SizedBox(height: 3),
               Text(

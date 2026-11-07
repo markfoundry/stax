@@ -12,6 +12,8 @@ import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
+import '../../theme/motion.dart';
+import '../../theme/type.dart';
 import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/budget_ring.dart';
@@ -37,7 +39,10 @@ class BudgetsScreen extends ConsumerWidget {
         (categoriesAsync.isLoading && !categoriesAsync.hasValue);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Budgets')),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        title: const Text('Budgets'),
+      ),
       body: SafeArea(
         child: firstLoad
             ? const Center(child: CircularProgressIndicator())
@@ -320,6 +325,26 @@ class _OverallBudgetContent extends StatelessWidget {
     final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
     final daysLeft = isCurrentMonth ? (daysInMonth - now.day + 1) : daysInMonth;
 
+    final isWarn = !isOver && progress >= 0.8;
+    final ringColor = isOver
+        ? colors.crit
+        : (isWarn ? colors.warn : colors.data);
+    final budgetLabel = formatRupeesCompact(budgetAmount, currency: currency);
+    final days = '$daysLeft day${daysLeft == 1 ? '' : 's'} to go';
+    final (IconData stateIcon, String stateText, Color stateColor) = isOver
+        ? (Icons.error_outline_rounded, 'Budget used up', colors.crit)
+        : isWarn
+        ? (
+            Icons.trending_up_rounded,
+            isCurrentMonth ? 'Close to the limit, $days' : 'Close to the limit',
+            colors.warn,
+          )
+        : (
+            Icons.check_circle_outline_rounded,
+            isCurrentMonth ? 'On track, $days' : 'On track',
+            colors.goodInk,
+          );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -327,38 +352,36 @@ class _OverallBudgetContent extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            BudgetRing(
-              size: 112,
-              strokeWidth: 12,
-              progress: progress,
-              trackColor: colors.dataTrack,
-              progressColor: colors.data,
-              dotColor: colors.brand,
-              haloColor: colors.card,
-              center: Column(
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: progress),
+              duration: Motion.of(context, Motion.sweep),
+              curve: Motion.sweepCurve,
+              builder: (context, shown, center) => RepaintBoundary(
+                child: BudgetRing(
+                  size: 112,
+                  strokeWidth: 12,
+                  progress: shown,
+                  trackColor: colors.dataTrack,
+                  progressColor: ringColor,
+                  dotColor: colors.brand,
+                  haloColor: colors.card,
+                  center: center!,
+                ),
+              ),
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.arrow_upward_rounded,
-                    size: 13,
-                    color: colors.ink3,
-                  ),
                   Text(
-                    '${(progress * 100).round()}%',
-                    style: TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w800,
-                      color: colors.brand,
+                    '${(spent * 100 / budgetAmount).round()}%',
+                    style: tabularFigures(
+                      AppType.section.copyWith(
+                        color: isOver ? colors.crit : colors.ink,
+                      ),
                     ),
                   ),
                   Text(
-                    'USED',
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.4,
-                      color: colors.ink3,
-                    ),
+                    'used',
+                    style: AppType.caption.copyWith(color: colors.ink3),
                   ),
                 ],
               ),
@@ -368,47 +391,67 @@ class _OverallBudgetContent extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    formatRupees(
-                      (spent - budgetAmount).abs(),
-                      currency: currency,
-                    ),
-                    style: tabularFigures(
-                      TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: colors.ink,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      isOver
+                          ? '${formatRupees(spent - budgetAmount, currency: currency)} over'
+                          : formatRupees(
+                              budgetAmount - spent,
+                              currency: currency,
+                            ),
+                      maxLines: 1,
+                      style: tabularFigures(
+                        AppType.section.copyWith(
+                          color: isOver ? colors.crit : colors.ink,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 3),
                   Text(
                     isOver
-                        ? 'over ${formatRupeesCompact(budgetAmount, currency: currency)} budget'
-                        : 'left of ${formatRupeesCompact(budgetAmount, currency: currency)}',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: colors.ink3,
-                    ),
+                        ? 'past the $budgetLabel budget'
+                        : 'left of $budgetLabel',
+                    style: AppType.secondary.copyWith(color: colors.ink2),
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    isOver
-                        ? 'Over budget'
-                        : (isCurrentMonth
-                              ? 'On track · $daysLeft days to go'
-                              : 'On track'),
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: isOver ? colors.crit : colors.goodInk,
-                    ),
+                  _StateLine(
+                    icon: stateIcon,
+                    text: stateText,
+                    color: stateColor,
                   ),
                 ],
               ),
             ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+/// A state is always an icon plus words, never color alone.
+class _StateLine extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final Color color;
+
+  const _StateLine({
+    required this.icon,
+    required this.text,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(text, style: AppType.caption.copyWith(color: color)),
         ),
       ],
     );
@@ -447,19 +490,23 @@ class _CategoryBudgetRow extends StatelessWidget {
         : (isWarn ? colors.warn : visual.color);
     final figColor = isOver ? colors.crit : colors.ink2;
 
-    final String note;
-    final Color noteColor;
-    if (isOver) {
-      note =
-          'Over by ${formatRupees(budget.spentPaise - budget.budgetedPaise, currency: currency)}';
-      noteColor = colors.crit;
-    } else if (isWarn) {
-      note = '${(fraction * 100).round()}% used — watch it';
-      noteColor = colors.warn;
-    } else {
-      note = '${formatRupees(budget.remainingPaise, currency: currency)} left';
-      noteColor = colors.ink3;
-    }
+    final (IconData? noteIcon, String note, Color noteColor) = isOver
+        ? (
+            Icons.error_outline_rounded,
+            '${formatRupees(budget.spentPaise - budget.budgetedPaise, currency: currency)} over',
+            colors.crit,
+          )
+        : isWarn
+        ? (
+            Icons.trending_up_rounded,
+            '${(fraction * 100).round()}% used, watch it',
+            colors.warn,
+          )
+        : (
+            null,
+            '${formatRupees(budget.remainingPaise, currency: currency)} left',
+            colors.ink3,
+          );
 
     return PressableScale(
       child: Material(
@@ -513,14 +560,12 @@ class _CategoryBudgetRow extends StatelessWidget {
                 trackColor: colors.card2,
               ),
               const SizedBox(height: 6),
-              Text(
-                note,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: noteColor,
-                ),
-              ),
+              noteIcon == null
+                  ? Text(
+                      note,
+                      style: AppType.caption.copyWith(color: noteColor),
+                    )
+                  : _StateLine(icon: noteIcon, text: note, color: noteColor),
             ],
           ),
         ),

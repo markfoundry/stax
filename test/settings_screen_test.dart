@@ -19,7 +19,7 @@ void main() {
   tearDown(() => db.close());
 
   Future<void> pumpSettingsScreen(WidgetTester tester) async {
-    // The Preferences group (Profile/Currency/Theme/Month start/Categories/
+    // The Preferences group (Profile/Currency/Theme/Categories/
     // Recurring) plus Data now runs past the default 800x600 test surface,
     // pushing "Erase all data" below the fold - taller viewport so it's
     // reachable without a scroll in the test itself.
@@ -107,6 +107,16 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(await db.transactionRepository.getAll(), hasLength(1));
+
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('hides the unwired Month start row', (tester) async {
+    db = openTestDatabase(seed: true);
+    await pumpSettingsScreen(tester);
+
+    expect(find.text('Theme'), findsOneWidget);
+    expect(find.text('Month start'), findsNothing);
 
     await drainPendingTimers(tester);
   });

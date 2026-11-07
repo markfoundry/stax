@@ -9,6 +9,7 @@ import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/type.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/currency_picker_sheet.dart';
 import '../../widgets/pressable_scale.dart';
@@ -33,7 +34,6 @@ class SettingsScreen extends ConsumerWidget {
     final recurringAsync = ref.watch(recurringRulesProvider);
     final activeRecurring = recurringAsync.value?.where((r) => r.active).length;
     final displayName = settings?.displayName?.trim();
-    final monthStartDay = settings?.monthStartDay ?? 1;
     final budgetAlertsEnabled = settings?.budgetAlertsEnabled ?? true;
     final billRemindersEnabled = settings?.billRemindersEnabled ?? true;
     final billReminderLeadDays = settings?.billReminderLeadDays ?? 1;
@@ -68,13 +68,6 @@ class SettingsScreen extends ConsumerWidget {
                   label: 'Theme',
                   value: _themeLabel(themeMode),
                   onTap: () => _showThemeSheet(context, ref, themeMode),
-                ),
-                _SettingsTile(
-                  icon: Icons.calendar_month_outlined,
-                  label: 'Month start',
-                  value: _ordinal(monthStartDay),
-                  onTap: () =>
-                      _showMonthStartSheet(context, ref, monthStartDay),
                 ),
                 _SettingsTile(
                   icon: Icons.category_outlined,
@@ -282,75 +275,6 @@ Future<void> _pickCurrency(
   await ref.read(settingsControllerProvider).updateCurrencyCode(picked.code);
 }
 
-/// 1st-28th only - restricting to days every month actually has keeps the
-/// picker simple and avoids "30th doesn't exist in February" edge cases.
-/// Stored for later use; today's month boundaries (Analytics/Budgets/Home)
-/// are still fixed to the calendar month regardless of this setting.
-void _showMonthStartSheet(BuildContext context, WidgetRef ref, int current) {
-  showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (sheetContext) {
-      final colors = sheetContext.colors;
-      return SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Month starts on',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: colors.ink,
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (var day = 1; day <= 28; day++)
-                    _DayChip(
-                      day: day,
-                      selected: day == current,
-                      onTap: () {
-                        ref
-                            .read(settingsControllerProvider)
-                            .updateMonthStartDay(day);
-                        Navigator.of(sheetContext).pop();
-                      },
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    },
-  );
-}
-
-String _ordinal(int day) {
-  if (day >= 11 && day <= 13) return '${day}th';
-  switch (day % 10) {
-    case 1:
-      return '${day}st';
-    case 2:
-      return '${day}nd';
-    case 3:
-      return '${day}rd';
-    default:
-      return '${day}th';
-  }
-}
-
 String _leadDaysLabel(int days) {
   if (days <= 0) return 'On the day';
   return '$days day${days == 1 ? '' : 's'} before';
@@ -473,13 +397,8 @@ class _SettingsGroup extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(left: 4, bottom: 8),
             child: Text(
-              header.toUpperCase(),
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-                color: colors.ink3,
-              ),
+              header,
+              style: AppType.caption.copyWith(color: colors.ink3),
             ),
           ),
           Container(
@@ -632,7 +551,7 @@ class _SettingsSwitchTile extends StatelessWidget {
 }
 
 // Hardcoded to match pubspec.yaml's version: field - bump both together.
-const _appVersion = '1.0.0';
+const _appVersion = '1.1.0';
 
 Future<void> _openCreatorProfile() => launchUrl(
   Uri.parse('https://github.com/Priyans-hu'),

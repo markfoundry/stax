@@ -10,6 +10,8 @@ import '../ui/utils/currency.dart';
 class HomeWidgetService {
   const HomeWidgetService();
 
+  void listenForLaunches(void Function(Uri uri) onUri) {}
+
   Future<void> sync({
     required TransactionRepository transactionRepository,
     required BudgetRepository budgetRepository,

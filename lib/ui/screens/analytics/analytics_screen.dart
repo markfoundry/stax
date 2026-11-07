@@ -10,9 +10,11 @@ import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
+import '../../theme/type.dart';
 import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/calendar_heatmap.dart';
+import '../../widgets/category_donut.dart';
 import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/pressable_scale.dart';
@@ -48,7 +50,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final hasNoDataAtAll = allAsync.hasValue && allAsync.value!.isEmpty;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Analytics')),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        title: const Text('Insights'),
+      ),
       body: SafeArea(
         child: hasNoDataAtAll
             ? const Center(
@@ -261,14 +266,9 @@ class _TrendCard extends ConsumerWidget {
           children: [
             Text(
               type == TransactionType.expense
-                  ? 'MONTHLY SPEND'
-                  : 'MONTHLY INCOME',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.4,
-                color: colors.ink3,
-              ),
+                  ? 'Monthly spend'
+                  : 'Monthly income',
+              style: AppType.caption.copyWith(color: colors.ink3),
             ),
             _TrendBars(months: months, currency: currency),
           ],
@@ -348,10 +348,12 @@ class _TrendBar extends StatelessWidget {
               ? Center(
                   child: Text(
                     formatRupeesCompact(month.totalPaise, currency: currency),
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                      color: colors.ink,
+                    style: tabularFigures(
+                      TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: colors.ink,
+                      ),
                     ),
                   ),
                 )
@@ -361,9 +363,8 @@ class _TrendBar extends StatelessWidget {
           height: barHeight,
           margin: const EdgeInsets.symmetric(horizontal: 3),
           decoration: BoxDecoration(
-            color: isCurrent
-                ? colors.brand
-                : colors.data.withValues(alpha: 0.42),
+            // Trend bars are data (indigo); lime stays for actions only.
+            color: isCurrent ? colors.data : colors.dataPast,
             borderRadius: const BorderRadius.only(
               topLeft: Radius.circular(6),
               topRight: Radius.circular(6),
@@ -377,8 +378,8 @@ class _TrendBar extends StatelessWidget {
           monthShortName(month.month),
           style: TextStyle(
             fontSize: 11,
-            fontWeight: isCurrent ? FontWeight.w800 : FontWeight.w600,
-            color: isCurrent ? colors.brand : colors.ink3,
+            fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w600,
+            color: isCurrent ? colors.ink : colors.ink3,
           ),
         ),
       ],
@@ -472,15 +473,7 @@ class _StatTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label.toUpperCase(),
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.4,
-              color: colors.ink3,
-            ),
-          ),
+          Text(label, style: AppType.caption.copyWith(color: colors.ink3)),
           const SizedBox(height: 4),
           Text(
             value,
@@ -526,7 +519,7 @@ class _SectionHeader extends StatelessWidget {
               TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
-                color: colors.brand,
+                color: colors.ink2,
               ),
             ),
           ),
@@ -567,8 +560,15 @@ class _CategoryBreakdownCard extends ConsumerWidget {
             ),
           ),
         ),
-        data: (spend) =>
+        data: (spend) => Column(
+          children: [
+            if (spend.isNotEmpty) ...[
+              CategoryDonutCard(spend: spend, currency: currency),
+              const SizedBox(height: 12),
+            ],
             _CategoryBars(rows: spend, colors: colors, currency: currency),
+          ],
+        ),
       );
     }
 

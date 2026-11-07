@@ -7,9 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/enums.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/ui/screens/budgets/budgets_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
+import 'package:stax/ui/utils/formatters.dart';
 
 import 'test_utils.dart';
 
@@ -92,6 +94,43 @@ void main() {
     expect(await db.budgetRepository.getAll(), isEmpty);
     expect(find.text('No overall budget yet'), findsOneWidget);
 
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('over budget reads as crit icon plus "X over" words', (
+    tester,
+  ) async {
+    db = openTestDatabase();
+    final now = DateTime.now();
+    final foodId = await db.categoryRepository.create(
+      CategoriesCompanion.insert(
+        name: 'Food',
+        color: '#FF7043',
+        icon: 'restaurant',
+        kind: CategoryKind.expense,
+      ),
+    );
+    await db.budgetRepository.create(
+      BudgetsCompanion.insert(
+        amountPaise: 100000,
+        periodStart: DateTime(now.year, now.month),
+      ),
+    );
+    await db.transactionRepository.create(
+      TransactionsCompanion.insert(
+        amountPaise: 150000,
+        type: TransactionType.expense,
+        categoryId: foodId,
+        occurredAt: DateTime(now.year, now.month, 1, 0, 1),
+      ),
+    );
+
+    await pumpBudgetsScreen(tester);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('${formatRupees(50000)} over'), findsOneWidget);
+    expect(find.text('Budget used up'), findsOneWidget);
+    expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
     await drainPendingTimers(tester);
   });
 }

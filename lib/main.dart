@@ -14,6 +14,7 @@ import 'package:stax/services/receipt_scan/share_intent_service.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/state/settings_providers.dart';
 import 'package:stax/state/transaction_providers.dart';
+import 'package:stax/state/widget_launch.dart';
 import 'package:stax/ui/screens/onboarding/onboarding_screen.dart';
 import 'package:stax/ui/screens/shell/app_shell.dart';
 import 'package:stax/ui/theme/app_theme.dart';
@@ -22,7 +23,6 @@ import 'package:stax/ui/utils/currency.dart';
 /// Shared with [ShareIntentService] so it can push a prefilled Add screen
 /// on a share intent without needing a BuildContext of its own.
 final _navigatorKey = GlobalKey<NavigatorState>();
-
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -56,9 +56,16 @@ Future<void> main() async {
   // observer in the app - it needs a WidgetRef, which isn't available out
   // here before the ProviderScope exists.
 
+  // Seeds the theme from the saved row so a light-mode user never sees a
+  // dark first frame while settingsProvider's stream warms up.
+  final themeMode = await readSavedThemeMode(db);
+
   runApp(
     ProviderScope(
-      overrides: [databaseProvider.overrideWithValue(db)],
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        initialThemeModeProvider.overrideWithValue(themeMode),
+      ],
       child: const StaxApp(),
     ),
   );
@@ -68,6 +75,13 @@ Future<void> main() async {
   // Add screen. See ShareIntentService for cold vs warm start handling.
   // Skipped on web - there's no OS share sheet to have been opened from.
   if (!kIsWeb) unawaited(ShareIntentService(_navigatorKey).start());
+
+  // Home-widget taps (the "+ Add" pill sends stax://add); AppShell routes them.
+  if (!kIsWeb) {
+    const HomeWidgetService().listenForLaunches(
+      (uri) => widgetLaunchUri.value = uri,
+    );
+  }
 }
 
 /// Reads the persisted currency directly off [db] (no ProviderScope exists
@@ -152,8 +166,7 @@ class StaxApp extends ConsumerStatefulWidget {
 /// the common case (app backgrounded overnight, foregrounded the next
 /// day), and [_scheduleMidnightTick] catches an app left open across
 /// midnight, which never fires a lifecycle event at all.
-class _StaxAppState extends ConsumerState<StaxApp>
-    with WidgetsBindingObserver {
+class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
   Timer? _midnightTimer;
 
   @override
@@ -187,7 +200,8 @@ class _StaxAppState extends ConsumerState<StaxApp>
     _midnightTimer?.cancel();
     final now = DateTime.now();
     final nextMidnight = DateTime(now.year, now.month, now.day + 1);
-    final untilMidnight = nextMidnight.difference(now) + const Duration(seconds: 1);
+    final untilMidnight =
+        nextMidnight.difference(now) + const Duration(seconds: 1);
     _midnightTimer = Timer(untilMidnight, () {
       _onClockMoved();
       _scheduleMidnightTick();
@@ -294,9 +308,8 @@ class _StaxAppState extends ConsumerState<StaxApp>
       );
     });
 
-    // Dark-first per design/wireframes-v3.html: themeModeProvider defaults
-    // to ThemeMode.dark, and Settings > Theme is what lets the user pick
-    // System/Light/Dark from there.
+    // Dark-first: themeModeProvider falls back to the theme main() read off
+    // the settings row (dark on a fresh install) until settings load.
     final themeMode = ref.watch(themeModeProvider);
     return MaterialApp(
       title: 'Stax',
@@ -478,8 +491,39 @@ Future<void> _seedDevData(AppDatabase db) async {
     occurredAt: DateTime(now.year, now.month, 1, 9, 0),
   );
 
+  // Five past months of spend and salary, so the Insights trend is real.
+  const pastSpendRupees = [41000, 52000, 31000, 44000, 38000];
+  const pastCategories = [
+    'Bills',
+    'Groceries',
+    'Food & Dining',
+    'Shopping',
+    'Transport',
+  ];
+  final history = <TransactionsCompanion>[
+    for (var m = 1; m <= pastSpendRupees.length; m++) ...[
+      for (var i = 0; i < pastCategories.length; i++)
+        TransactionsCompanion.insert(
+          // Weights 5..1 over 15 split the month's total across categories.
+          amountPaise: pastSpendRupees[m - 1] * 100 * (5 - i) ~/ 15,
+          type: TransactionType.expense,
+          categoryId: categoryNamed(pastCategories[i]).id,
+          accountId: Value(accountNamed('Card')),
+          occurredAt: DateTime(now.year, now.month - m, 3 + i * 5, 12),
+        ),
+      TransactionsCompanion.insert(
+        amountPaise: 6500000,
+        type: TransactionType.income,
+        categoryId: categoryNamed('Income').id,
+        accountId: Value(accountNamed('Bank')),
+        payee: const Value('Salary'),
+        occurredAt: DateTime(now.year, now.month - m, 1, 9),
+      ),
+    ],
+  ];
+
   await db.batch((batch) {
-    batch.insertAll(db.transactions, [...expenses, income]);
+    batch.insertAll(db.transactions, [...expenses, income, ...history]);
   });
 
   final currentMonthStart = DateTime(now.year, now.month, 1);

@@ -52,10 +52,10 @@ void main() {
     // greeting rather than any hardcoded name.
     expect(find.text('Hi there'), findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Txns'), findsOneWidget);
+    expect(find.text('Activity'), findsOneWidget);
     expect(find.text('Add'), findsOneWidget);
-    expect(find.text('Stats'), findsOneWidget);
-    expect(find.text('Budget'), findsOneWidget);
+    expect(find.text('Insights'), findsOneWidget);
+    expect(find.text('Budgets'), findsOneWidget);
     // IndexedStack builds every tab, so both Home's and Transactions' own
     // (deliberately different) empty-state copy are on-tree at once.
     // Only Home is "onstage" per IndexedStack's own debugVisitOnstageChildren
