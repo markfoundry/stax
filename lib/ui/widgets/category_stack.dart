@@ -90,8 +90,8 @@ int _order(String name) {
   return keys.length;
 }
 
-/// The Home "Stack": one column of rounded slabs, height = spend, scaled to
-/// max(spend, budget) with a dashed budget ceiling, next to a 48dp legend
+/// The Home "Stack": one column of rounded slabs, height = spend, with a
+/// dashed budget ceiling once spend nears the budget, next to a 48dp legend
 /// row per slab (top row = top slab). Slabs grow bottom-up on first build
 /// and tween to new heights when the data changes.
 class CategoryStack extends StatefulWidget {
@@ -123,8 +123,14 @@ class _CategoryStackState extends State<CategoryStack>
   Map<String, double> _from = const {};
   double _fromMax = 0;
 
-  int get _total => widget.slabs.fold<int>(0, (sum, s) => sum + s.paise);
-  double get _max => math.max(_total, widget.budget ?? 0).toDouble();
+  /// The column fills with spend; once spend reaches 80% of the budget the
+  /// ceiling joins the scale, so the headroom up to the line shows.
+  static double _scale(CategoryStack w) {
+    final total = w.slabs.fold<int>(0, (sum, s) => sum + s.paise);
+    final budget = w.budget ?? 0;
+    final near = budget > 0 && total >= budget * 0.8;
+    return (near ? math.max(total, budget) : total).toDouble();
+  }
 
   @override
   void didChangeDependencies() {
@@ -153,7 +159,7 @@ class _CategoryStackState extends State<CategoryStack>
         ].any((d) => d);
     if (!changed) return;
     // Hold every slab where it is now and tween only what moved.
-    final shown = _shown(old.slabs, _fromMaxFor(old));
+    final shown = _shown(old.slabs, _scale(old));
     _from = {
       for (var i = 0; i < old.slabs.length; i++)
         old.slabs[i].label: shown.$1[i],
@@ -166,10 +172,6 @@ class _CategoryStackState extends State<CategoryStack>
     );
     _c.forward(from: 0);
   }
-
-  double _fromMaxFor(CategoryStack w) => math
-      .max(w.slabs.fold<int>(0, (s, e) => s + e.paise), w.budget ?? 0)
-      .toDouble();
 
   /// Displayed (values, scale max) at the controller's current value.
   (List<double>, double) _shown(List<StackSlab> slabs, double targetMax) {
@@ -224,7 +226,7 @@ class _CategoryStackState extends State<CategoryStack>
             child: AnimatedBuilder(
               animation: _c,
               builder: (context, _) {
-                final (values, max) = _shown(slabs, _max);
+                final (values, max) = _shown(slabs, _scale(widget));
                 return CustomPaint(
                   size: Size(CategoryStack._columnWidth, height),
                   painter: _StackPainter(
@@ -373,7 +375,7 @@ class _StackPainter extends CustomPainter {
     }
 
     final b = budget;
-    if (b == null || b <= 0) return;
+    if (b == null || b <= 0 || b > max) return;
     final cy = (h - b / max * h).clamp(1.0, h - 1);
     final dash = Paint()
       ..color = ceiling
