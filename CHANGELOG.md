@@ -27,7 +27,7 @@ Visual, motion and honesty pass. No schema change; existing data is fully compat
 - Budgets rings use the new tokens; over budget reads "X over" in red with an icon.
 - Home-screen widgets use the new text and state colors. On This Month (4x2) the "+" pill opens
   Add directly and the category dots use the app palette.
-- Labels are sentence case (Insights, Add); no ALL-CAPS captions.
+- Labels on Insights, Add and Settings are sentence case instead of ALL-CAPS.
 - The saved theme paints on the first frame (no dark flash for light-theme users).
 
 ### Fixed
