@@ -30,47 +30,58 @@ class StackSlab {
 
 const kEverythingElse = 'Everything else';
 
-/// Bottom-up slabs: the top [keep] categories by spend in the fixed palette
-/// order (Shopping, Food, Health, Bills, Transport, Groceries, then the rest
-/// by spend), plus one neutral "Everything else" on top. Colors come only
-/// from the category palette, never from a state role.
+/// Bottom-up slabs: the top [keep] hued categories by spend in the fixed
+/// palette order (Shopping, Food, Health, Bills, Transport, Groceries, then
+/// the rest by spend), plus one neutral "Everything else" on top. Neutral
+/// categories (Other, Entertainment) fold into it so only one gray slab
+/// shows. Colors come only from the category palette, never a state role.
 List<StackSlab> stackSlabs(
   List<CategorySpend> spend,
   StaxColors colors, {
   int keep = 6,
 }) {
-  final ranked = [
-    for (final s in spend)
-      if (s.totalPaise > 0) s,
-  ]..sort((a, b) => b.totalPaise.compareTo(a.totalPaise));
-  final kept = ranked.take(keep).toList()
-    ..sort((a, b) {
-      final byOrder = _order(a.categoryName).compareTo(_order(b.categoryName));
-      return byOrder != 0 ? byOrder : b.totalPaise.compareTo(a.totalPaise);
-    });
-  final rest = ranked.skip(keep).fold<int>(0, (sum, s) => sum + s.totalPaise);
-  StackSlab slab(CategorySpend s) {
+  final neutral = colors.categories.other;
+  final hued = <(CategorySpend, CategoryVisual)>[];
+  var rest = 0;
+  for (final s in spend) {
+    if (s.totalPaise <= 0) continue;
     final v = categoryVisualForNameAndColor(
       s.categoryName,
       s.categoryColor,
       colors,
     );
-    return StackSlab(
-      label: s.categoryName,
-      paise: s.totalPaise,
-      color: v.color,
-      icon: v.icon,
-    );
+    if (v.color == neutral) {
+      rest += s.totalPaise;
+    } else {
+      hued.add((s, v));
+    }
   }
+  hued.sort((a, b) => b.$1.totalPaise.compareTo(a.$1.totalPaise));
+  rest += hued.skip(keep).fold<int>(0, (sum, e) => sum + e.$1.totalPaise);
+  final kept = hued.take(keep).toList()
+    ..sort((a, b) {
+      final byOrder = _order(
+        a.$1.categoryName,
+      ).compareTo(_order(b.$1.categoryName));
+      return byOrder != 0
+          ? byOrder
+          : b.$1.totalPaise.compareTo(a.$1.totalPaise);
+    });
 
   return [
-    for (final s in kept) slab(s),
+    for (final (s, v) in kept)
+      StackSlab(
+        label: s.categoryName,
+        paise: s.totalPaise,
+        color: v.color,
+        icon: v.icon,
+      ),
     if (rest > 0)
       StackSlab(
         label: kEverythingElse,
         paise: rest,
-        // An opaque neutral apart from Other's ink3, >= 3:1 on the track.
-        color: colors.ink2,
+        // The one neutral slab; ink3 passes 4.5:1 on the card2 track.
+        color: colors.ink3,
         icon: Icons.more_horiz_rounded,
       ),
   ];

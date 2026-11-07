@@ -46,7 +46,17 @@ void main() {
       expect(slabs, hasLength(7));
       expect(slabs.last.label, kEverythingElse);
       expect(slabs.last.paise, 50000);
-      expect(slabs.last.color, colors.ink2);
+      expect(slabs.last.color, colors.ink3);
+    });
+
+    test('neutral Other folds into Everything else', () {
+      final folded = stackSlabs([
+        _cs('Food', 800000),
+        _cs('Other', 300000),
+        _cs('Shopping', 200000),
+      ], colors);
+      expect(folded.map((s) => s.label), ['Shopping', 'Food', kEverythingElse]);
+      expect(folded.last.paise, 300000);
     });
 
     test('orders bottom-up by the fixed palette, custom after', () {
