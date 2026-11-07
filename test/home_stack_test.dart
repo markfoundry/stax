@@ -46,7 +46,7 @@ void main() {
       expect(slabs, hasLength(7));
       expect(slabs.last.label, kEverythingElse);
       expect(slabs.last.paise, 50000);
-      expect(slabs.last.color, colors.categories.other);
+      expect(slabs.last.color, colors.categories.other.withValues(alpha: 0.5));
     });
 
     test('orders bottom-up by the fixed palette, custom after', () {

@@ -68,7 +68,8 @@ List<StackSlab> stackSlabs(
       StackSlab(
         label: kEverythingElse,
         paise: rest,
-        color: colors.categories.other,
+        // Lighter than a neutral category so the two never read as one.
+        color: colors.categories.other.withValues(alpha: 0.5),
         icon: Icons.more_horiz_rounded,
       ),
   ];
