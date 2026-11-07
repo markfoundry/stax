@@ -50,7 +50,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final hasNoDataAtAll = allAsync.hasValue && allAsync.value!.isEmpty;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Insights')),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        title: const Text('Insights'),
+      ),
       body: SafeArea(
         child: hasNoDataAtAll
             ? const Center(
@@ -472,10 +475,7 @@ class _StatTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: AppType.caption.copyWith(color: colors.ink3),
-          ),
+          Text(label, style: AppType.caption.copyWith(color: colors.ink3)),
           const SizedBox(height: 4),
           Text(
             value,

@@ -39,7 +39,10 @@ class BudgetsScreen extends ConsumerWidget {
         (categoriesAsync.isLoading && !categoriesAsync.hasValue);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Budgets')),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        title: const Text('Budgets'),
+      ),
       body: SafeArea(
         child: firstLoad
             ? const Center(child: CircularProgressIndicator())
