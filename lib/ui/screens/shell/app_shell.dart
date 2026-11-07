@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stax/services/web_utils.dart';
 
+import '../../../state/settle_signal.dart';
+import '../../theme/motion.dart';
 import '../../widgets/app_bottom_nav.dart';
 import '../add/add_screen.dart';
 import '../analytics/analytics_screen.dart';
@@ -37,6 +39,7 @@ class _AppShellState extends State<AppShell>
   AppTab _tab = AppTab.home;
   DateTime? _lastBackPressAt;
   bool _showInstallNudge = false;
+  final _settle = SettleSignal();
 
   /// Drives a fade+scale reveal of whichever tab body just became active
   /// (see [FadeScaleTransition] below). Starts settled at 1 so the first
@@ -69,24 +72,31 @@ class _AppShellState extends State<AppShell>
   @override
   void dispose() {
     _tabFade.dispose();
+    _settle.dispose();
     super.dispose();
   }
 
   void _selectTab(AppTab tab) {
     if (tab == _tab) return;
+    Haptics.selection();
     setState(() => _tab = tab);
     _tabFade
       ..value = 0
       ..forward();
   }
 
+  /// Holds Home on the old month while Add is up; a new save pops `true`
+  /// and plays The Settle, anything else just shows the new values.
   Future<void> _openAdd() async {
-    await Navigator.of(context).push<void>(
+    Haptics.light();
+    _settle.hold();
+    final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => const AddScreen(),
         fullscreenDialog: true,
       ),
     );
+    _settle.release(settle: saved == true);
   }
 
   /// Off Home, back switches to Home instead of exiting. On Home, back
@@ -133,6 +143,7 @@ class _AppShellState extends State<AppShell>
                 onSeeAllTransactions: () => _selectTab(AppTab.transactions),
                 onOpenAnalytics: () => _selectTab(AppTab.stats),
                 onOpenBudgets: () => _selectTab(AppTab.budget),
+                settle: _settle,
               ),
               const TransactionsScreen(),
               const AnalyticsScreen(),

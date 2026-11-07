@@ -5,21 +5,27 @@ import 'package:stax/data/local/enums.dart';
 import 'package:stax/data/local/models/query_results.dart';
 
 import '../../../state/settings_providers.dart';
+import '../../../state/settle_signal.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
+import '../../theme/motion.dart';
 import '../../theme/type.dart';
 import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../utils/pace.dart';
 import '../../widgets/budget_ring.dart';
 import '../../widgets/category_donut.dart';
+import '../../widgets/category_stack.dart';
 import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/pressable_scale.dart';
 import '../goals/goals_screen.dart';
 import '../profile/profile_screen.dart';
 import '../settings/settings_screen.dart';
+
+/// Stack on Home (M4). False falls back to the donut card.
+const kHomeStack = true;
 
 class HomeScreen extends ConsumerWidget {
   /// Wired by [AppShell] so "See all"/"Details" can switch tabs instead of
@@ -28,11 +34,15 @@ class HomeScreen extends ConsumerWidget {
   final VoidCallback? onOpenAnalytics;
   final VoidCallback? onOpenBudgets;
 
+  /// Held by [AppShell] around the Add route; plays The Settle on release.
+  final SettleSignal? settle;
+
   const HomeScreen({
     super.key,
     this.onSeeAllTransactions,
     this.onOpenAnalytics,
     this.onOpenBudgets,
+    this.settle,
   });
 
   @override
@@ -49,13 +59,17 @@ class HomeScreen extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                 children: [
-                  _HeroCard(month: month, onSetBudget: onOpenBudgets),
+                  _HeroCard(
+                    month: month,
+                    onSetBudget: onOpenBudgets,
+                    settle: settle,
+                  ),
                   _SectionHeader(
                     title: 'Where it went',
                     action: 'Details',
                     onTap: onOpenAnalytics,
                   ),
-                  _DonutCard(month: month),
+                  _StackCard(month: month, settle: settle),
                   _SectionHeader(
                     title: 'Recent',
                     action: 'See all',
@@ -238,8 +252,9 @@ class _SectionHeader extends StatelessWidget {
 class _HeroCard extends ConsumerWidget {
   final MonthKey month;
   final VoidCallback? onSetBudget;
+  final SettleSignal? settle;
 
-  const _HeroCard({required this.month, this.onSetBudget});
+  const _HeroCard({required this.month, this.onSetBudget, this.settle});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -282,25 +297,71 @@ class _HeroCard extends ConsumerWidget {
               height: 300,
               child: Center(child: CircularProgressIndicator()),
             )
-          : _HeroCardContent(
-              month: month,
-              spent: spentAsync.value ?? 0,
-              income: incomeAsync.value ?? 0,
-              budgets: budgetsAsync.value ?? const <BudgetVsSpent>[],
-              currency: currency,
-              onSetBudget: onSetBudget,
+          : _Held<(int, int)>(
+              signal: settle,
+              value: (spentAsync.value ?? 0, incomeAsync.value ?? 0),
+              builder: (v) => _HeroCardContent(
+                month: month,
+                spent: v.$1,
+                income: v.$2,
+                budgets: budgetsAsync.value ?? const <BudgetVsSpent>[],
+                currency: currency,
+                onSetBudget: onSetBudget,
+                settle: settle,
+              ),
             ),
     );
   }
 }
 
-class _HeroCardContent extends StatelessWidget {
+/// Freezes [value] while [signal] holds, so Home keeps the old month on
+/// screen behind the Add route until the settle plays.
+class _Held<T> extends StatefulWidget {
+  final SettleSignal? signal;
+  final T value;
+  final Widget Function(T value) builder;
+
+  const _Held({
+    required this.signal,
+    required this.value,
+    required this.builder,
+  });
+
+  @override
+  State<_Held<T>> createState() => _HeldState<T>();
+}
+
+class _HeldState<T> extends State<_Held<T>> {
+  late T _shown = widget.value;
+
+  @override
+  Widget build(BuildContext context) {
+    final signal = widget.signal;
+    if (signal == null) return widget.builder(widget.value);
+    return ListenableBuilder(
+      listenable: signal,
+      builder: (context, _) {
+        if (!signal.holding) _shown = widget.value;
+        return widget.builder(_shown);
+      },
+    );
+  }
+}
+
+int _overallBudget(List<BudgetVsSpent> budgets) =>
+    budgets.where((b) => b.categoryId == null).firstOrNull?.budgetedPaise ?? 0;
+
+/// The hero, driven by one controller: the ring sweeps in on first build;
+/// on a settle the figure rolls old to new (roll, 450ms) while the ring
+/// sweeps (sweep, 800ms). A tap ends it; reduced motion jumps.
+class _HeroCardContent extends StatefulWidget {
   final MonthKey month;
   final int spent;
   final int income;
   final List<BudgetVsSpent> budgets;
   final Currency currency;
   final VoidCallback? onSetBudget;
+  final SettleSignal? settle;
 
   const _HeroCardContent({
     required this.month,
@@ -309,16 +370,125 @@ class _HeroCardContent extends StatelessWidget {
     required this.budgets,
     required this.currency,
     this.onSetBudget,
+    this.settle,
   });
 
   @override
+  State<_HeroCardContent> createState() => _HeroCardContentState();
+}
+
+class _HeroCardContentState extends State<_HeroCardContent>
+    with SingleTickerProviderStateMixin {
+  static const _rollInterval = Interval(0, 450 / 800, curve: Motion.rollCurve);
+
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: Motion.sweep,
+  )..addStatusListener(_onStatus);
+  bool _started = false;
+  late int _plays = widget.settle?.plays ?? 0;
+
+  /// Settle start values; null = entrance (ring only, figure final).
+  int? _fromSpent;
+  int _fromIncome = 0;
+  bool _crossed = false;
+
+  double _used(int spent) {
+    final budget = _overallBudget(widget.budgets);
+    return budget > 0 ? (spent / budget).clamp(0.0, 1.0) : 0;
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && _crossed) {
+      _crossed = false;
+      Haptics.warning();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (Motion.reduce(context)) {
+      _c.value = 1;
+    } else {
+      _c.forward();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_HeroCardContent old) {
+    super.didUpdateWidget(old);
+    final plays = widget.settle?.plays ?? 0;
+    if (plays == _plays) return;
+    _plays = plays;
+    _fromSpent = old.spent;
+    _fromIncome = old.income;
+    final budget = _overallBudget(widget.budgets);
+    bool past(int spent, double f) => budget > 0 && spent >= budget * f;
+    _crossed = [
+      0.8,
+      1.0,
+    ].any((f) => !past(old.spent, f) && past(widget.spent, f));
+    if (Motion.reduce(context)) {
+      _c.value = 1;
+      _onStatus(AnimationStatus.completed);
+    } else {
+      _c.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (_) {
+        if (_c.isAnimating) _c.value = 1;
+      },
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) {
+          final t = _c.value;
+          final from = _fromSpent;
+          int roll(int a, int b) =>
+              (a + (b - a) * _rollInterval.transform(t)).round();
+          final ringFrom = from == null ? 0.0 : _used(from);
+          return _buildHero(
+            context,
+            shownSpent: from == null ? widget.spent : roll(from, widget.spent),
+            shownIncome: from == null
+                ? widget.income
+                : roll(_fromIncome, widget.income),
+            ring:
+                ringFrom +
+                (_used(widget.spent) - ringFrom) *
+                    Motion.sweepCurve.transform(t),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildHero(
+    BuildContext context, {
+    required int shownSpent,
+    required int shownIncome,
+    required double ring,
+  }) {
     final colors = context.colors;
+    final month = widget.month;
+    final spent = widget.spent;
+    final currency = widget.currency;
+    final onSetBudget = widget.onSetBudget;
     String money(int v) => formatRupees(v, currency: currency);
 
-    final budget =
-        budgets.where((b) => b.categoryId == null).firstOrNull?.budgetedPaise ??
-        0;
+    final budget = _overallBudget(widget.budgets);
     final pace = budget > 0
         ? computePace(
             spent: spent,
@@ -328,6 +498,7 @@ class _HeroCardContent extends StatelessWidget {
             now: DateTime.now(),
           )
         : null;
+    final shownLeft = budget - shownSpent;
 
     final String label;
     final String figure;
@@ -336,7 +507,7 @@ class _HeroCardContent extends StatelessWidget {
     final String semantics;
     if (pace == null) {
       label = 'Spent this month';
-      figure = money(spent);
+      figure = money(shownSpent);
       figureColor = colors.ink;
       line = _PaceLine(
         icon: Icons.info_outline_rounded,
@@ -348,7 +519,7 @@ class _HeroCardContent extends StatelessWidget {
       semantics = '${money(spent)} spent, no budget set';
     } else if (pace.state == PaceState.over) {
       label = 'Budget used up';
-      figure = '${money(-pace.left)} over';
+      figure = shownLeft < 0 ? '${money(-shownLeft)} over' : money(shownLeft);
       figureColor = colors.crit;
       line = _PaceLine(
         icon: Icons.error_outline_rounded,
@@ -362,7 +533,7 @@ class _HeroCardContent extends StatelessWidget {
       semantics = '${money(-pace.left)} past the ${money(budget)} budget';
     } else {
       label = 'Left to spend';
-      figure = money(pace.left);
+      figure = money(shownLeft < 0 ? 0 : shownLeft);
       figureColor = colors.ink;
       final points = pace.points;
       final ahead = pace.state == PaceState.ahead;
@@ -404,7 +575,16 @@ class _HeroCardContent extends StatelessWidget {
             style: AppType.hero.copyWith(color: figureColor),
           ),
         ),
-        if (line != null) ...[const SizedBox(height: 8), line],
+        AnimatedSwitcher(
+          duration: Motion.fast,
+          child: line == null
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  key: ValueKey('${line.lead}${line.state}'),
+                  padding: const EdgeInsets.only(top: 8),
+                  child: line,
+                ),
+        ),
         if (pace == null && onSetBudget != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -422,18 +602,32 @@ class _HeroCardContent extends StatelessWidget {
           ),
         const SizedBox(height: 20),
         Center(
-          child: BudgetRing(
-            size: 168,
-            strokeWidth: 12,
-            progress: used.clamp(0.0, 1.0),
-            pace: pace?.elapsed,
-            paceColor: colors.ink,
-            semanticLabel: semantics,
-            trackColor: colors.dataTrack,
-            progressColor: colors.data,
-            dotColor: colors.brand,
-            haloColor: colors.card,
-            center: Padding(
+          child: TweenAnimationBuilder<Color?>(
+            tween: ColorTween(
+              end: used >= 1
+                  ? colors.crit
+                  : used >= 0.8
+                  ? colors.warn
+                  : colors.data,
+            ),
+            duration: Motion.of(context, Motion.short),
+            curve: Motion.shortCurve,
+            builder: (context, ringColor, center) => RepaintBoundary(
+              child: BudgetRing(
+                size: 168,
+                strokeWidth: 12,
+                progress: ring,
+                pace: pace?.elapsed,
+                paceColor: colors.ink,
+                semanticLabel: semantics,
+                trackColor: colors.dataTrack,
+                progressColor: ringColor ?? colors.data,
+                dotColor: colors.brand,
+                haloColor: colors.card,
+                center: center!,
+              ),
+            ),
+            child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 22),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -483,7 +677,7 @@ class _HeroCardContent extends StatelessWidget {
               Expanded(
                 child: _MiniFigure(
                   label: 'Spent',
-                  value: money(spent),
+                  value: money(shownSpent),
                   icon: Icons.arrow_outward_rounded,
                   color: colors.ink,
                 ),
@@ -492,7 +686,7 @@ class _HeroCardContent extends StatelessWidget {
               Expanded(
                 child: _MiniFigure(
                   label: 'Income',
-                  value: money(income),
+                  value: money(shownIncome),
                   icon: Icons.south_west_rounded,
                   color: colors.goodInk,
                 ),
@@ -604,63 +798,21 @@ class _MiniFigure extends StatelessWidget {
   }
 }
 
-/// Caps [spend] (already sorted largest-first by the repo) to at most
-/// [cap] rows for the donut + legend: keeps the top `cap - 1` categories
-/// and folds everything past that into a single "Other" bucket - merged
-/// into an existing "Other" category if the top set already has one,
-/// rather than showing two "Other" rows.
-List<CategorySpend> _capCategoriesWithOther(
-  List<CategorySpend> spend, {
-  int cap = 6,
-}) {
-  if (spend.length <= cap) return spend;
-
-  final kept = spend.sublist(0, cap - 1);
-  final folded = spend.sublist(cap - 1);
-  final foldedTotal = folded.fold<int>(0, (sum, s) => sum + s.totalPaise);
-
-  final otherIndex = kept.indexWhere(
-    (s) => s.categoryName.toLowerCase() == 'other',
-  );
-  final List<CategorySpend> result;
-  if (otherIndex != -1) {
-    final existing = kept[otherIndex];
-    kept[otherIndex] = CategorySpend(
-      categoryId: existing.categoryId,
-      categoryName: existing.categoryName,
-      categoryColor: existing.categoryColor,
-      totalPaise: existing.totalPaise + foldedTotal,
-    );
-    result = kept;
-  } else {
-    result = [
-      ...kept,
-      CategorySpend(
-        categoryId: -1,
-        categoryName: 'Other',
-        categoryColor: '#78909C',
-        totalPaise: foldedTotal,
-      ),
-    ];
-  }
-  // Re-sort: folding into an existing "Other" (or a large enough tail) can
-  // push it above categories still ranked ahead of it in `kept`.
-  return result..sort((a, b) => b.totalPaise.compareTo(a.totalPaise));
-}
-
-class _DonutCard extends ConsumerWidget {
+/// "Where it went": the Stack (or the donut when [kHomeStack] is off).
+class _StackCard extends ConsumerWidget {
   final MonthKey month;
+  final SettleSignal? settle;
 
-  const _DonutCard({required this.month});
+  const _StackCard({required this.month, this.settle});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final spendAsync = ref.watch(spendByCategoryForMonthProvider(month));
+    final budgets = ref.watch(budgetVsSpentForMonthProvider(month)).value;
     final currency = ref.watch(activeCurrencyProvider);
 
-    final firstLoad = spendAsync.isLoading && !spendAsync.hasValue;
-    if (firstLoad) {
+    if (spendAsync.isLoading && !spendAsync.hasValue) {
       return const _Card(
         child: SizedBox(
           height: 130,
@@ -668,10 +820,7 @@ class _DonutCard extends ConsumerWidget {
         ),
       );
     }
-
-    final spend = _capCategoriesWithOther(
-      spendAsync.value ?? const <CategorySpend>[],
-    );
+    final spend = spendAsync.value ?? const <CategorySpend>[];
     if (spend.isEmpty) {
       return _Card(
         child: SizedBox(
@@ -679,103 +828,25 @@ class _DonutCard extends ConsumerWidget {
           child: Center(
             child: Text(
               'No spending yet this month',
-              style: TextStyle(color: colors.ink3, fontWeight: FontWeight.w600),
+              style: AppType.secondary.copyWith(color: colors.ink3),
             ),
           ),
         ),
       );
     }
-
-    final total = spend.fold<int>(0, (sum, s) => sum + s.totalPaise);
-    final visuals = [
-      for (final s in spend)
-        categoryVisualForNameAndColor(s.categoryName, s.categoryColor, colors),
-    ];
-
+    if (!kHomeStack) {
+      return CategoryDonutCard(spend: spend, currency: currency);
+    }
+    final budget = _overallBudget(budgets ?? const <BudgetVsSpent>[]);
     return _Card(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          CategoryDonut(
-            trackColor: colors.card2,
-            slices: [
-              for (var i = 0; i < spend.length; i++)
-                DonutSlice(
-                  value: spend[i].totalPaise.toDouble(),
-                  color: visuals[i].color,
-                ),
-            ],
-            center: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'TOTAL',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: colors.ink3,
-                  ),
-                ),
-                Text(
-                  formatRupeesCompact(total, currency: currency),
-                  style: tabularFigures(
-                    TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: colors.ink,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < spend.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3.5),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 9,
-                          height: 9,
-                          decoration: BoxDecoration(
-                            color: visuals[i].color,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            spend[i].categoryName,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: colors.ink2,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          total > 0
-                              ? '${(spend[i].totalPaise * 100 / total).round()}%'
-                              : '0%',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                            color: colors.ink,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
+      child: _Held<List<StackSlab>>(
+        signal: settle,
+        value: stackSlabs(spend, colors),
+        builder: (slabs) => CategoryStack(
+          slabs: slabs,
+          budget: budget > 0 ? budget : null,
+          currency: currency,
+        ),
       ),
     );
   }

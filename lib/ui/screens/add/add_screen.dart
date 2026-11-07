@@ -13,6 +13,7 @@ import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
+import '../../theme/motion.dart';
 import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/confirm_dialog.dart';
@@ -57,6 +58,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   int? _selectedAccountId;
   DateTime _occurredAt = DateTime.now();
   bool _saving = false;
+  bool _saved = false;
   bool _accountTouched = false;
   Set<int> _selectedTagIds = {};
 
@@ -294,6 +296,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     }
     if (!mounted) return;
 
+    Haptics.success();
     if (_isEditing) {
       Navigator.of(context).pop();
       return;
@@ -314,7 +317,10 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       });
       _showMessage('Saved');
     } else {
-      Navigator.of(context).pop();
+      // The shell plays The Settle on a `true` pop; the label shows a
+      // check for the close transition.
+      setState(() => _saved = true);
+      Navigator.of(context).pop(true);
     }
   }
 
@@ -387,7 +393,9 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     // setState) is safe here: it's read straight back below, in this same
     // build.
     if (!_tagsSeeded && _isEditing) {
-      final loadedTagIds = ref.watch(transactionTagIdsProvider(widget.editing!.id)).value;
+      final loadedTagIds = ref
+          .watch(transactionTagIdsProvider(widget.editing!.id))
+          .value;
       if (loadedTagIds != null) {
         _selectedTagIds = loadedTagIds.toSet();
         _tagsSeeded = true;
@@ -549,6 +557,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
             ? 'Save changes'
             : (isExpense ? 'Save expense' : 'Save income'),
         saving: _saving,
+        saved: _saved,
         showAddAnother: !_isEditing,
         onSave: () => _save(addAnother: false),
         onSaveAndAddAnother: () => _save(addAnother: true),
@@ -1170,6 +1179,7 @@ class _TagChip extends StatelessWidget {
 class _BottomActionBar extends StatelessWidget {
   final String saveLabel;
   final bool saving;
+  final bool saved;
   final bool showAddAnother;
   final VoidCallback onSave;
   final VoidCallback onSaveAndAddAnother;
@@ -1177,6 +1187,7 @@ class _BottomActionBar extends StatelessWidget {
   const _BottomActionBar({
     required this.saveLabel,
     required this.saving,
+    required this.saved,
     required this.showAddAnother,
     required this.onSave,
     required this.onSaveAndAddAnother,
@@ -1196,7 +1207,12 @@ class _BottomActionBar extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _SaveButton(label: saveLabel, saving: saving, onTap: onSave),
+            _SaveButton(
+              label: saveLabel,
+              saving: saving,
+              saved: saved,
+              onTap: onSave,
+            ),
             if (showAddAnother) ...[
               const SizedBox(height: 9),
               _SaveAndAddAnotherButton(
@@ -1214,11 +1230,13 @@ class _BottomActionBar extends StatelessWidget {
 class _SaveButton extends StatelessWidget {
   final String label;
   final bool saving;
+  final bool saved;
   final VoidCallback onTap;
 
   const _SaveButton({
     required this.label,
     required this.saving,
+    required this.saved,
     required this.onTap,
   });
 
@@ -1233,35 +1251,45 @@ class _SaveButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           child: InkWell(
             key: const ValueKey('add-save-btn'),
-            onTap: saving ? null : onTap,
+            onTap: saving || saved ? null : onTap,
             borderRadius: BorderRadius.circular(999),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 15),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (saving)
-                    SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
+              child: AnimatedSwitcher(
+                duration: Motion.fast,
+                child: saved
+                    ? Icon(
+                        Icons.check_rounded,
+                        key: const ValueKey('add-save-done'),
+                        size: 24,
                         color: colors.brandOn,
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (saving)
+                            SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: colors.brandOn,
+                              ),
+                            )
+                          else ...[
+                            Icon(Icons.check, size: 18, color: colors.brandOn),
+                            const SizedBox(width: 8),
+                            Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: colors.brandOn,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    )
-                  else ...[
-                    Icon(Icons.check, size: 18, color: colors.brandOn),
-                    const SizedBox(width: 8),
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: colors.brandOn,
-                      ),
-                    ),
-                  ],
-                ],
               ),
             ),
           ),

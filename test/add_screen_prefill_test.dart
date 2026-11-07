@@ -144,4 +144,49 @@ void main() {
       await drainPendingTimers(tester);
     },
   );
+
+  testWidgets('a new save pops true so the shell plays The Settle', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 7200);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    Object? result;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [databaseProvider.overrideWithValue(db)],
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async =>
+                  result = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => const AddScreen(
+                        prefill: ParsedReceipt(
+                          amountPaise: 48000,
+                          categoryGuess: 'food',
+                          source: TransactionSource.scan,
+                        ),
+                      ),
+                    ),
+                  ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(find.byKey(const ValueKey('add-save-btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(result, isTrue);
+    await drainPendingTimers(tester);
+  });
 }
