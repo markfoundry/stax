@@ -49,21 +49,22 @@ List<StackSlab> stackSlabs(
       return byOrder != 0 ? byOrder : b.totalPaise.compareTo(a.totalPaise);
     });
   final rest = ranked.skip(keep).fold<int>(0, (sum, s) => sum + s.totalPaise);
+  StackSlab slab(CategorySpend s) {
+    final v = categoryVisualForNameAndColor(
+      s.categoryName,
+      s.categoryColor,
+      colors,
+    );
+    return StackSlab(
+      label: s.categoryName,
+      paise: s.totalPaise,
+      color: v.color,
+      icon: v.icon,
+    );
+  }
+
   return [
-    for (final s in kept)
-      () {
-        final v = categoryVisualForNameAndColor(
-          s.categoryName,
-          s.categoryColor,
-          colors,
-        );
-        return StackSlab(
-          label: s.categoryName,
-          paise: s.totalPaise,
-          color: v.color,
-          icon: v.icon,
-        );
-      }(),
+    for (final s in kept) slab(s),
     if (rest > 0)
       StackSlab(
         label: kEverythingElse,
@@ -150,15 +151,12 @@ class _CategoryStackState extends State<CategoryStack>
   @override
   void didUpdateWidget(CategoryStack old) {
     super.didUpdateWidget(old);
-    final changed =
-        old.budget != widget.budget ||
-        old.slabs.length != widget.slabs.length ||
-        [
-          for (var i = 0; i < old.slabs.length; i++)
-            old.slabs[i].label != widget.slabs[i].label ||
-                old.slabs[i].paise != widget.slabs[i].paise,
-        ].any((d) => d);
-    if (!changed) return;
+    List<(String, int)> key(CategoryStack w) => [
+      for (final s in w.slabs) (s.label, s.paise),
+    ];
+    if (old.budget == widget.budget && listEquals(key(old), key(widget))) {
+      return;
+    }
     // Hold every slab where it is now and tween only what moved.
     final shown = _shown(old.slabs, _scale(old));
     _from = {
