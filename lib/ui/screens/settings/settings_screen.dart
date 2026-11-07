@@ -9,6 +9,7 @@ import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/type.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/currency_picker_sheet.dart';
 import '../../widgets/pressable_scale.dart';
@@ -396,13 +397,8 @@ class _SettingsGroup extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(left: 4, bottom: 8),
             child: Text(
-              header.toUpperCase(),
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-                color: colors.ink3,
-              ),
+              header,
+              style: AppType.caption.copyWith(color: colors.ink3),
             ),
           ),
           Container(
