@@ -653,20 +653,31 @@ class _AmountField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final heroStyle = tabularFigures(
+      TextStyle(
+        fontSize: 44,
+        height: 48 / 44,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -1,
+        color: colors.ink,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Column(
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
               Padding(
-                padding: const EdgeInsets.only(bottom: 8, right: 2),
+                padding: const EdgeInsets.only(right: 2),
                 child: Text(
                   currency.symbol,
                   style: TextStyle(
                     fontSize: 20,
+                    height: 26 / 20,
                     fontWeight: FontWeight.w700,
                     color: colors.ink3,
                   ),
@@ -686,20 +697,15 @@ class _AmountField extends StatelessWidget {
                     inputFormatters: [
                       FilteringTextInputFormatter.allow(amountInputPattern),
                     ],
-                    style: tabularFigures(
-                      TextStyle(
-                        fontSize: 46,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -1,
-                        color: colors.ink,
-                      ),
-                    ),
+                    style: heroStyle,
                     // border/enabledBorder/focusedBorder all set to none:
                     // the app theme's focusedBorder is a lime outline (see
                     // AppTheme's inputDecorationTheme), which otherwise still
                     // shows through here since `border` alone only sets the
                     // fallback, not the focused/enabled states themselves.
-                    decoration: const InputDecoration(
+                    // hintStyle matches the hero so the empty '0' is not
+                    // the theme's small hint under a hero-height cursor.
+                    decoration: InputDecoration(
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
@@ -708,6 +714,7 @@ class _AmountField extends StatelessWidget {
                       isDense: true,
                       contentPadding: EdgeInsets.zero,
                       hintText: '0',
+                      hintStyle: heroStyle.copyWith(color: colors.ink3),
                     ),
                   ),
                 ),
