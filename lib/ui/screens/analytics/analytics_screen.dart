@@ -10,6 +10,7 @@ import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
+import '../../theme/type.dart';
 import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/calendar_heatmap.dart';
@@ -264,11 +265,7 @@ class _TrendCard extends ConsumerWidget {
               type == TransactionType.expense
                   ? 'Monthly spend'
                   : 'Monthly income',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: colors.ink3,
-              ),
+              style: AppType.caption.copyWith(color: colors.ink3),
             ),
             _TrendBars(months: months, currency: currency),
           ],
@@ -348,11 +345,12 @@ class _TrendBar extends StatelessWidget {
               ? Center(
                   child: Text(
                     formatRupeesCompact(month.totalPaise, currency: currency),
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      color: colors.ink,
+                    style: tabularFigures(
+                      TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: colors.ink,
+                      ),
                     ),
                   ),
                 )
@@ -476,11 +474,7 @@ class _StatTile extends StatelessWidget {
         children: [
           Text(
             label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: colors.ink3,
-            ),
+            style: AppType.caption.copyWith(color: colors.ink3),
           ),
           const SizedBox(height: 4),
           Text(

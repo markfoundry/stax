@@ -305,13 +305,12 @@ class HomeWidgetService {
   }
 
   /// Widgets are always dark-styled, so dots use the dark category palette
-  /// (custom categories keep their stored hex), as #AARRGGBB.
-  static String _dotHex(CategorySpend cat) {
-    final color = categoryVisualForNameAndColor(
+  /// (custom categories keep their stored hex).
+  static String _dotHex(CategorySpend cat) => colorToHex(
+    categoryVisualForNameAndColor(
       cat.categoryName,
       cat.categoryColor,
       StaxColors.dark,
-    ).color;
-    return '#${color.toARGB32().toRadixString(16).padLeft(8, '0')}';
-  }
+    ).color,
+  );
 }

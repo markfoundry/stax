@@ -14,6 +14,7 @@ import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
 import '../../theme/motion.dart';
+import '../../theme/type.dart';
 import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/confirm_dialog.dart';
@@ -437,11 +438,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
               padding: const EdgeInsets.only(left: 4, top: 4, bottom: 8),
               child: Text(
                 'Category',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: colors.ink3,
-                ),
+                style: AppType.caption.copyWith(color: colors.ink3),
               ),
             ),
             categoriesAsync.when(
@@ -519,11 +516,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
               padding: const EdgeInsets.only(left: 4, bottom: 8),
               child: Text(
                 'Tags',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: colors.ink3,
-                ),
+                style: AppType.caption.copyWith(color: colors.ink3),
               ),
             ),
             tagsAsync.when(
@@ -723,11 +716,7 @@ class _AmountField extends StatelessWidget {
           ),
           Text(
             isExpense ? 'Amount spent' : 'Amount received',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: colors.ink3,
-            ),
+            style: AppType.caption.copyWith(color: colors.ink3),
           ),
         ],
       ),
