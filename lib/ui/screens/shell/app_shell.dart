@@ -41,6 +41,7 @@ class _AppShellState extends State<AppShell>
   DateTime? _lastBackPressAt;
   bool _showInstallNudge = false;
   final _settle = SettleSignal();
+  bool _addOpen = false;
 
   /// Drives a fade+scale reveal of whichever tab body just became active
   /// (see [FadeScaleTransition] below). Starts settled at 1 so the first
@@ -106,15 +107,23 @@ class _AppShellState extends State<AppShell>
   /// Holds Home on the old month while Add is up; a new save pops `true`
   /// and plays The Settle, anything else just shows the new values.
   Future<void> _openAdd() async {
+    // One Add at a time: a widget tap while Add is up must not stack a
+    // second route or release the Settle hold early.
+    if (_addOpen) return;
+    _addOpen = true;
     Haptics.light();
     _settle.hold();
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => const AddScreen(),
-        fullscreenDialog: true,
-      ),
-    );
-    _settle.release(settle: saved == true);
+    try {
+      final saved = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => const AddScreen(),
+          fullscreenDialog: true,
+        ),
+      );
+      _settle.release(settle: saved == true);
+    } finally {
+      _addOpen = false;
+    }
   }
 
   /// Off Home, back switches to Home instead of exiting. On Home, back
