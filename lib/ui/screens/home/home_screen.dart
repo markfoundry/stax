@@ -891,34 +891,45 @@ class _RecentRow extends ConsumerWidget {
         final categoriesById = {
           for (final c in categoriesAsync.value ?? const <Category>[]) c.id: c,
         };
-        return SizedBox(
-          height: 118,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: transactions.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
-            itemBuilder: (context, index) {
-              final tx = transactions[index];
-              final category = categoriesById[tx.categoryId];
-              final visual = category != null
-                  ? categoryVisual(category, colors)
-                  : CategoryVisual(
-                      color: colors.categories.other,
-                      icon: Icons.category,
-                    );
-              final isIncome = tx.type == TransactionType.income;
-              return _RecentCard(
-                title: tx.payee?.trim().isNotEmpty == true
-                    ? tx.payee!
-                    : (category?.name ?? 'Transaction'),
-                paise: tx.amountPaise,
-                isIncome: isIncome,
-                time: formatRelativeTime(tx.occurredAt),
-                icon: isIncome ? Icons.arrow_downward_rounded : visual.icon,
-                iconColor: isIncome ? colors.good : visual.color,
-                currency: currency,
-              );
-            },
+        // Intrinsic height (min 120 per card) so a larger font scale grows
+        // the row instead of clipping the time line; ten cards are cheap to
+        // lay out eagerly.
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, tx) in transactions.indexed) ...[
+                  if (index > 0) const SizedBox(width: 10),
+                  Builder(
+                    builder: (context) {
+                      final category = categoriesById[tx.categoryId];
+                      final visual = category != null
+                          ? categoryVisual(category, colors)
+                          : CategoryVisual(
+                              color: colors.categories.other,
+                              icon: Icons.category,
+                            );
+                      final isIncome = tx.type == TransactionType.income;
+                      return _RecentCard(
+                        title: tx.payee?.trim().isNotEmpty == true
+                            ? tx.payee!
+                            : (category?.name ?? 'Transaction'),
+                        paise: tx.amountPaise,
+                        isIncome: isIncome,
+                        time: formatRelativeTime(tx.occurredAt),
+                        icon: isIncome
+                            ? Icons.arrow_downward_rounded
+                            : visual.icon,
+                        iconColor: isIncome ? colors.good : visual.color,
+                        currency: currency,
+                      );
+                    },
+                  ),
+                ],
+              ],
+            ),
           ),
         );
       },
@@ -950,18 +961,15 @@ class _RecentCard extends StatelessWidget {
     final colors = context.colors;
     return Container(
       width: 116,
+      constraints: const BoxConstraints(minHeight: 120),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: colors.line2),
       ),
-      // The parent locks these cards to a fixed height in a horizontal
-      // ListView, which imposes a tight cross-axis constraint - so this
-      // Column has no room to grow. mainAxisSize.min plus a Flexible amount
-      // row keeps a large total (or a bigger system font scale) from
-      // overflowing that fixed box; the amount scales down rather than
-      // spilling out of the card.
+      // Height comes from content (the row is intrinsic); a large total
+      // scales down horizontally instead of widening the card.
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -1011,16 +1019,14 @@ class _RecentCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 2),
-          Flexible(
-            child: Text(
-              time,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                color: colors.ink3,
-              ),
+          Text(
+            time,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: colors.ink3,
             ),
           ),
         ],
