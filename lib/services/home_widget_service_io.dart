@@ -112,11 +112,11 @@ class HomeWidgetService {
         ? (spentPaise / budgetPaise).clamp(0.0, 1.0)
         : 0.0;
     final progressPct = (progress * 100).round();
+    // Text uses the true share (113% used), only the bar is clamped.
+    final usedPct = hasBudget ? (spentPaise * 100 / budgetPaise).round() : 0;
     final isOverBudget = hasBudget && spentPaise > budgetPaise;
-    // formatRupees/formatRupeesCompact take the absolute value, so this
-    // reads correctly as either "left" (positive) or "over" (negative)
-    // without needing to flip its sign here.
-    final remainingPaise = budgetPaise - spentPaise;
+    // Unsigned: the words "left" / "over" carry the sign.
+    final remainingPaise = (budgetPaise - spentPaise).abs();
 
     try {
       await Future.wait([
@@ -135,20 +135,22 @@ class HomeWidgetService {
         HomeWidget.saveWidgetData<bool>('over_budget', isOverBudget),
         HomeWidget.saveWidgetData<String>(
           'budget_percent_text',
-          hasBudget ? '$progressPct%' : '—',
+          hasBudget ? '$usedPct%' : '—',
         ),
         HomeWidget.saveWidgetData<String>(
           'spent_vs_budget_text',
-          hasBudget
-              ? '$progressPct% of ${formatRupees(budgetPaise, currency: currency)}'
-              : 'No budget set',
+          !hasBudget
+              ? 'No budget set'
+              : isOverBudget
+              ? '$usedPct% used'
+              : '$usedPct% of ${formatRupees(budgetPaise, currency: currency)}',
         ),
         HomeWidget.saveWidgetData<String>(
           'left_text',
           !hasBudget
               ? 'Set a monthly budget in Stax'
               : isOverBudget
-              ? '${formatRupees(remainingPaise, currency: currency)} over budget'
+              ? '${formatRupees(remainingPaise, currency: currency)} over'
               : '${formatRupees(remainingPaise, currency: currency)} left',
         ),
         HomeWidget.saveWidgetData<String>(
