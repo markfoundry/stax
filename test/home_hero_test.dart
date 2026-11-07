@@ -59,6 +59,20 @@ void main() {
       expect(p.perDay, 90000);
     });
 
+    // Europe's DST starts on 2030-03-31 (a 23h day); run under
+    // TZ=Europe/Berlin to exercise it. The old end-minus-24h math gave 0.
+    test('last day stays one day left on a DST month end', () {
+      final p = computePace(
+        spent: 10000,
+        budget: 100000,
+        year: 2030,
+        month: 3,
+        now: DateTime(2030, 3, 31, 9),
+      );
+      expect(p.daysLeft, 1);
+      expect(p.perDay, 90000);
+    });
+
     test('other months have no tick, days or points', () {
       final p = at(30000, month: 10);
       expect(p.elapsed, isNull);
