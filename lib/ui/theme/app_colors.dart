@@ -68,6 +68,9 @@ class StaxColors extends ThemeExtension<StaxColors> {
   final Color data;
   final Color dataTrack;
 
+  /// Past-month trend bars: dimmer than [data], still 3:1 on card.
+  final Color dataPast;
+
   // State: good = verdigris (safe, income), warn = copper (caution),
   // crit = over budget only. Soft tints are fills, never text.
   final Color good;
@@ -93,6 +96,7 @@ class StaxColors extends ThemeExtension<StaxColors> {
     required this.brandSoft,
     required this.data,
     required this.dataTrack,
+    required this.dataPast,
     required this.good,
     required this.goodInk,
     required this.warn,
@@ -116,6 +120,7 @@ class StaxColors extends ThemeExtension<StaxColors> {
     brandSoft: Color(0xFF323D26),
     data: Color(0xFF8983F2),
     dataTrack: Color(0xFF232340),
+    dataPast: Color(0xFF6662B0),
     good: Color(0xFF4FD1B5),
     goodInk: Color(0xFF4FD1B5),
     warn: Color(0xFFF0895F),
@@ -148,6 +153,7 @@ class StaxColors extends ThemeExtension<StaxColors> {
     brandSoft: Color(0xFFEAEFE2),
     data: Color(0xFF4A3AA7),
     dataTrack: Color(0xFFE7E5F7),
+    dataPast: Color(0xFF9289CA),
     good: Color(0xFF0A6F62),
     goodInk: Color(0xFF0A6F62),
     warn: Color(0xFFB23F17),

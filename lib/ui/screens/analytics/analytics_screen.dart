@@ -364,9 +364,7 @@ class _TrendBar extends StatelessWidget {
           margin: const EdgeInsets.symmetric(horizontal: 3),
           decoration: BoxDecoration(
             // Trend bars are data (indigo); lime stays for actions only.
-            color: isCurrent
-                ? colors.data
-                : colors.data.withValues(alpha: 0.42),
+            color: isCurrent ? colors.data : colors.dataPast,
             borderRadius: const BorderRadius.only(
               topLeft: Radius.circular(6),
               topRight: Radius.circular(6),
