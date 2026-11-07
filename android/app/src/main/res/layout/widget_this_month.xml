@@ -1,17 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- "This Month" (4x2): spend so far this month, a spent-vs-budget bar,
-     a quick-add pill, and the top-3 category split. Values are written
-     by HomeWidgetService (lib/services/home_widget_service.dart) and only
-     ever read here - see ThisMonthWidgetProvider.kt. The spent amount and
-     category split push regardless of whether a budget is set, so this
-     tile always has real content instead of just an empty 0% bar. -->
+<!-- "This Month" (4x2): spend so far, what is left, a spent-vs-budget bar
+     (crit when over), a "+ Add" pill and the top-3 category legend. Values
+     are written by HomeWidgetService (lib/services/home_widget_service_io.dart)
+     and only read here - see ThisMonthWidgetProvider.kt. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_card_background"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:paddingStart="16dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="14dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -26,26 +27,37 @@
             android:fontFamily="sans-serif-medium"
             android:text="This month"
             android:textColor="@color/stax_ink3"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
-        <TextView
+        <!-- 48dp hit area around the 40dp pill. -->
+        <FrameLayout
             android:id="@+id/quick_add"
-            android:layout_width="23dp"
-            android:layout_height="23dp"
-            android:background="@drawable/widget_pill_lime"
-            android:gravity="center"
-            android:includeFontPadding="false"
-            android:text="+"
-            android:textColor="@color/stax_brand_on"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:minWidth="48dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:contentDescription="Add a spend">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:background="@drawable/widget_pill_add"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:paddingStart="14dp"
+                android:paddingEnd="16dp"
+                android:text="+ Add"
+                android:textColor="@color/stax_brand_on"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </FrameLayout>
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
         android:gravity="bottom"
         android:orientation="horizontal">
 
@@ -72,53 +84,67 @@
             android:textStyle="bold" />
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/left_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="@string/widget_this_month_default_left"
+        android:textColor="@color/stax_ink2"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
     <ProgressBar
         android:id="@+id/progress_bar"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
         android:layout_height="8dp"
-        android:layout_marginTop="11dp"
+        android:layout_marginTop="10dp"
         android:indeterminate="false"
         android:max="100"
         android:progress="0"
         android:progressDrawable="@drawable/widget_progress_indicator" />
 
+    <ProgressBar
+        android:id="@+id/progress_bar_over"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="8dp"
+        android:layout_marginTop="10dp"
+        android:indeterminate="false"
+        android:max="100"
+        android:progress="100"
+        android:progressDrawable="@drawable/widget_progress_indicator_crit"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/over_icon"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="5dp"
+            android:contentDescription="Over budget"
+            android:src="@drawable/widget_alert"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/spent_vs_budget"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/widget_this_month_default_budget_note"
-            android:textColor="@color/stax_ink3"
-            android:textSize="11.5sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/foot_separator"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/widget_dot_separator"
-            android:textColor="@color/stax_ink3"
-            android:textSize="11.5sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/left_text"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="@string/widget_this_month_default_left"
-            android:textColor="@color/stax_ink2"
-            android:textSize="11.5sp"
+            android:text="@string/widget_this_month_default_budget_note"
+            android:textColor="@color/stax_ink3"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -131,115 +157,112 @@
 
         <LinearLayout
             android:id="@+id/mini_cat_1"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <ImageView
                 android:id="@+id/mini_cat_1_dot"
-                android:layout_width="7dp"
-                android:layout_height="7dp"
-                android:layout_marginEnd="5dp"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:layout_marginEnd="6dp"
                 android:contentDescription="@null"
                 android:src="@drawable/widget_dot" />
 
             <TextView
                 android:id="@+id/mini_cat_1_name"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:lineSpacingExtra="4sp"
                 android:maxLines="1"
                 android:textColor="@color/stax_ink2"
-                android:textSize="10.5sp"
-                android:textStyle="bold" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/mini_cat_1_pct"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="3dp"
+                android:layout_marginStart="4dp"
+                android:fontFamily="sans-serif-medium"
                 android:textColor="@color/stax_ink"
-                android:textSize="10.5sp"
-                android:textStyle="bold" />
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/mini_cat_2"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:layout_weight="1"
+            android:layout_marginStart="14dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <ImageView
                 android:id="@+id/mini_cat_2_dot"
-                android:layout_width="7dp"
-                android:layout_height="7dp"
-                android:layout_marginEnd="5dp"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:layout_marginEnd="6dp"
                 android:contentDescription="@null"
                 android:src="@drawable/widget_dot" />
 
             <TextView
                 android:id="@+id/mini_cat_2_name"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:lineSpacingExtra="4sp"
                 android:maxLines="1"
                 android:textColor="@color/stax_ink2"
-                android:textSize="10.5sp"
-                android:textStyle="bold" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/mini_cat_2_pct"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="3dp"
+                android:layout_marginStart="4dp"
+                android:fontFamily="sans-serif-medium"
                 android:textColor="@color/stax_ink"
-                android:textSize="10.5sp"
-                android:textStyle="bold" />
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/mini_cat_3"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:layout_weight="1"
+            android:layout_marginStart="14dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <ImageView
                 android:id="@+id/mini_cat_3_dot"
-                android:layout_width="7dp"
-                android:layout_height="7dp"
-                android:layout_marginEnd="5dp"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:layout_marginEnd="6dp"
                 android:contentDescription="@null"
                 android:src="@drawable/widget_dot" />
 
             <TextView
                 android:id="@+id/mini_cat_3_name"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:lineSpacingExtra="4sp"
                 android:maxLines="1"
                 android:textColor="@color/stax_ink2"
-                android:textSize="10.5sp"
-                android:textStyle="bold" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/mini_cat_3_pct"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="3dp"
+                android:layout_marginStart="4dp"
+                android:fontFamily="sans-serif-medium"
                 android:textColor="@color/stax_ink"
-                android:textSize="10.5sp"
-                android:textStyle="bold" />
+                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 

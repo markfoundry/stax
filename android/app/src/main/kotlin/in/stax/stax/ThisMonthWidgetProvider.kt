@@ -50,26 +50,32 @@ class ThisMonthWidgetProvider : HomeWidgetProvider() {
                     R.id.spent_value,
                     widgetData.getString("spent_this_month_text", "₹0"),
                 )
+                val over = widgetData.getBoolean("over_budget", false)
                 setTextViewText(
                     R.id.spent_vs_budget,
                     widgetData.getString("spent_vs_budget_text", "No budget set"),
                 )
+                setInt(
+                    R.id.spent_vs_budget,
+                    "setTextColor",
+                    context.getColor(if (over) R.color.stax_crit else R.color.stax_ink3),
+                )
+                // Over budget: full crit bar plus an alert icon, not text alone.
                 setProgressBar(
                     R.id.progress_bar,
                     100,
                     widgetData.getInt("budget_progress_pct", 0),
                     false,
                 )
+                setViewVisibility(R.id.progress_bar, if (over) View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.progress_bar_over, if (over) View.VISIBLE else View.GONE)
+                setViewVisibility(R.id.over_icon, if (over) View.VISIBLE else View.GONE)
 
                 setTextViewText(
                     R.id.left_text,
                     widgetData.getString("left_text", "Open Stax to sync"),
                 )
-                setInt(
-                    R.id.left_text,
-                    "setTextColor",
-                    context.overBudgetColor(widgetData.getBoolean("over_budget", false)),
-                )
+                setInt(R.id.left_text, "setTextColor", context.overBudgetColor(over))
 
                 bindCategoryChip(
                     widgetData,
