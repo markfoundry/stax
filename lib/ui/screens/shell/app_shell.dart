@@ -132,6 +132,7 @@ class _AppShellState extends State<AppShell>
               HomeScreen(
                 onSeeAllTransactions: () => _selectTab(AppTab.transactions),
                 onOpenAnalytics: () => _selectTab(AppTab.stats),
+                onOpenBudgets: () => _selectTab(AppTab.budget),
               ),
               const TransactionsScreen(),
               const AnalyticsScreen(),

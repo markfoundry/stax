@@ -8,8 +8,10 @@ import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
+import '../../theme/type.dart';
 import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
+import '../../utils/pace.dart';
 import '../../widgets/budget_ring.dart';
 import '../../widgets/category_donut.dart';
 import '../../widgets/category_icon_bubble.dart';
@@ -24,11 +26,13 @@ class HomeScreen extends ConsumerWidget {
   /// pushing a whole new route on top of the shell.
   final VoidCallback? onSeeAllTransactions;
   final VoidCallback? onOpenAnalytics;
+  final VoidCallback? onOpenBudgets;
 
   const HomeScreen({
     super.key,
     this.onSeeAllTransactions,
     this.onOpenAnalytics,
+    this.onOpenBudgets,
   });
 
   @override
@@ -45,7 +49,7 @@ class HomeScreen extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                 children: [
-                  _HeroCard(month: month),
+                  _HeroCard(month: month, onSetBudget: onOpenBudgets),
                   _SectionHeader(
                     title: 'Where it went',
                     action: 'Details',
@@ -98,21 +102,29 @@ class _Header extends ConsumerWidget {
               children: [
                 Row(
                   children: [
-                    Text(
-                      'Money Manager',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: colors.ink3,
+                    Flexible(
+                      child: Text(
+                        'Money Manager',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: colors.ink3,
+                        ),
                       ),
                     ),
                     Icon(Icons.chevron_right, size: 14, color: colors.ink3),
-                    Text(
-                      monthFullName(month.month),
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: colors.brand,
+                    Flexible(
+                      child: Text(
+                        monthFullName(month.month),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: colors.brand,
+                        ),
                       ),
                     ),
                   ],
@@ -150,12 +162,16 @@ class _Header extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: 9),
-                    Text(
-                      hasName ? 'Hi, $name' : 'Hi there',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: colors.ink,
+                    Flexible(
+                      child: Text(
+                        hasName ? 'Hi, $name' : 'Hi there',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: colors.ink,
+                        ),
                       ),
                     ),
                   ],
@@ -189,14 +205,17 @@ class _SectionHeader extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(2, 18, 2, 10),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 14.5,
-              fontWeight: FontWeight.w800,
-              color: colors.ink,
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                color: colors.ink,
+              ),
             ),
           ),
           GestureDetector(
@@ -218,8 +237,9 @@ class _SectionHeader extends StatelessWidget {
 
 class _HeroCard extends ConsumerWidget {
   final MonthKey month;
+  final VoidCallback? onSetBudget;
 
-  const _HeroCard({required this.month});
+  const _HeroCard({required this.month, this.onSetBudget});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -233,10 +253,33 @@ class _HeroCard extends ConsumerWidget {
         (incomeAsync.isLoading && !incomeAsync.hasValue) ||
         (budgetsAsync.isLoading && !budgetsAsync.hasValue);
 
-    final card = _Card(
+    final colors = context.colors;
+    final light = Theme.of(context).brightness == Brightness.light;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(AppRadius.hero),
+        boxShadow: light
+            ? [
+                BoxShadow(
+                  color: colors.ink.withValues(alpha: 0.06),
+                  offset: const Offset(0, 1),
+                  blurRadius: 2,
+                ),
+                BoxShadow(
+                  color: colors.ink.withValues(alpha: 0.08),
+                  offset: const Offset(0, 8),
+                  blurRadius: 24,
+                  spreadRadius: -8,
+                ),
+              ]
+            : null,
+      ),
       child: firstLoad
           ? const SizedBox(
-              height: 260,
+              height: 300,
               child: Center(child: CircularProgressIndicator()),
             )
           : _HeroCardContent(
@@ -245,9 +288,9 @@ class _HeroCard extends ConsumerWidget {
               income: incomeAsync.value ?? 0,
               budgets: budgetsAsync.value ?? const <BudgetVsSpent>[],
               currency: currency,
+              onSetBudget: onSetBudget,
             ),
     );
-    return card;
   }
 }
 
@@ -257,6 +300,7 @@ class _HeroCardContent extends StatelessWidget {
   final int income;
   final List<BudgetVsSpent> budgets;
   final Currency currency;
+  final VoidCallback? onSetBudget;
 
   const _HeroCardContent({
     required this.month,
@@ -264,153 +308,194 @@ class _HeroCardContent extends StatelessWidget {
     required this.income,
     required this.budgets,
     required this.currency,
+    this.onSetBudget,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    String money(int v) => formatRupees(v, currency: currency);
 
-    BudgetVsSpent? overall;
-    for (final b in budgets) {
-      if (b.categoryId == null) {
-        overall = b;
-        break;
-      }
+    final budget =
+        budgets.where((b) => b.categoryId == null).firstOrNull?.budgetedPaise ??
+        0;
+    final pace = budget > 0
+        ? computePace(
+            spent: spent,
+            budget: budget,
+            year: month.year,
+            month: month.month,
+            now: DateTime.now(),
+          )
+        : null;
+
+    final String label;
+    final String figure;
+    final Color figureColor;
+    final _PaceLine? line;
+    final String semantics;
+    if (pace == null) {
+      label = 'Spent this month';
+      figure = money(spent);
+      figureColor = colors.ink;
+      line = _PaceLine(
+        icon: Icons.info_outline_rounded,
+        color: colors.ink3,
+        lead: '',
+        state: 'No budget set',
+        stateColor: colors.ink2,
+      );
+      semantics = '${money(spent)} spent, no budget set';
+    } else if (pace.state == PaceState.over) {
+      label = 'Budget used up';
+      figure = '${money(-pace.left)} over';
+      figureColor = colors.crit;
+      line = pace.daysLeft == null
+          ? null
+          : _PaceLine(
+              icon: Icons.error_outline_rounded,
+              color: colors.crit,
+              lead: '',
+              state: '${_days(pace.daysLeft!)} left in the month.',
+              stateColor: colors.ink2,
+            );
+      semantics = '${money(-pace.left)} past the ${money(budget)} budget';
+    } else {
+      label = 'Left to spend';
+      figure = money(pace.left);
+      figureColor = colors.ink;
+      final points = pace.points;
+      final ahead = pace.state == PaceState.ahead;
+      final paceWords = points == null
+          ? null
+          : points == 0
+          ? 'On pace.'
+          : '${points.abs()}% ${ahead ? 'ahead of' : 'under'} pace.';
+      line = paceWords == null
+          ? null
+          : _PaceLine(
+              icon: ahead
+                  ? Icons.trending_up_rounded
+                  : Icons.check_circle_outline_rounded,
+              color: ahead ? colors.warn : colors.good,
+              lead: pace.left > 0
+                  ? '${money(pace.perDay!)} a day for ${_days(pace.daysLeft!)}. '
+                  : '',
+              state: paceWords,
+              stateColor: ahead ? colors.warn : colors.goodInk,
+            );
+      semantics =
+          '${money(pace.left)} left of ${money(budget)}'
+          '${paceWords == null ? '' : ', ${paceWords.replaceAll('.', '')}'}';
     }
-    final budgetAmount = overall?.budgetedPaise ?? 0;
-    final hasBudget = budgetAmount > 0;
-    // Two separate values on purpose. The ring can only draw 0..1, but the
-    // caption must report the true figure: clamping both meant 250% of
-    // budget read "100% of ₹60,000", pixel-identical to landing exactly on
-    // budget, on the screen the user opens most.
-    final usedFraction = hasBudget ? spent / budgetAmount : 0.0;
-    final progress = usedFraction.clamp(0.0, 1.0);
-    final isOverBudget = hasBudget && spent > budgetAmount;
 
-    final now = DateTime.now();
-    final isCurrentMonth = month.year == now.year && month.month == now.month;
-    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
-    final daysLeft = isCurrentMonth ? (daysInMonth - now.day + 1) : daysInMonth;
-    final remaining = hasBudget ? (budgetAmount - spent) : 0;
-    final safePerDay = (hasBudget && daysLeft > 0)
-        ? (remaining > 0 ? remaining ~/ daysLeft : 0)
-        : 0;
-
+    final used = pace?.used ?? 0;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Spent in ${monthFullName(month.month)}',
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.4,
-            color: colors.ink3,
+        Text(label, style: AppType.secondary.copyWith(color: colors.ink2)),
+        const SizedBox(height: 4),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            figure,
+            maxLines: 1,
+            style: AppType.hero.copyWith(color: figureColor),
           ),
         ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _DuoFigure(
-                label: 'Spends',
-                paise: spent,
-                icon: Icons.arrow_upward_rounded,
-                color: colors.ink,
-                alignEnd: false,
-                currency: currency,
+        if (line != null) ...[const SizedBox(height: 8), line],
+        if (pace == null && onSetBudget != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: TextButton.icon(
+              key: const ValueKey('home-hero-set-budget-btn'),
+              onPressed: onSetBudget,
+              style: TextButton.styleFrom(
+                foregroundColor: colors.brand,
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: Text('Set budget', style: AppType.headline),
+            ),
+          ),
+        const SizedBox(height: 20),
+        Center(
+          child: BudgetRing(
+            size: 168,
+            strokeWidth: 12,
+            progress: used.clamp(0.0, 1.0),
+            pace: pace?.elapsed,
+            paceColor: colors.ink,
+            semanticLabel: semantics,
+            trackColor: colors.dataTrack,
+            progressColor: colors.data,
+            dotColor: colors.brand,
+            haloColor: colors.card,
+            center: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 22),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: pace == null
+                    ? Icon(
+                        Icons.donut_large_rounded,
+                        size: 28,
+                        color: colors.ink3,
+                      )
+                    : Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: '${(used * 100).round()}%',
+                              style: AppType.title.copyWith(
+                                color: pace.state == PaceState.over
+                                    ? colors.crit
+                                    : colors.ink,
+                              ),
+                            ),
+                            TextSpan(
+                              text:
+                                  ' of ${formatRupeesCompact(budget, currency: currency)}',
+                              style: AppType.caption.copyWith(
+                                color: colors.ink2,
+                              ),
+                            ),
+                          ],
+                        ),
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
               ),
             ),
-            Expanded(
-              child: _DuoFigure(
-                label: 'Income',
-                paise: income,
-                icon: Icons.arrow_downward_rounded,
-                color: colors.goodInk,
-                alignEnd: true,
-                currency: currency,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        BudgetRing(
-          progress: progress,
-          trackColor: colors.dataTrack,
-          progressColor: colors.data,
-          dotColor: colors.brand,
-          haloColor: colors.card,
-          center: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.arrow_upward_rounded, size: 14, color: colors.ink3),
-              const SizedBox(height: 2),
-              Text(
-                formatRupeesCompact(spent, currency: currency),
-                style: tabularFigures(
-                  TextStyle(
-                    fontSize: 30,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.5,
-                    color: colors.ink,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                hasBudget
-                    ? '${(usedFraction * 100).round()}% of ${formatRupeesCompact(budgetAmount, currency: currency)}'
-                    : 'No budget set',
-                style: tabularFigures(
-                  TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: !hasBudget
-                        ? colors.ink3
-                        : isOverBudget
-                        ? colors.crit
-                        : colors.brand,
-                  ),
-                ),
-              ),
-              if (isOverBudget) ...[
-                const SizedBox(height: 3),
-                Text(
-                  '${formatRupeesCompact(spent - budgetAmount, currency: currency)} over',
-                  style: tabularFigures(
-                    TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      color: colors.crit,
-                    ),
-                  ),
-                ),
-              ],
-            ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 20),
         Container(
-          margin: const EdgeInsets.only(top: 4),
-          padding: const EdgeInsets.only(top: 14),
+          padding: const EdgeInsets.only(top: 16),
           decoration: BoxDecoration(
             border: Border(top: BorderSide(color: colors.line)),
           ),
           child: Row(
             children: [
-              _TripStat(
-                label: 'Income',
-                value: formatRupeesCompact(income, currency: currency),
-                valueColor: colors.goodInk,
+              Expanded(
+                child: _MiniFigure(
+                  label: 'Spent',
+                  value: money(spent),
+                  icon: Icons.arrow_outward_rounded,
+                  color: colors.ink,
+                ),
               ),
-              _TripStat(
-                label: 'Safe/day',
-                value: hasBudget
-                    ? formatRupeesCompact(safePerDay, currency: currency)
-                    : '—',
-              ),
-              _TripStat(
-                label: 'Days left',
-                value: isCurrentMonth ? '$daysLeft' : '—',
+              const SizedBox(width: 12),
+              Expanded(
+                child: _MiniFigure(
+                  label: 'Income',
+                  value: money(income),
+                  icon: Icons.south_west_rounded,
+                  color: colors.goodInk,
+                ),
               ),
             ],
           ),
@@ -420,113 +505,101 @@ class _HeroCardContent extends StatelessWidget {
   }
 }
 
-class _DuoFigure extends StatelessWidget {
-  final String label;
-  final int paise;
+String _days(int n) => n == 1 ? '1 day' : '$n days';
+
+/// One pace sentence: a state icon plus words, never color alone.
+class _PaceLine extends StatelessWidget {
   final IconData icon;
   final Color color;
-  final bool alignEnd;
-  final Currency currency;
+  final String lead;
+  final String state;
+  final Color stateColor;
 
-  const _DuoFigure({
-    required this.label,
-    required this.paise,
+  const _PaceLine({
     required this.icon,
     required this.color,
-    required this.alignEnd,
-    required this.currency,
+    required this.lead,
+    required this.state,
+    required this.stateColor,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final crossAxis = alignEnd
-        ? CrossAxisAlignment.end
-        : CrossAxisAlignment.start;
-    // Flexible + FittedBox, because this Row only ever gets half the card's
-    // width (~147px on a 360dp phone) while formatRupees renders the full
-    // ungrouped amount at 21pt bold. A large monthly total like ₹9,99,99,999
-    // overflowed at ordinary text scale, no accessibility settings needed -
-    // the neighbouring _TripStat avoided it only by using the compact
-    // format. Scaling down beats truncating here: the figure stays readable
-    // and complete instead of losing its most significant digits.
-    final row = [
-      Icon(icon, size: 15, color: color),
-      const SizedBox(width: 4),
-      Flexible(
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
-          child: Text(
-            formatRupees(paise, currency: currency),
-            maxLines: 1,
-            softWrap: false,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(icon, size: 18, color: color),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: lead),
+                TextSpan(
+                  text: state,
+                  style: TextStyle(
+                    color: stateColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
             style: tabularFigures(
-              TextStyle(
-                fontSize: 21,
-                fontWeight: FontWeight.w800,
-                color: color,
-              ),
+              AppType.secondary.copyWith(color: colors.ink2),
             ),
           ),
-        ),
-      ),
-    ];
-    return Column(
-      crossAxisAlignment: crossAxis,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: colors.ink3,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: alignEnd ? row.reversed.toList() : row,
         ),
       ],
     );
   }
 }
 
-class _TripStat extends StatelessWidget {
+class _MiniFigure extends StatelessWidget {
   final String label;
   final String value;
-  final Color? valueColor;
+  final IconData icon;
+  final Color color;
 
-  const _TripStat({required this.label, required this.value, this.valueColor});
+  const _MiniFigure({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Expanded(
-      child: Column(
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: colors.ink3,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            value,
-            style: tabularFigures(
-              TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: valueColor ?? colors.ink,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 14, color: color),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                label,
+                style: AppType.caption.copyWith(color: colors.ink3),
               ),
             ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            maxLines: 1,
+            style: tabularFigures(AppType.headline.copyWith(color: color)),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
