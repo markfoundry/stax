@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- "This Month" (4x2): spend so far, what is left, a spent-vs-budget bar
-     (crit when over), a "+ Add" pill and the top-3 category legend. Values
+     (crit when over), a "+ Add" pill and a top-3 legend, one per row. Values
      are written by HomeWidgetService (lib/services/home_widget_service_io.dart)
      and only read here - see ThisMonthWidgetProvider.kt. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -84,17 +84,47 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/left_text"
+    <!-- What is left (second line) with the budget share at its end. -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="@string/widget_this_month_default_left"
-        android:textColor="@color/stax_ink2"
-        android:textSize="13sp"
-        android:textStyle="bold" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/left_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/widget_this_month_default_left"
+            android:textColor="@color/stax_ink2"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/over_icon"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="4dp"
+            android:contentDescription="Over budget"
+            android:src="@drawable/widget_alert"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/spent_vs_budget"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:maxLines="1"
+            android:text="@string/widget_this_month_default_budget_note"
+            android:textColor="@color/stax_ink3"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <ProgressBar
         android:id="@+id/progress_bar"
@@ -120,44 +150,15 @@
         android:visibility="gone" />
 
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <ImageView
-            android:id="@+id/over_icon"
-            android:layout_width="14dp"
-            android:layout_height="14dp"
-            android:layout_marginEnd="5dp"
-            android:contentDescription="Over budget"
-            android:src="@drawable/widget_alert"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/spent_vs_budget"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/widget_this_month_default_budget_note"
-            android:textColor="@color/stax_ink3"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <LinearLayout
         android:id="@+id/mini_cats"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:orientation="horizontal">
+        android:orientation="vertical">
 
         <LinearLayout
             android:id="@+id/mini_cat_1"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal">
@@ -172,11 +173,12 @@
 
             <TextView
                 android:id="@+id/mini_cat_1_name"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
-                android:lineSpacingExtra="4sp"
+                android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/stax_ink2"
                 android:textSize="12sp" />
@@ -185,17 +187,18 @@
                 android:id="@+id/mini_cat_1_pct"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="8dp"
                 android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
                 android:textColor="@color/stax_ink"
                 android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/mini_cat_2"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
+            android:layout_marginTop="4dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -209,11 +212,12 @@
 
             <TextView
                 android:id="@+id/mini_cat_2_name"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
-                android:lineSpacingExtra="4sp"
+                android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/stax_ink2"
                 android:textSize="12sp" />
@@ -222,17 +226,18 @@
                 android:id="@+id/mini_cat_2_pct"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="8dp"
                 android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
                 android:textColor="@color/stax_ink"
                 android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/mini_cat_3"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
+            android:layout_marginTop="4dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -246,11 +251,12 @@
 
             <TextView
                 android:id="@+id/mini_cat_3_name"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
-                android:lineSpacingExtra="4sp"
+                android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/stax_ink2"
                 android:textSize="12sp" />
@@ -259,8 +265,9 @@
                 android:id="@+id/mini_cat_3_pct"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="8dp"
                 android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
                 android:textColor="@color/stax_ink"
                 android:textSize="12sp" />
         </LinearLayout>
