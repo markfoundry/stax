@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stax/services/web_utils.dart';
 
 import '../../../state/settle_signal.dart';
+import '../../../state/widget_launch.dart';
 import '../../theme/motion.dart';
 import '../../widgets/app_bottom_nav.dart';
 import '../add/add_screen.dart';
@@ -54,6 +55,22 @@ class _AppShellState extends State<AppShell>
   void initState() {
     super.initState();
     _checkIosInstallNudge();
+    widgetLaunchUri.addListener(_onWidgetLaunch);
+    _onWidgetLaunch();
+  }
+
+  /// The widget's "+ Add" pill (stax://add) opens Add over Home, through
+  /// [_openAdd] so a save still plays The Settle.
+  void _onWidgetLaunch() {
+    final uri = widgetLaunchUri.value;
+    if (uri == null) return;
+    widgetLaunchUri.value = null;
+    if (uri.scheme != 'stax' || uri.host != 'add') return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_tab != AppTab.home) _selectTab(AppTab.home);
+      _openAdd();
+    });
   }
 
   Future<void> _checkIosInstallNudge() async {
@@ -71,6 +88,7 @@ class _AppShellState extends State<AppShell>
 
   @override
   void dispose() {
+    widgetLaunchUri.removeListener(_onWidgetLaunch);
     _tabFade.dispose();
     _settle.dispose();
     super.dispose();

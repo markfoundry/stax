@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
@@ -29,15 +30,21 @@ class ThisMonthWidgetProvider : HomeWidgetProvider() {
     ) {
         appWidgetIds.forEach { widgetId ->
             val views = RemoteViews(context.packageName, R.layout.widget_this_month).apply {
-                // Tap anywhere on the widget - or the quick-add pill - opens
-                // the app. They're the same action today: there's no
-                // HomeWidget.widgetClicked/initiallyLaunchedFromHomeWidget
-                // listener anywhere in the Dart layer yet to route the pill
-                // to the Add screen specifically, so giving it a distinct
-                // URI here would just be dead plumbing nothing reads.
-                val pendingIntent = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
-                setOnClickPendingIntent(R.id.widget_root, pendingIntent)
-                setOnClickPendingIntent(R.id.quick_add, pendingIntent)
+                // Root opens Home; the pill carries stax://add, which
+                // AppShell routes to Add (see lib/state/widget_launch.dart).
+                // A different data URI keeps the two PendingIntents distinct.
+                setOnClickPendingIntent(
+                    R.id.widget_root,
+                    HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java),
+                )
+                setOnClickPendingIntent(
+                    R.id.quick_add,
+                    HomeWidgetLaunchIntent.getActivity(
+                        context,
+                        MainActivity::class.java,
+                        Uri.parse("stax://add"),
+                    ),
+                )
 
                 setTextViewText(
                     R.id.spent_value,

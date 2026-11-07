@@ -7,6 +7,8 @@ import '../data/local/daos/budget_repository.dart';
 import '../data/local/daos/transaction_repository.dart';
 import '../data/local/models/query_results.dart';
 import '../state/transaction_providers.dart' show currentMonthKey;
+import '../ui/theme/app_colors.dart';
+import '../ui/theme/category_visuals.dart';
 import '../ui/utils/currency.dart';
 import '../ui/utils/formatters.dart';
 import 'home_widget_sparkline.dart';
@@ -48,6 +50,19 @@ class HomeWidgetService {
   static const _trendLineColor = Color(0xFF8983F2); // stax_data
   static const _spark4x2Size = Size(220, 54);
   static const _spark2x2Size = Size(80, 34);
+
+  /// Calls [onUri] with the URI of the widget tap that launched the app
+  /// (cold start) and of every later tap while it runs (warm start).
+  void listenForLaunches(void Function(Uri uri) onUri) {
+    void handle(Uri? uri) {
+      if (uri != null) onUri(uri);
+    }
+
+    HomeWidget.initiallyLaunchedFromHomeWidget().then(handle).catchError(
+      (Object e) => debugPrint('HomeWidgetService.listenForLaunches: $e'),
+    );
+    HomeWidget.widgetClicked.listen(handle);
+  }
 
   /// Recomputes this month's spend/income/budget state directly from the
   /// repos (not from any cached Riverpod provider - this is called both
@@ -278,7 +293,7 @@ class HomeWidgetService {
         ),
         HomeWidget.saveWidgetData<String>(
           'category_${i + 1}_color',
-          cat?.categoryColor ?? '',
+          cat != null ? _dotHex(cat) : '',
         ),
         HomeWidget.saveWidgetData<String>(
           'category_${i + 1}_pct_text',
@@ -287,5 +302,16 @@ class HomeWidgetService {
       ]);
     }
     return writes;
+  }
+
+  /// Widgets are always dark-styled, so dots use the dark category palette
+  /// (custom categories keep their stored hex), as #AARRGGBB.
+  static String _dotHex(CategorySpend cat) {
+    final color = categoryVisualForNameAndColor(
+      cat.categoryName,
+      cat.categoryColor,
+      StaxColors.dark,
+    ).color;
+    return '#${color.toARGB32().toRadixString(16).padLeft(8, '0')}';
   }
 }

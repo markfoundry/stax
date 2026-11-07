@@ -14,6 +14,7 @@ import 'package:stax/services/receipt_scan/share_intent_service.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/state/settings_providers.dart';
 import 'package:stax/state/transaction_providers.dart';
+import 'package:stax/state/widget_launch.dart';
 import 'package:stax/ui/screens/onboarding/onboarding_screen.dart';
 import 'package:stax/ui/screens/shell/app_shell.dart';
 import 'package:stax/ui/theme/app_theme.dart';
@@ -74,6 +75,13 @@ Future<void> main() async {
   // Add screen. See ShareIntentService for cold vs warm start handling.
   // Skipped on web - there's no OS share sheet to have been opened from.
   if (!kIsWeb) unawaited(ShareIntentService(_navigatorKey).start());
+
+  // Home-widget taps (the "+ Add" pill sends stax://add); AppShell routes them.
+  if (!kIsWeb) {
+    const HomeWidgetService().listenForLaunches(
+      (uri) => widgetLaunchUri.value = uri,
+    );
+  }
 }
 
 /// Reads the persisted currency directly off [db] (no ProviderScope exists
