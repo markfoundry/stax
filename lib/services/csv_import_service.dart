@@ -158,6 +158,7 @@ class CsvImportService {
               payee: Value(row.payee),
               note: Value(row.note),
               occurredAt: row.occurredAt,
+              source: Value(row.source),
             ),
           );
           imported++;

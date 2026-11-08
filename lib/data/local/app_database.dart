@@ -28,6 +28,9 @@ part 'app_database.g.dart';
     TransactionTags,
     Settings,
     SavingsGoals,
+    PendingCaptures,
+    MerchantRules,
+    CaptureAccountLinks,
   ],
   daos: [
     CategoryRepository,
@@ -53,7 +56,7 @@ class AppDatabase extends _$AppDatabase {
   final bool seedOnCreate;
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -84,6 +87,13 @@ class AppDatabase extends _$AppDatabase {
         // time, matching how every other date in the app is interpreted.
         await _backfillRecurringAnchorDays();
       }
+      if (from < 5) {
+        await m.addColumn(settings, settings.smsCaptureEnabled);
+        await m.addColumn(settings, settings.smsHistoryImportedAt);
+        await m.createTable(pendingCaptures);
+        await m.createTable(merchantRules);
+        await m.createTable(captureAccountLinks);
+      }
     },
     beforeOpen: (details) async {
       // drift doesn't enable FK enforcement by default; the schema relies
@@ -106,7 +116,8 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// Wipes all user data back to a fresh-install state: every transaction,
-  /// budget and recurring rule is deleted, categories reset to the seeded
+  /// budget, recurring rule and SMS capture (raw text, merchant rules and
+  /// account links included) is deleted, categories reset to the seeded
   /// defaults, and accounts (Cash/UPI/Card/Bank, plus anything the user
   /// added) are left untouched. Backs Settings > Data > "Erase all data".
   ///
@@ -116,6 +127,9 @@ class AppDatabase extends _$AppDatabase {
   /// they have to go before categories can be deleted.
   Future<void> eraseAllData() async {
     await transaction(() async {
+      await delete(pendingCaptures).go();
+      await delete(merchantRules).go();
+      await delete(captureAccountLinks).go();
       await delete(transactions).go();
       await delete(budgets).go();
       await delete(recurringRules).go();

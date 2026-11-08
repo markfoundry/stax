@@ -1,0 +1,307 @@
+import 'dart:convert';
+
+import '../../data/local/enums.dart';
+
+/// One SMS as handed over by the native queue or inbox reader.
+class RawSms {
+  final String sender;
+  final String body;
+  final DateTime receivedAt;
+
+  const RawSms({
+    required this.sender,
+    required this.body,
+    required this.receivedAt,
+  });
+
+  /// Channel map: `sender` (String), `body` (String), `receivedAtMs` (int).
+  factory RawSms.fromMap(Map<dynamic, dynamic> map) => RawSms(
+    sender: (map['sender'] as String?) ?? '',
+    body: (map['body'] as String?) ?? '',
+    receivedAt: DateTime.fromMillisecondsSinceEpoch(
+      (map['receivedAtMs'] as num?)?.toInt() ?? 0,
+    ),
+  );
+}
+
+/// The fields kept from a bank alert. Never holds the raw text.
+class ParsedCapture {
+  final int amountPaise;
+  final TransactionType type;
+  final String? merchantRaw;
+
+  /// Normalized merchant name or VPA, the key for merchant rules.
+  final String? merchantKey;
+  final String? accountLast4;
+  final DateTime occurredAt;
+
+  /// 0..1, higher when merchant and account were both found.
+  final double confidence;
+
+  /// Card-bill payment or self transfer: suggested as skip.
+  final bool looksLikeTransfer;
+
+  const ParsedCapture({
+    required this.amountPaise,
+    required this.type,
+    required this.merchantRaw,
+    required this.merchantKey,
+    required this.accountLast4,
+    required this.occurredAt,
+    required this.confidence,
+    required this.looksLikeTransfer,
+  });
+
+  /// Stable id for dedupe: amount, type, account last-4, UTC minute and
+  /// merchant key.
+  String get fingerprint => fnv1a32(
+    [
+      amountPaise,
+      type.name,
+      accountLast4 ?? '',
+      occurredAt.toUtc().millisecondsSinceEpoch ~/ 60000,
+      merchantKey ?? '',
+    ].join('|'),
+  );
+}
+
+/// 32-bit FNV-1a as 8 hex chars. Multiplies in 16-bit halves so results
+/// stay exact on the web, where ints are doubles.
+String fnv1a32(String input) {
+  var hash = 0x811c9dc5;
+  for (final byte in utf8.encode(input)) {
+    hash ^= byte;
+    final lo = hash & 0xffff;
+    final hi = hash >> 16;
+    hash =
+        (lo * 0x0193 + (((hi * 0x0193 + lo * 0x0100) & 0xffff) * 0x10000)) &
+        0xffffffff;
+  }
+  return hash.toRadixString(16).padLeft(8, '0');
+}
+
+/// Normalizes a merchant name or VPA into a rule key, e.g.
+/// "Swiggy Pvt Ltd" -> "swiggy", "Shop.Name@okaxis" -> "shop.name@okaxis".
+String? _merchantKey(String? raw) {
+  if (raw == null) return null;
+  final lower = raw.toLowerCase().trim();
+  if (lower.contains('@')) return lower;
+  final words = lower
+      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+      .split(' ')
+      .where((w) => w.isNotEmpty && !_merchantNoise.contains(w));
+  final key = words.join(' ');
+  return key.isEmpty ? null : key;
+}
+
+const _merchantNoise = {
+  'pvt',
+  'ltd',
+  'private',
+  'limited',
+  'india',
+  'llp',
+  'inc',
+  'the',
+};
+
+/// Only service senders like `AX-HDFCBK` or `VM-SBIUPI`: letters, digits
+/// and dashes with at least one letter. Phone numbers never qualify.
+bool _isServiceSender(String sender) {
+  final s = sender.trim();
+  return _senderShape.hasMatch(s) && _letter.hasMatch(s);
+}
+
+final _senderShape = RegExp(r'^[A-Za-z0-9-]{3,20}$');
+final _letter = RegExp('[A-Za-z]');
+final _word = RegExp('[A-Za-z]{2,}');
+final _spaces = RegExp(r'\s+');
+final _infoSplit = RegExp(r'[-/:*]');
+
+RegExp _ci(String pattern) => RegExp(pattern, caseSensitive: false);
+
+final _reject = [
+  _ci(r'\botp\b|one[\s-]time password|verification code|\bcode is\b'),
+  _ci(
+    r'pre-?approved|\boffers?\b|apply now|limited period|congratulations|'
+    r'\bwin\b|personal loan|instant loan|loan of up ?to|\beligible\b',
+  ),
+  _ci(r'\bfailed\b|\bdeclined\b|unsuccessful|could not be processed'),
+  _ci(
+    r'will be (debited|deducted|charged)|mandate|\bis due\b|due date|'
+    r'minimum (amount )?due|\bdue on\b|\bdue by\b|scheduled for',
+  ),
+  _ci(r'collect request|has requested|requested (money|rs|inr)|request money'),
+];
+
+final _transfer = _ci(
+  r'credit card (bill|payment)|towards (your )?[a-z ]{0,25}card|card bill|'
+  r'\bcred\b|self transfer|own account|to self\b|between your accounts',
+);
+
+final _debit = _ci(
+  r'\b(debited|spent|paid|withdrawn|purchase|sent|transferred to|dr)\b',
+);
+final _credit = _ci(r'\b(credited|received|deposited|cr|refund)\b');
+final _refund = _ci(r'\b(refund(ed)?|reversal|reversed)\b');
+
+final _amount = _ci(
+  r'(?:\brs\.?|\binr|\u20b9|(?:debited|credited) by)\s*([\d,]*\d(?:\.\d{1,2})?)',
+);
+final _balanceLead = _ci(r'(bal|balance|avl|available|limit|outstanding)\W*$');
+
+final _account = _ci(
+  r'(?:a/c|\bac\b|acct|account|card)(?:\s*no\.?)?(?:\s*ending(?:\s*with)?)?'
+  r'\s*[:\-]?\s*[x*]*\d*?(\d{3,4})(?!\d)',
+);
+
+final _vpa = _ci(r'(?:vpa\s*:?\s*)?\b([a-z0-9][\w.\-]*@[a-z][\w.\-]*[a-z])');
+final _info = _ci(r'info\s*:?\s*([^\n]+?)(?:\.\s|\.$|$)');
+const _stop =
+    r'(?=\s+(?:on|dated|using|via|for|txn|avl|upi|from|has|is|was|to|and|'
+    r'with|credited|debited|towards|thru|through)\b|\s+ref|\s*\(|\.\s|\.$|'
+    r',|;|$)';
+const _notSelf =
+    r'(?!your\b|a/c|ac\b|acct\b|account\b|card\b|vpa\b|'
+    r'rs\.?\s*\d|rs\b|inr|self\b)';
+const _name = r"([a-z0-9&'._* -]+?)";
+final _at = _ci('\\bat\\s+$_name$_stop');
+final _to = _ci('\\bto\\s+$_notSelf$_name$_stop');
+final _towards = _ci('\\btowards\\s+$_notSelf$_name$_stop');
+final _from = _ci('\\b(?:from|by)\\s+$_notSelf$_name$_stop');
+final _on = _ci('\\bon\\s+$_notSelf(?=[a-z])$_name$_stop');
+final _creditedPayee = _ci(';\\s*$_name\\s+credited');
+
+final _date = RegExp(
+  r'\b(\d{1,2})(?:[-/](\d{1,2})[-/]|[-/ ]?([A-Za-z]{3})[-/ ]?)(\d{2,4})\b',
+);
+const _months = [
+  'jan',
+  'feb',
+  'mar',
+  'apr',
+  'may',
+  'jun',
+  'jul',
+  'aug',
+  'sep',
+  'oct',
+  'nov',
+  'dec',
+];
+
+/// Generic, sender-agnostic bank alert parser. Returns null for anything
+/// that is not a completed INR debit or credit.
+ParsedCapture? parseSms(RawSms sms) {
+  if (!_isServiceSender(sms.sender)) return null;
+  final body = sms.body.replaceAll(_spaces, ' ').trim();
+  if (_reject.any((r) => r.hasMatch(body))) return null;
+
+  final amountPaise = _extractAmount(body);
+  if (amountPaise == null || amountPaise <= 0) return null;
+  final transfer = _transfer.hasMatch(body);
+  final type =
+      _extractType(body) ?? (transfer ? TransactionType.expense : null);
+  if (type == null) return null;
+
+  final merchantRaw = _extractMerchant(body, type);
+  final last4 = _account.firstMatch(body)?.group(1);
+  final merchantKey = _merchantKey(merchantRaw);
+  return ParsedCapture(
+    amountPaise: amountPaise,
+    type: type,
+    merchantRaw: merchantRaw,
+    merchantKey: merchantKey,
+    accountLast4: last4,
+    occurredAt: _extractDate(body, sms.receivedAt),
+    confidence:
+        0.5 + (merchantKey != null ? 0.3 : 0) + (last4 != null ? 0.2 : 0),
+    looksLikeTransfer: transfer,
+  );
+}
+
+int? _extractAmount(String body) {
+  for (final m in _amount.allMatches(body)) {
+    final lead = body.substring(m.start < 24 ? 0 : m.start - 24, m.start);
+    if (_balanceLead.hasMatch(lead)) continue;
+    final value = double.tryParse(m.group(1)!.replaceAll(',', ''));
+    if (value != null) return (value * 100).round();
+  }
+  return null;
+}
+
+TransactionType? _extractType(String body) {
+  if (_refund.hasMatch(body)) return TransactionType.income;
+  final debit = _debit.firstMatch(body)?.start;
+  final credit = _credit.firstMatch(body)?.start;
+  if (debit == null && credit == null) return null;
+  if (credit == null || (debit != null && debit < credit)) {
+    return TransactionType.expense;
+  }
+  return TransactionType.income;
+}
+
+String? _extractMerchant(String body, TransactionType type) {
+  final vpa = _vpa.firstMatch(body)?.group(1);
+  if (vpa != null) return vpa;
+  final info = _info.firstMatch(body)?.group(1);
+  if (info != null) {
+    final parts = info.split(_infoSplit).map((p) => p.trim()).where(_isName);
+    if (parts.isNotEmpty) return parts.last;
+  }
+  final patterns = type == TransactionType.expense
+      ? [_at, _to, _towards, _creditedPayee, _on]
+      : [_from, _at];
+  for (final p in patterns) {
+    for (final m in p.allMatches(body)) {
+      final hit = m.group(1)!.trim();
+      if (_isName(hit)) return hit;
+    }
+  }
+  return null;
+}
+
+/// Has a word and is not a payment-rail token like UPI or NEFT.
+bool _isName(String s) =>
+    _word.hasMatch(s) && !_infoNoise.contains(s.toLowerCase());
+
+const _infoNoise = {
+  'upi',
+  'p2m',
+  'p2a',
+  'dr',
+  'cr',
+  'imps',
+  'neft',
+  'rtgs',
+  'ref',
+  'atm',
+};
+
+DateTime _extractDate(String body, DateTime receivedAt) {
+  for (final m in _date.allMatches(body)) {
+    final date = _validDate(m, receivedAt);
+    if (date != null) return date;
+  }
+  return receivedAt;
+}
+
+DateTime? _validDate(RegExpMatch m, DateTime receivedAt) {
+  final day = int.parse(m.group(1)!);
+  final month =
+      int.tryParse(m.group(2) ?? '') ??
+      (_months.indexOf(m.group(3)!.toLowerCase()) + 1);
+  var year = int.parse(m.group(4)!);
+  if (year < 100) year += 2000;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  final date = DateTime(year, month, day, receivedAt.hour, receivedAt.minute);
+  if (date.month != month) return null;
+  final sameDay =
+      date.year == receivedAt.year &&
+      date.month == receivedAt.month &&
+      date.day == receivedAt.day;
+  if (sameDay || date.isAfter(receivedAt)) return receivedAt;
+  // An older date in the text keeps receivedAt's time so the fingerprint
+  // stays the same across live capture and inbox import.
+  return receivedAt.difference(date).inDays > 40 ? null : date;
+}
