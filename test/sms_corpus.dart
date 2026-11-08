@@ -136,7 +136,7 @@ final List<(String, String, Expect?)> smsCorpus = [
   // Federal
   (
     'VM-FEDBNK',
-    'Rs 300.00 debited from your A/c XX4455 to VPA abc.store@okicici on 08-11-2026. Federal Bank',
+    'Rs 300.00 debited from your A/c XX4455 to VPA ABC.Store@OKICICI on 08-11-2026. Federal Bank',
     debit(30000, 'abc.store@okicici', '4455'),
   ),
   (

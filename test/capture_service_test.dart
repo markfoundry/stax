@@ -129,19 +129,22 @@ void main() {
     expect(await service.linkedAccountId('1234'), bankId);
   });
 
-  test('confirm is all or nothing', () async {
-    await service.ingest([_swiggy]);
-    final capture = (await inbox()).single;
+  test(
+    'a failed confirm keeps the capture pending with its raw text',
+    () async {
+      await service.ingest([_swiggy]);
+      final capture = (await inbox()).single;
 
-    await expectLater(
-      service.confirm(capture.id, categoryId: 99999),
-      throwsA(anything),
-    );
+      await expectLater(
+        service.confirm(capture.id, categoryId: 99999),
+        throwsA(anything),
+      );
 
-    expect((await row(capture.id)).rawText, _swiggy.body);
-    expect(await db.transactionRepository.getAll(), isEmpty);
-    expect(await db.select(db.merchantRules).get(), isEmpty);
-  });
+      expect((await row(capture.id)).rawText, _swiggy.body);
+      expect(await db.transactionRepository.getAll(), isEmpty);
+      expect(await db.select(db.merchantRules).get(), isEmpty);
+    },
+  );
 
   test(
     'a trusted merchant is auto-added next time, without raw text',

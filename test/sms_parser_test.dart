@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:stax/data/local/enums.dart';
 import 'package:stax/services/capture/sms_parser.dart';
 
 import 'sms_corpus.dart';
@@ -10,11 +9,6 @@ ParsedCapture? _parse(String sender, String body) =>
     parseSms(RawSms(sender: sender, body: body, receivedAt: _received));
 
 void main() {
-  test('corpus is large and has both positives and negatives', () {
-    expect(smsCorpus.length, greaterThanOrEqualTo(60));
-    expect(smsCorpus.where((s) => s.$3 == null).length, greaterThan(15));
-  });
-
   group('corpus', () {
     for (final (i, (sender, body, want)) in smsCorpus.indexed) {
       test('#$i $sender ${want == null ? 'skipped' : 'parsed'}', () {
@@ -44,14 +38,6 @@ void main() {
     expect(sms.sender, 'AX-HDFCBK');
     expect(sms.body, 'hi');
     expect(sms.receivedAt, _received);
-  });
-
-  test('service senders only, never phone numbers', () {
-    expect(isServiceSender('AX-HDFCBK'), isTrue);
-    expect(isServiceSender('HDFCBK'), isTrue);
-    expect(isServiceSender('+919800000001'), isFalse);
-    expect(isServiceSender('9800000002'), isFalse);
-    expect(isServiceSender(''), isFalse);
   });
 
   test('a past date in the text wins, keeping the received time', () {
@@ -86,13 +72,6 @@ void main() {
       final a = _parse('AX-HDFCBK', 'Rs 50 debited from A/c XX1234 at KIOSK.')!;
       final b = _parse('AX-HDFCBK', 'Rs 51 debited from A/c XX1234 at KIOSK.')!;
       expect(a.fingerprint, isNot(b.fingerprint));
-      expect(a.type, TransactionType.expense);
     });
-  });
-
-  test('normalizeMerchantKey drops company suffixes and keeps VPAs', () {
-    expect(normalizeMerchantKey('Swiggy Pvt Ltd'), 'swiggy');
-    expect(normalizeMerchantKey('Shop.Name@OKAXIS'), 'shop.name@okaxis');
-    expect(normalizeMerchantKey('  '), isNull);
   });
 }

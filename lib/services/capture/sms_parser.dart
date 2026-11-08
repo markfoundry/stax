@@ -82,7 +82,7 @@ String fnv1a32(String input) {
 
 /// Normalizes a merchant name or VPA into a rule key, e.g.
 /// "Swiggy Pvt Ltd" -> "swiggy", "Shop.Name@okaxis" -> "shop.name@okaxis".
-String? normalizeMerchantKey(String? raw) {
+String? _merchantKey(String? raw) {
   if (raw == null) return null;
   final lower = raw.toLowerCase().trim();
   if (lower.contains('@')) return lower;
@@ -107,7 +107,7 @@ const _merchantNoise = {
 
 /// Only service senders like `AX-HDFCBK` or `VM-SBIUPI`: letters, digits
 /// and dashes with at least one letter. Phone numbers never qualify.
-bool isServiceSender(String sender) {
+bool _isServiceSender(String sender) {
   final s = sender.trim();
   return _senderShape.hasMatch(s) && _letter.hasMatch(s);
 }
@@ -193,7 +193,7 @@ const _months = [
 /// Generic, sender-agnostic bank alert parser. Returns null for anything
 /// that is not a completed INR debit or credit.
 ParsedCapture? parseSms(RawSms sms) {
-  if (!isServiceSender(sms.sender)) return null;
+  if (!_isServiceSender(sms.sender)) return null;
   final body = sms.body.replaceAll(_spaces, ' ').trim();
   if (_reject.any((r) => r.hasMatch(body))) return null;
 
@@ -206,7 +206,7 @@ ParsedCapture? parseSms(RawSms sms) {
 
   final merchantRaw = _extractMerchant(body, type);
   final last4 = _account.firstMatch(body)?.group(1);
-  final merchantKey = normalizeMerchantKey(merchantRaw);
+  final merchantKey = _merchantKey(merchantRaw);
   return ParsedCapture(
     amountPaise: amountPaise,
     type: type,
