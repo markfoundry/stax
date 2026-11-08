@@ -77,6 +77,17 @@ void main() {
     expect(await db.select(db.pendingCaptures).get(), hasLength(1));
   });
 
+  test('importHistory ingests old alerts and stamps the import time', () async {
+    await service.ingest([_swiggy]);
+
+    final result = await service.importHistory([_swiggy, _swiggyLater]);
+
+    expect(result.duplicates, 1);
+    expect(result.pending, 1);
+    final settings = await db.settingsRepository.getSettings();
+    expect(settings.smsHistoryImportedAt, isNotNull);
+  });
+
   test('OTPs and phone-number senders are skipped', () async {
     final result = await service.ingest([
       _sms('123456 is your OTP for Rs 500 at AMAZON.'),

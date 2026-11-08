@@ -44,6 +44,20 @@ class CaptureService {
     return _db.transaction(() => _ingest(messages));
   }
 
+  /// The one-time "Import last 90 days": [ingest] plus stamping
+  /// `smsHistoryImportedAt`, in the same transaction.
+  Future<IngestResult> importHistory(List<RawSms> messages) async {
+    final settings = await _db.settingsRepository.getSettings();
+    if (!settings.smsCaptureEnabled) return const IngestResult();
+    return _db.transaction(() async {
+      final result = await _ingest(messages);
+      await _db.settingsRepository.updateSettings(
+        SettingsCompanion(smsHistoryImportedAt: Value(DateTime.now())),
+      );
+      return result;
+    });
+  }
+
   Future<IngestResult> _ingest(List<RawSms> messages) async {
     var pending = 0, autoAdded = 0, skipped = 0, duplicates = 0;
     for (final sms in messages) {
