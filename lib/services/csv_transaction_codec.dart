@@ -286,6 +286,8 @@ String _cell(List<dynamic> row, int? index) {
 
 String? _emptyToNull(String s) => s.isEmpty ? null : s;
 
+final _sourcesByName = TransactionSource.values.asNameMap();
+
 (CsvTransactionRow?, String?) _parseRow(List<dynamic> raw, _Columns columns) {
   final amount = _parseAmount(_cell(raw, columns.amount));
   if (amount == null) return (null, 'missing or invalid amount');
@@ -306,10 +308,7 @@ String? _emptyToNull(String s) => s.isEmpty ? null : s;
       payee: _emptyToNull(_unescapeFormula(_cell(raw, columns.payee))),
       note: _emptyToNull(_unescapeFormula(_cell(raw, columns.note))),
       source:
-          TransactionSource.values.asNameMap()[_cell(
-            raw,
-            columns.origin,
-          ).toLowerCase()] ??
+          _sourcesByName[_cell(raw, columns.origin).toLowerCase()] ??
           TransactionSource.manual,
     ),
     null,

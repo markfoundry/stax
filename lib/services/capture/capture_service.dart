@@ -36,11 +36,15 @@ class CaptureService {
 
   final AppDatabase _db;
 
-  /// Parses [messages]. Does nothing while SMS capture is disabled.
+  /// Parses [messages] in one transaction, so a failure stores nothing and
+  /// the caller can retry. Does nothing while SMS capture is disabled.
   Future<IngestResult> ingest(List<RawSms> messages) async {
     final settings = await _db.settingsRepository.getSettings();
     if (!settings.smsCaptureEnabled) return const IngestResult();
+    return _db.transaction(() => _ingest(messages));
+  }
 
+  Future<IngestResult> _ingest(List<RawSms> messages) async {
     var pending = 0, autoAdded = 0, skipped = 0, duplicates = 0;
     for (final sms in messages) {
       final parsed = parseSms(sms);
@@ -80,28 +84,23 @@ class CaptureService {
           categoryId != null &&
           !parsed.looksLikeTransfer &&
           duplicateOf == null) {
-        await _db.transaction(() async {
-          final txId = await _db.transactionRepository.create(
-            TransactionsCompanion.insert(
-              amountPaise: parsed.amountPaise,
-              type: parsed.type,
-              categoryId: categoryId,
-              accountId: Value(await linkedAccountId(parsed.accountLast4)),
-              payee: Value(parsed.merchantRaw),
-              occurredAt: parsed.occurredAt,
-              source: const Value(TransactionSource.sms),
-            ),
-          );
-          await _db
-              .into(_db.pendingCaptures)
-              .insert(
-                row.copyWith(
-                  status: const Value(CaptureStatus.autoAdded),
-                  rawText: const Value(null),
-                  transactionId: Value(txId),
-                ),
-              );
-        });
+        final txId = await _insertSmsTransaction(
+          amountPaise: parsed.amountPaise,
+          type: parsed.type,
+          categoryId: categoryId,
+          accountId: await linkedAccountId(parsed.accountLast4),
+          payee: parsed.merchantRaw,
+          occurredAt: parsed.occurredAt,
+        );
+        await _db
+            .into(_db.pendingCaptures)
+            .insert(
+              row.copyWith(
+                status: const Value(CaptureStatus.autoAdded),
+                rawText: const Value(null),
+                transactionId: Value(txId),
+              ),
+            );
         autoAdded++;
       } else {
         await _db.into(_db.pendingCaptures).insert(row);
@@ -159,18 +158,14 @@ class CaptureService {
   }) {
     return _db.transaction(() async {
       final capture = await _inboxRow(id);
-      final account = accountId ?? await linkedAccountId(capture.accountLast4);
-      final txId = await _db.transactionRepository.create(
-        TransactionsCompanion.insert(
-          amountPaise: amountPaise ?? capture.amountPaise,
-          type: capture.type,
-          categoryId: categoryId,
-          accountId: Value(account),
-          payee: Value(payee ?? capture.merchantRaw),
-          note: Value(note),
-          occurredAt: capture.occurredAt,
-          source: const Value(TransactionSource.sms),
-        ),
+      final txId = await _insertSmsTransaction(
+        amountPaise: amountPaise ?? capture.amountPaise,
+        type: capture.type,
+        categoryId: categoryId,
+        accountId: accountId ?? await linkedAccountId(capture.accountLast4),
+        payee: payee ?? capture.merchantRaw,
+        note: note,
+        occurredAt: capture.occurredAt,
       );
       await _close(id, CaptureStatus.confirmed, transactionId: txId);
       final key = capture.merchantKey;
@@ -214,17 +209,14 @@ class CaptureService {
   /// and stops auto-adding for that merchant.
   Future<void> undoAutoAdd(int id) {
     return _db.transaction(() async {
-      final capture = await (_db.select(
-        _db.pendingCaptures,
-      )..where((p) => p.id.equals(id))).getSingle();
+      final capture = await _byId(id);
       if (capture.status != CaptureStatus.autoAdded) {
         throw StateError('undoAutoAdd: capture $id was not auto-added');
       }
       final txId = capture.transactionId;
       if (txId != null) await _db.transactionRepository.deleteTransaction(txId);
-      await (_db.update(
-        _db.pendingCaptures,
-      )..where((p) => p.id.equals(id))).write(
+      await _write(
+        id,
         const PendingCapturesCompanion(
           status: Value(CaptureStatus.pending),
           transactionId: Value(null),
@@ -239,24 +231,53 @@ class CaptureService {
     });
   }
 
+  Future<PendingCapture> _byId(int id) => (_db.select(
+    _db.pendingCaptures,
+  )..where((p) => p.id.equals(id))).getSingle();
+
+  Future<void> _write(int id, PendingCapturesCompanion entry) => (_db.update(
+    _db.pendingCaptures,
+  )..where((p) => p.id.equals(id))).write(entry);
+
   Future<PendingCapture> _inboxRow(int id) async {
-    final capture = await (_db.select(
-      _db.pendingCaptures,
-    )..where((p) => p.id.equals(id))).getSingle();
+    final capture = await _byId(id);
     if (!_inbox.contains(capture.status)) {
       throw StateError('CaptureService: capture $id is not in the inbox');
     }
     return capture;
   }
 
+  /// Leaves the inbox: the raw text goes with it.
   Future<void> _close(int id, CaptureStatus status, {int? transactionId}) =>
-      (_db.update(_db.pendingCaptures)..where((p) => p.id.equals(id))).write(
+      _write(
+        id,
         PendingCapturesCompanion(
           status: Value(status),
           rawText: const Value(null),
           transactionId: Value.absentIfNull(transactionId),
         ),
       );
+
+  Future<int> _insertSmsTransaction({
+    required int amountPaise,
+    required TransactionType type,
+    required int categoryId,
+    required int? accountId,
+    required String? payee,
+    String? note,
+    required DateTime occurredAt,
+  }) => _db.transactionRepository.create(
+    TransactionsCompanion.insert(
+      amountPaise: amountPaise,
+      type: type,
+      categoryId: categoryId,
+      accountId: Value(accountId),
+      payee: Value(payee),
+      note: Value(note),
+      occurredAt: occurredAt,
+      source: const Value(TransactionSource.sms),
+    ),
+  );
 
   Future<MerchantRule?> _rule(String? key) async {
     if (key == null) return null;

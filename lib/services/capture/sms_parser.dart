@@ -109,9 +109,14 @@ const _merchantNoise = {
 /// and dashes with at least one letter. Phone numbers never qualify.
 bool isServiceSender(String sender) {
   final s = sender.trim();
-  return RegExp(r'^[A-Za-z0-9-]{3,20}$').hasMatch(s) &&
-      RegExp('[A-Za-z]').hasMatch(s);
+  return _senderShape.hasMatch(s) && _letter.hasMatch(s);
 }
+
+final _senderShape = RegExp(r'^[A-Za-z0-9-]{3,20}$');
+final _letter = RegExp('[A-Za-z]');
+final _word = RegExp('[A-Za-z]{2,}');
+final _spaces = RegExp(r'\s+');
+final _infoSplit = RegExp(r'[-/:*]');
 
 RegExp _ci(String pattern) => RegExp(pattern, caseSensitive: false);
 
@@ -189,7 +194,7 @@ const _months = [
 /// that is not a completed INR debit or credit.
 ParsedCapture? parseSms(RawSms sms) {
   if (!isServiceSender(sms.sender)) return null;
-  final body = sms.body.replaceAll(RegExp(r'\s+'), ' ').trim();
+  final body = sms.body.replaceAll(_spaces, ' ').trim();
   if (_reject.any((r) => r.hasMatch(body))) return null;
 
   final amountPaise = _extractAmount(body);
@@ -241,14 +246,7 @@ String? _extractMerchant(String body, TransactionType type) {
   if (vpa != null) return vpa;
   final info = _info.firstMatch(body)?.group(1);
   if (info != null) {
-    final parts = info
-        .split(RegExp(r'[-/:*]'))
-        .map((p) => p.trim())
-        .where(
-          (p) =>
-              RegExp('[A-Za-z]{2,}').hasMatch(p) &&
-              !_infoNoise.contains(p.toLowerCase()),
-        );
+    final parts = info.split(_infoSplit).map((p) => p.trim()).where(_isName);
     if (parts.isNotEmpty) return parts.last;
   }
   final patterns = type == TransactionType.expense
@@ -257,14 +255,15 @@ String? _extractMerchant(String body, TransactionType type) {
   for (final p in patterns) {
     for (final m in p.allMatches(body)) {
       final hit = m.group(1)!.trim();
-      if (RegExp('[A-Za-z]{2,}').hasMatch(hit) &&
-          !_infoNoise.contains(hit.toLowerCase())) {
-        return hit;
-      }
+      if (_isName(hit)) return hit;
     }
   }
   return null;
 }
+
+/// Has a word and is not a payment-rail token like UPI or NEFT.
+bool _isName(String s) =>
+    _word.hasMatch(s) && !_infoNoise.contains(s.toLowerCase());
 
 const _infoNoise = {
   'upi',
