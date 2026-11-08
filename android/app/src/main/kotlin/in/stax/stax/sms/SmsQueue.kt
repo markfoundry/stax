@@ -64,17 +64,11 @@ object SmsQueue {
     }
 
     private fun write(ctx: Context, items: List<SmsEntry>) {
-        val arr = JSONArray()
-        items.forEach {
-            arr.put(
-                JSONObject().put("sender", it.sender).put("body", it.body)
-                    .put("receivedAtMs", it.receivedAtMs),
-            )
-        }
+        val json = JSONArray(items.map { JSONObject(it.toMap()) }).toString()
         val f = file(ctx)
         val out = f.startWrite()
         try {
-            out.write(arr.toString().toByteArray(Charsets.UTF_8))
+            out.write(json.toByteArray(Charsets.UTF_8))
             f.finishWrite(out)
         } catch (e: Exception) {
             f.failWrite(out)
