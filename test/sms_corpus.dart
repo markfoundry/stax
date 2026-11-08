@@ -163,7 +163,7 @@ final List<(String, String, Expect?)> smsCorpus = [
   ),
   (
     'AD-GPAYIN',
-    'You paid ₹ 220.00 to Rapido Bike via UPI from account ending 6677.',
+    'You paid \u20b9 220.00 to Rapido Bike via UPI from account ending 6677.',
     debit(22000, 'rapido bike', '6677'),
   ),
   (
@@ -257,7 +257,7 @@ final List<(String, String, Expect?)> smsCorpus = [
   ),
   (
     'VK-AXISBK',
-    '₹1,050.50 debited from A/c XX5678 at ZEPTO on 08-11-26.',
+    '\u20b91,050.50 debited from A/c XX5678 at ZEPTO on 08-11-26.',
     debit(105050, 'zepto', '5678'),
   ),
   (

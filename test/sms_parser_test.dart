@@ -28,8 +28,9 @@ void main() {
         expect(got.type, want.type, reason: body);
         expect(got.accountLast4, want.last4, reason: body);
         expect(got.looksLikeTransfer, want.transfer, reason: body);
-        if (!want.transfer)
+        if (!want.transfer) {
           expect(got.merchantKey, want.merchant, reason: body);
+        }
       });
     }
   });
