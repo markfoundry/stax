@@ -22,13 +22,29 @@ phone. No account, no cloud, minimal permissions.
 - CSV import / export and backup
 - Home-screen widgets (this month, budget, spend trend)
 - Share a payment receipt or text into Stax to log it
+- Opt-in auto-capture of bank SMS into a To review inbox
 - Multiple currencies, dark / light theme, first-run onboarding
 
 ## Privacy
 
 All data lives in a local SQLite database on the device. Stax makes no network
-calls and has no analytics or backend, and it requests no SMS, camera, location
-or contacts permissions.
+calls and has no analytics or backend, and it requests no camera, location or
+contacts permissions. SMS access is opt-in only (see below).
+
+## Auto-capture from bank SMS (opt-in)
+
+Off by default. Turn it on in Settings > Auto-capture; Stax shows what it reads
+first and asks for the SMS permission only after you agree.
+
+- Reads only SMS from bank-style sender IDs (like AX-HDFCBK), never 10-digit
+  contact numbers.
+- Keeps amount, type, merchant, account last-4 and time. Each capture waits in
+  To review; the raw text is deleted when you add or dismiss it and is never in
+  a backup or CSV export.
+- Nothing leaves the phone.
+- Android 13+ sideloads: if the permission is blocked, open App info > three
+  dots > Allow restricted settings, then try again.
+- Emulator test: `adb emu sms send AX-HDFCBK "Rs 250.00 debited from A/c XX1234 to VPA swiggy@icici UPI Ref 123456789012"`
 
 ## Build
 

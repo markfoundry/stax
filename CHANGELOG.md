@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.2.0+3 - 2026-11-09
+
+Opt-in SMS auto-capture. Schema v5 (migrates from v4 on first open).
+
+### Added
+- Settings > Auto-capture: off by default, a plain disclosure before the SMS permission prompt,
+  a denied state with the restricted-settings hint, and a status line (On, N waiting / Off /
+  Needs permission).
+- To review inbox (card on Home and Activity): amount with sign and the word Credit or Debit,
+  merchant, account last-4, suggested category, possible-duplicate and card-bill/transfer skip
+  states. Add, Edit, Skip, Not a transaction, Dismiss, and Auto-add from now on per merchant.
+- Tapping the capture notification opens To review.
+
+### Privacy
+- Only alphanumeric bank sender IDs are read. Raw SMS text is deleted on add or dismiss and is
+  never in a backup or CSV export. No network permission.
+
 ## 1.1.0+2 - 2026-11-07 ("Coin Edge")
 
 Visual, motion and honesty pass. No schema change; existing data is fully compatible.
