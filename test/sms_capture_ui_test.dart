@@ -153,8 +153,12 @@ void main() {
       await tester.tap(find.byKey(ValueKey('pending-$id-auto-add-switch')));
       await tester.pump();
       await tester.tap(find.byKey(ValueKey('pending-$id-add-btn')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      // New last-4 with several accounts: asked once, then remembered.
+      expect(find.text('Which account ends in 1234?'), findsOneWidget);
+      await tester.tap(find.text('Bank'));
+      await tester.pumpAndSettle();
+      expect(await service.linkedAccountId('1234'), isNotNull);
 
       final row = (await rows()).single;
       expect(row.status, CaptureStatus.confirmed);

@@ -173,30 +173,33 @@ class _CaptureCardState extends ConsumerState<_CaptureCard> {
     return showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Text(
-                'Which account ends in $last4?',
-                style: AppType.headline.copyWith(
-                  color: sheetContext.colors.ink,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Text(
+                  'Which account ends in $last4?',
+                  style: AppType.headline.copyWith(
+                    color: sheetContext.colors.ink,
+                  ),
                 ),
               ),
-            ),
-            for (final a in accounts)
+              for (final a in accounts)
+                ListTile(
+                  title: Text(a.name),
+                  onTap: () => Navigator.of(sheetContext).pop(a.id),
+                ),
               ListTile(
-                title: Text(a.name),
-                onTap: () => Navigator.of(sheetContext).pop(a.id),
+                title: const Text('Not now'),
+                onTap: () => Navigator.of(sheetContext).pop(),
               ),
-            ListTile(
-              title: const Text('Not now'),
-              onTap: () => Navigator.of(sheetContext).pop(),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -237,6 +240,8 @@ class _CaptureCardState extends ConsumerState<_CaptureCard> {
     final colors = context.colors;
     final currency = ref.watch(activeCurrencyProvider);
     final categories = ref.watch(categoriesProvider).value ?? const [];
+    // Kept loaded so Add can ask which account a new last-4 belongs to.
+    ref.watch(accountsProvider);
     final merchant = _c.merchantRaw ?? 'Unknown merchant';
     final amount = formatSignedRupees(
       _c.amountPaise,
