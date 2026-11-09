@@ -574,7 +574,7 @@ class _SettingsSwitchTile extends StatelessWidget {
 }
 
 // Hardcoded to match pubspec.yaml's version: field - bump both together.
-const _appVersion = '1.1.0';
+const _appVersion = '1.2.0';
 
 Future<void> _openCreatorProfile() => launchUrl(
   Uri.parse('https://github.com/Priyans-hu'),
