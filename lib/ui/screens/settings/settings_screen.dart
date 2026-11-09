@@ -1,10 +1,15 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../data/local/app_database.dart';
 import '../../../services/backup_service.dart';
 import '../../../services/csv_export_service.dart';
 import '../../../services/csv_import_service.dart';
+import '../../../state/capture_providers.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
@@ -14,6 +19,7 @@ import '../../widgets/confirm_dialog.dart';
 import '../../widgets/currency_picker_sheet.dart';
 import '../../widgets/pressable_scale.dart';
 import '../profile/profile_screen.dart';
+import 'auto_capture_screen.dart';
 import 'categories_screen.dart';
 import 'monthly_report_sheet.dart';
 import 'recurring_entries_screen.dart';
@@ -82,9 +88,9 @@ class SettingsScreen extends ConsumerWidget {
                   icon: Icons.sell_outlined,
                   label: 'Tags',
                   value: '',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const TagsScreen()),
-                  ),
+                  onTap: () => Navigator.of(
+                    context,
+                  ).push(MaterialPageRoute(builder: (_) => const TagsScreen())),
                 ),
                 _SettingsTile(
                   icon: Icons.autorenew_rounded,
@@ -144,6 +150,17 @@ class SettingsScreen extends ConsumerWidget {
             _SettingsGroup(
               header: 'Reminders & alerts',
               children: [
+                _SettingsTile(
+                  key: const ValueKey('settings-auto-capture'),
+                  icon: Icons.sms_outlined,
+                  label: 'Auto-capture',
+                  value: (settings?.smsCaptureEnabled ?? false) ? 'On' : 'Off',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const AutoCaptureScreen(),
+                    ),
+                  ),
+                ),
                 _SettingsSwitchTile(
                   key: const ValueKey('settings-budget-alerts-switch'),
                   icon: Icons.donut_large_outlined,
@@ -203,6 +220,12 @@ Future<void> _eraseAllData(BuildContext context, WidgetRef ref) async {
   if (!confirmed) return;
 
   await ref.read(databaseProvider).eraseAllData();
+  // Erasing also turns SMS capture off (flag and native queue).
+  await ref
+      .read(settingsRepositoryProvider)
+      .updateSettings(const SettingsCompanion(smsCaptureEnabled: Value(false)));
+  // Native side also re-asserts from the flag on next start.
+  unawaited(ref.read(smsCaptureChannelProvider).setEnabled(false));
   if (context.mounted) {
     _toast(context, 'All data erased');
   }
@@ -577,7 +600,7 @@ class _PrivacyFooter extends StatelessWidget {
             Icon(Icons.lock_outline, size: 13, color: colors.ink3),
             const SizedBox(width: 6),
             Text(
-              'On-device only · no SMS · no account · no ads',
+              'On-device only · SMS opt-in · no account · no ads',
               style: mutedStyle,
             ),
           ],
