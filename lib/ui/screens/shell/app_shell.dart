@@ -13,6 +13,7 @@ import '../add/add_screen.dart';
 import '../analytics/analytics_screen.dart';
 import '../budgets/budgets_screen.dart';
 import '../home/home_screen.dart';
+import '../pending/pending_screen.dart';
 import '../transactions/transactions_screen.dart';
 
 /// The bottom-nav shell: Home / Transactions / Analytics / Budgets live in
@@ -66,7 +67,15 @@ class _AppShellState extends State<AppShell>
     final uri = widgetLaunchUri.value;
     if (uri == null) return;
     widgetLaunchUri.value = null;
-    if (uri.scheme != 'stax' || uri.host != 'add') return;
+    if (uri.scheme != 'stax') return;
+    if (uri.host == 'pending') {
+      // The capture notification (stax://pending) opens the review inbox.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) openPendingScreen(context);
+      });
+      return;
+    }
+    if (uri.host != 'add') return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_tab != AppTab.home) _selectTab(AppTab.home);

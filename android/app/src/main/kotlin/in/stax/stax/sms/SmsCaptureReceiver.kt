@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Telephony
 import android.util.Log
@@ -80,7 +81,11 @@ object SmsCaptureNotifier {
         val open = PendingIntent.getActivity(
             ctx,
             0,
-            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            // home_widget's launch action forwards the data URI to Dart.
+            Intent(ctx, MainActivity::class.java)
+                .setAction("es.antonborri.home_widget.action.LAUNCH")
+                .setData(Uri.parse("stax://pending"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val text = if (count == 1) "1 new transaction to review"
