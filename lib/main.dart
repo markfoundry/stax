@@ -11,6 +11,7 @@ import 'package:stax/services/budget_alert_service.dart';
 import 'package:stax/services/home_widget_service.dart';
 import 'package:stax/services/notification_service.dart';
 import 'package:stax/services/receipt_scan/share_intent_service.dart';
+import 'package:stax/state/capture_providers.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/state/settings_providers.dart';
 import 'package:stax/state/transaction_providers.dart';
@@ -174,6 +175,9 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scheduleMidnightTick();
+    // Cold start: native flag mirrors the saved opt-in, then drain.
+    final captures = ref.read(captureSyncProvider);
+    unawaited(captures.reassertEnabled().then((_) => captures.sync()));
   }
 
   @override
@@ -187,6 +191,7 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _onClockMoved();
+      unawaited(ref.read(captureSyncProvider).sync());
       // Re-arm: the pending timer was computed against the old "now", and
       // if the device slept through its deadline it may never have fired.
       _scheduleMidnightTick();

@@ -1,0 +1,32 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../data/local/app_database.dart';
+import '../services/capture/capture_service.dart';
+import '../services/capture/capture_sync.dart';
+import '../services/capture_native/sms_capture_channel.dart';
+import 'database_providers.dart';
+
+/// Both overridable in tests (fake service, fake channel).
+final captureServiceProvider = Provider<CaptureService>(
+  (ref) => CaptureService(ref.watch(databaseProvider)),
+);
+
+final smsCaptureChannelProvider = Provider<SmsCaptureChannel>(
+  (ref) => const SmsCaptureChannel(),
+);
+
+final captureSyncProvider = Provider<CaptureSync>(
+  (ref) => CaptureSync(
+    service: ref.watch(captureServiceProvider),
+    channel: ref.watch(smsCaptureChannelProvider),
+    settings: ref.watch(settingsRepositoryProvider),
+  ),
+);
+
+final pendingCapturesProvider = StreamProvider<List<PendingCapture>>(
+  (ref) => ref.watch(captureServiceProvider).watchPending(),
+);
+
+final pendingCountProvider = StreamProvider<int>(
+  (ref) => ref.watch(captureServiceProvider).watchPendingCount(),
+);
