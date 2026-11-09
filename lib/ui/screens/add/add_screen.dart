@@ -549,7 +549,9 @@ class _AddScreenState extends ConsumerState<AddScreen> {
             : (isExpense ? 'Save expense' : 'Save income'),
         saving: _saving,
         saved: _saved,
-        showAddAnother: !_isEditing,
+        // An SMS review edit saves exactly one entry, then drops the capture.
+        showAddAnother:
+            !_isEditing && widget.prefill?.source != TransactionSource.sms,
         onSave: () => _save(addAnother: false),
         onSaveAndAddAnother: () => _save(addAnother: true),
       ),
