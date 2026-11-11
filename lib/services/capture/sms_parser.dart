@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import '../../data/local/enums.dart';
 
 /// One SMS as handed over by the native queue or inbox reader.
@@ -53,16 +51,15 @@ class ParsedCapture {
   });
 
   /// Stable id for dedupe: amount, type, account last-4, UTC minute and
-  /// merchant key.
-  String get fingerprint => fnv1a32(
-    [
-      amountPaise,
-      type.name,
-      accountLast4 ?? '',
-      occurredAt.toUtc().millisecondsSinceEpoch ~/ 60000,
-      merchantKey ?? '',
-    ].join('|'),
-  );
+  /// merchant key, joined in full (a short hash could collide and drop a
+  /// real transaction). Holds no raw text.
+  String get fingerprint => [
+    amountPaise,
+    type.name,
+    accountLast4 ?? '',
+    occurredAt.toUtc().millisecondsSinceEpoch ~/ 60000,
+    merchantKey ?? '',
+  ].join('|');
 }
 
 /// The DLT header without the 2-letter route prefix or -S/-T suffix:
@@ -70,21 +67,6 @@ class ParsedCapture {
 String senderHeader(String sender) {
   final parts = sender.trim().toUpperCase().split('-');
   return parts.length > 1 && parts.first.length == 2 ? parts[1] : parts.first;
-}
-
-/// 32-bit FNV-1a as 8 hex chars. Multiplies in 16-bit halves so results
-/// stay exact on the web, where ints are doubles.
-String fnv1a32(String input) {
-  var hash = 0x811c9dc5;
-  for (final byte in utf8.encode(input)) {
-    hash ^= byte;
-    final lo = hash & 0xffff;
-    final hi = hash >> 16;
-    hash =
-        (lo * 0x0193 + (((hi * 0x0193 + lo * 0x0100) & 0xffff) * 0x10000)) &
-        0xffffffff;
-  }
-  return hash.toRadixString(16).padLeft(8, '0');
 }
 
 /// Normalizes a merchant name or VPA into a rule key, e.g.

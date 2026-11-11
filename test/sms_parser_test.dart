@@ -79,12 +79,6 @@ void main() {
   });
 
   group('fingerprint', () {
-    test('fnv1a32 matches the reference vectors', () {
-      expect(fnv1a32(''), '811c9dc5');
-      expect(fnv1a32('a'), 'e40c292c');
-      expect(fnv1a32('foobar'), 'bf9cf968');
-    });
-
     test('same alert parsed twice gives the same fingerprint', () {
       const body = 'Rs 50 debited from A/c XX1234 at KIOSK.';
       expect(
