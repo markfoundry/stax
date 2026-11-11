@@ -27,6 +27,9 @@ class SmsCaptureChannel {
   Future<bool> hasReadPermission() => _flag('hasReadPermission');
   Future<bool> requestReadPermission() => _flag('requestReadPermission');
 
+  /// Opens this app's system App info page (to grant SMS there).
+  Future<void> openAppSettings() => _call<void>('openAppSettings');
+
   Future<int> queueSize() async => await _call<int>('queueSize') ?? 0;
 
   /// Returns every queued SMS without removing any.

@@ -40,7 +40,10 @@ class FakeChannel extends SmsCaptureChannel {
   @override
   Future<void> setEnabled(bool enabled) async => enabledCalls.add(enabled);
   @override
-  Future<bool> hasReceivePermission() async => false;
+  Future<bool> hasReceivePermission() async => grant;
+  int settingsOpens = 0;
+  @override
+  Future<void> openAppSettings() async => settingsOpens++;
   @override
   Future<bool> requestReceivePermission() async {
     requests++;
@@ -451,7 +454,34 @@ void main() {
       expect(await flag(), isFalse);
       expect(channel.enabledCalls, isEmpty);
       expect(find.byKey(const ValueKey('auto-capture-denied')), findsOneWidget);
-      expect(find.text('Off'), findsOneWidget);
+      expect(find.text('SMS permission is off'), findsOneWidget);
+      expect(find.text('Needs SMS permission'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('auto-capture-open-settings-btn')),
+      );
+      expect(channel.settingsOpens, 1);
+      await teardownTree(tester);
+    });
+
+    testWidgets('revoked permission says so and locks the import', (
+      tester,
+    ) async {
+      await enable();
+      channel.grant = false;
+      await pump(tester, const AutoCaptureScreen());
+      expect(find.text('On, but SMS permission is off'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('auto-capture-open-settings-btn')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<ButtonStyleButton>(
+              find.byKey(const ValueKey('auto-capture-import-btn')),
+            )
+            .onPressed,
+        isNull,
+      );
       await teardownTree(tester);
     });
   });
@@ -604,13 +634,25 @@ void main() {
       await importNow(tester);
       expect(result(tester), 'No bank SMS found in the last 90 days.');
 
-      channel.readGrant = false;
-      await importNow(tester);
-      expect(result(tester), startsWith('Permission denied.'));
-
       channel.readError = 'BUSY';
       await importNow(tester);
       expect(result(tester), startsWith('Another permission prompt'));
+
+      // Denial is told once, in the status row, with the settings button.
+      channel
+        ..readError = null
+        ..readGrant = false;
+      await importNow(tester);
+      expect(find.text('On, but SMS permission is off'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('auto-capture-open-settings-btn')),
+        findsOneWidget,
+      );
+      expect(find.text('Needs SMS permission'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('auto-capture-import-result')),
+        findsNothing,
+      );
       await teardownTree(tester);
     });
 

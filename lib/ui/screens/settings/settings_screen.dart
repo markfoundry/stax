@@ -154,12 +154,19 @@ class SettingsScreen extends ConsumerWidget {
                   key: const ValueKey('settings-auto-capture'),
                   icon: Icons.sms_outlined,
                   label: 'Auto-capture',
-                  value: (settings?.smsCaptureEnabled ?? false) ? 'On' : 'Off',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const AutoCaptureScreen(),
-                    ),
-                  ),
+                  value: !(settings?.smsCaptureEnabled ?? false)
+                      ? 'Off'
+                      : ref.watch(smsPermissionProvider).value == false
+                      ? 'Needs permission'
+                      : 'On',
+                  onTap: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AutoCaptureScreen(),
+                      ),
+                    );
+                    if (context.mounted) ref.invalidate(smsPermissionProvider);
+                  },
                 ),
                 _SettingsSwitchTile(
                   key: const ValueKey('settings-budget-alerts-switch'),
@@ -568,12 +575,7 @@ class _SettingsSwitchTile extends StatelessWidget {
               ),
             ),
           ),
-          Switch(
-            value: value,
-            onChanged: onChanged,
-            activeThumbColor: colors.brand,
-            activeTrackColor: colors.brandSoft,
-          ),
+          Switch(value: value, onChanged: onChanged),
         ],
       ),
     );

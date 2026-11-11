@@ -39,8 +39,9 @@ first and asks for the SMS permission only after you agree.
 - Reads only SMS from bank-style sender IDs (like AX-HDFCBK), never 10-digit
   contact numbers.
 - Keeps amount, type, merchant, account last-4 and time. Each capture waits in
-  To review. The SMS text itself is never saved (it is deleted once Stax has
-  read it), so it is never in a backup or CSV export.
+  To review. The SMS text is held on the phone only until Stax reads out the
+  amount (usually the next time you open it), then deleted; turning capture
+  off deletes any held text. It is never in a backup or CSV export.
 - Nothing leaves the phone.
 - Optional Import last 90 days: asks to read SMS at that moment, reads only
   bank-style sender IDs (never chats) and puts each match in To review. Running

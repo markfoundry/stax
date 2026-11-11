@@ -20,8 +20,9 @@ Opt-in SMS auto-capture. Schema v5 (migrates from v4 on first open).
   skipped; turn auto-add off or forget a merchant.
 
 ### Privacy
-- Only alphanumeric bank sender IDs are read. Raw SMS text is never saved (deleted once read)
-  and never in a backup or CSV export. No network permission.
+- Only alphanumeric bank sender IDs are read. Raw SMS text is held on the phone only until Stax
+  next opens and reads out the amount, then deleted (turning capture off deletes it too); it is
+  never in a backup or CSV export. No internet permission.
 - A trusted merchant auto-adds only from the sender it was trusted on and below 10x its largest
   confirmed amount; anything else waits in To review with the reason.
 

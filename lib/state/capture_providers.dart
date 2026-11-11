@@ -35,3 +35,8 @@ final pendingCountProvider = StreamProvider<int>(
 final merchantRulesProvider = StreamProvider.autoDispose<List<MerchantRule>>(
   (ref) => ref.watch(captureServiceProvider).watchRules(),
 );
+
+/// RECEIVE_SMS held; invalidate after returning from Auto-capture.
+final smsPermissionProvider = FutureProvider.autoDispose<bool>(
+  (ref) => ref.watch(smsCaptureChannelProvider).hasReceivePermission(),
+);

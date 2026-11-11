@@ -16,20 +16,28 @@ import '../pending/pending_screen.dart';
 import 'merchant_rules_screen.dart';
 
 const disclosureText =
-    'Reads only SMS from bank-style sender IDs like AX-HDFCBK, only after you '
-    'turn this on. Keeps amount, type, merchant, account last-4 and time. The '
-    'SMS text is never saved: it is deleted once Stax has read it. Nothing '
-    'leaves the phone. '
-    'Never reads 10-digit contact numbers.';
+    'Reads only SMS from bank sender IDs like AX-HDFCBK, never 10-digit '
+    'contact numbers, and only after you turn this on. Stax holds the message '
+    'text on this phone only until it reads out the amount, usually the next '
+    'time you open Stax, then deletes it. It keeps amount, type, merchant, '
+    'account last-4 and time. Turning this off deletes any held text. Nothing '
+    'leaves the phone.';
+
+/// Shown only in the enable sheet, before Android's own prompt.
+const permissionPrepText = [
+  'Android will ask to let Stax "send and view SMS". That is Android\'s name '
+      'for the SMS group: Stax cannot send messages.',
+  'If Android blocks it, open App info, tap the three dots, then Allow '
+      'restricted settings.',
+];
 
 const importText =
     'Stax will ask to read your messages now, and reads only service '
     'messages from sender IDs with letters (like AX-HDFCBK), never chats.';
 
-const _deniedText =
-    'Permission denied. Allow SMS in system settings; on Android 13+ '
-    'sideloaded apps may need Allow restricted settings (App info > three '
-    'dots).';
+const _restrictedHint =
+    'Sideloaded on Android 13+? In App info, tap the three dots, then Allow '
+    'restricted settings.';
 
 /// Settings > Auto-capture: opt-in disclosure, permission-gated switch, a
 /// status line (icon plus words for every state) and the 90-day import.
@@ -91,6 +99,7 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
     try {
       if (!on) {
         Haptics.selection();
+        setState(() => _imported = null);
         await _setFlag(false);
         return;
       }
@@ -98,6 +107,7 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
         keyPrefix: 'auto-capture-disclosure',
         title: 'Before you turn this on',
         text: disclosureText,
+        notes: permissionPrepText,
         agree: 'Agree and continue',
       );
       if (!agreed || !mounted) return;
@@ -112,6 +122,7 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
       setState(() {
         _hasPermission = granted;
         _denied = !granted;
+        if (!granted) _imported = null;
       });
       if (!granted) {
         Haptics.warning();
@@ -149,6 +160,7 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
     setState(() {
       _importing = false;
       _imported = outcome;
+      if (outcome.problem == HistoryImportProblem.denied) _denied = true;
     });
   }
 
@@ -158,6 +170,7 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
     required String title,
     required String text,
     required String agree,
+    List<String> notes = const [],
   }) async {
     final agreed = await showModalBottomSheet<bool>(
       context: context,
@@ -186,6 +199,13 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
                 ),
                 const SizedBox(height: 12),
                 Text(text, style: AppType.body.copyWith(color: colors.ink2)),
+                for (final note in notes) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    note,
+                    style: AppType.secondary.copyWith(color: colors.ink2),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 FilledButton(
                   key: ValueKey('$keyPrefix-agree-btn'),
@@ -224,14 +244,20 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
     final enabled = settings?.smsCaptureEnabled ?? false;
     final waiting = ref.watch(pendingCountProvider).value ?? 0;
     final supported = channel.isSupported;
+    final noPermission =
+        supported && (_denied || (enabled && _hasPermission == false));
     final (IconData icon, String status, Color tone) = !supported
         ? (
             Icons.phone_android_outlined,
             'Available on Android only',
             colors.ink3,
           )
-        : enabled && _hasPermission == false
-        ? (Icons.error_outline, 'Needs permission', colors.warn)
+        : noPermission
+        ? (
+            Icons.error_outline,
+            enabled ? 'On, but SMS permission is off' : 'SMS permission is off',
+            colors.warn,
+          )
         : enabled
         ? (Icons.check_circle_outline, 'On, $waiting waiting', colors.goodInk)
         : (Icons.pause_circle_outline, 'Off', colors.ink3);
@@ -257,8 +283,6 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
                       style: AppType.caption.copyWith(color: colors.ink3),
                     ),
                     value: enabled,
-                    activeThumbColor: colors.brand,
-                    activeTrackColor: colors.brandSoft,
                     onChanged: supported && !_busy && !_importing
                         ? _toggle
                         : null,
@@ -287,41 +311,51 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
                       ),
                     ),
                   ),
+                  if (noPermission)
+                    Padding(
+                      key: const ValueKey('auto-capture-denied'),
+                      padding: const EdgeInsets.fromLTRB(42, 0, 16, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _restrictedHint,
+                            style: AppType.caption.copyWith(color: colors.ink2),
+                          ),
+                          TextButton(
+                            key: const ValueKey(
+                              'auto-capture-open-settings-btn',
+                            ),
+                            onPressed: () =>
+                                channel.openAppSettings().catchError(
+                                  (Object e) => debugPrint(
+                                    'AutoCaptureScreen.openAppSettings: $e',
+                                  ),
+                                ),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              padding: EdgeInsets.zero,
+                              foregroundColor: colors.ink,
+                            ),
+                            child: const Text('Open app settings'),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
-            if (_denied) ...[
-              const SizedBox(height: 12),
-              Container(
-                key: const ValueKey('auto-capture-denied'),
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: colors.warnSoft,
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.block_rounded, size: 18, color: colors.warn),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _deniedText,
-                        style: AppType.secondary.copyWith(color: colors.ink),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
             if (supported) ...[
               const SizedBox(height: 16),
               _ImportCard(
                 captureOn: enabled,
+                noPermission: noPermission,
                 importing: _importing,
                 importedAt: settings?.smsHistoryImportedAt,
                 outcome: _imported,
-                onImport: enabled && !_busy && !_importing ? _import : null,
+                onImport: enabled && !noPermission && !_busy && !_importing
+                    ? _import
+                    : null,
               ),
               const SizedBox(height: 16),
               _Card(
@@ -372,6 +406,7 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
 class _ImportCard extends StatelessWidget {
   const _ImportCard({
     required this.captureOn,
+    required this.noPermission,
     required this.importing,
     required this.importedAt,
     required this.outcome,
@@ -379,6 +414,7 @@ class _ImportCard extends StatelessWidget {
   });
 
   final bool captureOn;
+  final bool noPermission;
   final bool importing;
   final DateTime? importedAt;
   final HistoryImportOutcome? outcome;
@@ -390,6 +426,8 @@ class _ImportCard extends StatelessWidget {
     final at = importedAt;
     final hint = importing
         ? null
+        : noPermission
+        ? 'Needs SMS permission'
         : !captureOn
         ? 'Turn on Capture bank SMS first'
         : at != null
@@ -440,7 +478,7 @@ class _ImportCard extends StatelessWidget {
               style: AppType.caption.copyWith(color: colors.ink2),
             ),
           ],
-          if (outcome case final outcome?) ...[
+          if (outcome case final outcome? when !noPermission) ...[
             const SizedBox(height: 12),
             _ImportResult(outcome),
           ],
@@ -465,7 +503,7 @@ class _ImportResult extends StatelessWidget {
       HistoryImportProblem.denied => (
         Icons.block_rounded,
         colors.warn,
-        _deniedText,
+        'Needs SMS permission',
       ),
       HistoryImportProblem.busy => (
         Icons.error_outline,

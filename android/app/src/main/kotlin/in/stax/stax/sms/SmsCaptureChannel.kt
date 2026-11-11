@@ -2,9 +2,13 @@ package `in`.stax.stax.sms
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import android.net.Uri
+import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -41,6 +45,17 @@ class SmsCaptureChannel(private val activity: Activity) : MethodChannel.MethodCa
             }
             "queueSize" -> result.success(SmsQueue.size(ctx))
             "readInbox" -> readInbox(call.arguments, result)
+            "openAppSettings" -> try {
+                activity.startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", ctx.packageName, null),
+                    ),
+                )
+                result.success(null)
+            } catch (e: ActivityNotFoundException) {
+                result.error("NO_SETTINGS", "App info is unavailable", null)
+            }
             else -> result.notImplemented()
         }
     }
