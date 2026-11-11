@@ -13,6 +13,7 @@ import '../../theme/motion.dart';
 import '../../theme/type.dart';
 import '../../utils/formatters.dart';
 import '../pending/pending_screen.dart';
+import 'merchant_rules_screen.dart';
 
 const disclosureText =
     'Reads only SMS from bank-style sender IDs like AX-HDFCBK, only after you '
@@ -307,6 +308,34 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
                 importedAt: settings?.smsHistoryImportedAt,
                 outcome: _imported,
                 onImport: _import,
+              ),
+              const SizedBox(height: 16),
+              Material(
+                color: colors.card,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                  side: BorderSide(color: colors.line2),
+                ),
+                child: ListTile(
+                  key: const ValueKey('auto-capture-rules-tile'),
+                  minTileHeight: 56,
+                  leading: Icon(Icons.rule_outlined, color: colors.ink2),
+                  title: Text(
+                    'Merchant rules',
+                    style: AppType.body.copyWith(color: colors.ink),
+                  ),
+                  subtitle: Text(
+                    'Auto-add or always skip, per merchant',
+                    style: AppType.caption.copyWith(color: colors.ink2),
+                  ),
+                  trailing: Icon(Icons.chevron_right, color: colors.ink3),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const MerchantRulesScreen(),
+                    ),
+                  ),
+                ),
               ),
             ],
             const SizedBox(height: 16),

@@ -16,6 +16,7 @@ import 'package:stax/state/capture_providers.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/ui/screens/pending/pending_screen.dart';
 import 'package:stax/ui/screens/settings/auto_capture_screen.dart';
+import 'package:stax/ui/screens/settings/merchant_rules_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 
 import 'test_utils.dart';
@@ -589,6 +590,62 @@ void main() {
       tester,
     ) async {
       await loading(tester, reduce: true);
+    });
+  });
+
+  group('MerchantRulesScreen', () {
+    testWidgets('empty state, reached from Auto-capture', (tester) async {
+      await pump(tester, const AutoCaptureScreen());
+      await tester.tap(find.byKey(const ValueKey('auto-capture-rules-tile')));
+      await tester.pumpAndSettle();
+      expect(find.text('No merchant rules yet'), findsOneWidget);
+      await teardownTree(tester);
+    });
+
+    testWidgets('toggles auto-add and forgets a rule', (tester) async {
+      final food = (await db.categoryRepository.getAll()).firstWhere(
+        (c) => c.name == 'Food & Dining',
+      );
+      await db.batch(
+        (b) => b.insertAll(db.merchantRules, [
+          MerchantRulesCompanion.insert(
+            merchantKey: 'swiggy',
+            kind: MerchantRuleKind.category,
+            categoryId: Value(food.id),
+            autoAdd: const Value(true),
+            trustedSender: const Value('HDFCBK'),
+          ),
+          MerchantRulesCompanion.insert(
+            merchantKey: 'dream11',
+            kind: MerchantRuleKind.ignore,
+          ),
+        ]),
+      );
+      await pump(tester, const MerchantRulesScreen());
+      expect(find.text('Food & Dining, trusted from HDFCBK'), findsOneWidget);
+      expect(find.text('Always skipped'), findsOneWidget);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+      await tester.tap(
+        find.byKey(const ValueKey('merchant-rule-autoadd-swiggy')),
+      );
+      await tester.pumpAndSettle();
+      Future<List<MerchantRule>> rules() => db.select(db.merchantRules).get();
+      expect(
+        (await rules()).firstWhere((r) => r.merchantKey == 'swiggy').autoAdd,
+        isFalse,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('merchant-rule-delete-dream11')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Forget'));
+      await tester.pumpAndSettle();
+      expect((await rules()).map((r) => r.merchantKey), ['swiggy']);
+      expect(find.text('Always skipped'), findsNothing);
+      await teardownTree(tester);
     });
   });
 }
