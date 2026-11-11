@@ -392,7 +392,13 @@ class _ImportCard extends StatelessWidget {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : Icon(importing ? Icons.hourglass_top : Icons.history),
-            label: Text(importing ? 'Importing...' : 'Import last 90 days'),
+            label: Text(
+              importing
+                  ? 'Importing...'
+                  : at == null
+                  ? 'Import now'
+                  : 'Import again',
+            ),
           ),
           if (hint != null) ...[
             const SizedBox(height: 8),

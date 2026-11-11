@@ -448,6 +448,37 @@ void main() {
       await teardownTree(tester);
     });
 
+    testWidgets('fits a 360dp phone at 2x text', (tester) async {
+      await enable();
+      tester.view.physicalSize = const Size(360, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            smsCaptureChannelProvider.overrideWithValue(channel),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            home: const AutoCaptureScreen(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(button());
+      await tester.pumpAndSettle();
+      expect(find.text('Import again'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await teardownTree(tester);
+    });
+
     testWidgets('imports, summarises, and a re-run adds nothing twice', (
       tester,
     ) async {
