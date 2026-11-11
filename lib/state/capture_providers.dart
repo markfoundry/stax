@@ -30,3 +30,7 @@ final pendingCapturesProvider = StreamProvider<List<PendingCapture>>(
 final pendingCountProvider = StreamProvider<int>(
   (ref) => ref.watch(captureServiceProvider).watchPendingCount(),
 );
+
+final merchantRulesProvider = StreamProvider<List<MerchantRule>>(
+  (ref) => ref.watch(captureServiceProvider).watchRules(),
+);

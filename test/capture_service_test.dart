@@ -111,6 +111,26 @@ void main() {
     expect(await db.transactionRepository.getAll(), hasLength(1));
   });
 
+  test(
+    'rules list, auto-add toggles off and a rule can be forgotten',
+    () async {
+      await service.ingest([_swiggy]);
+      await service.confirm(
+        (await inbox()).single.id,
+        categoryId: foodId,
+        trustMerchant: true,
+      );
+      final key = (await service.watchRules().first).single.merchantKey;
+
+      await service.setAutoAdd(key, false);
+      expect((await service.watchRules().first).single.autoAdd, isFalse);
+      expect((await service.ingest([_swiggyLater])).pending, 1);
+
+      await service.deleteRule(key);
+      expect(await service.watchRules().first, isEmpty);
+    },
+  );
+
   test('OTPs and phone-number senders are skipped', () async {
     final result = await service.ingest([
       _sms('123456 is your OTP for Rs 500 at AMAZON.'),

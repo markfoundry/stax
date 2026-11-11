@@ -346,6 +346,27 @@ class CaptureService {
     tagIds,
   );
 
+  /// Every merchant rule, A to Z (Settings > Auto-capture > Merchant rules).
+  Stream<List<MerchantRule>> watchRules() => (_db.select(
+    _db.merchantRules,
+  )..orderBy([(r) => OrderingTerm.asc(r.merchantKey)])).watch();
+
+  /// Turning auto-add on still needs the trusted sender and amount guard.
+  Future<void> setAutoAdd(String merchantKey, bool autoAdd) =>
+      (_db.update(
+        _db.merchantRules,
+      )..where((r) => r.merchantKey.equals(merchantKey))).write(
+        MerchantRulesCompanion(
+          autoAdd: Value(autoAdd),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
+
+  /// Forgets a merchant: its next alert waits in Pending again.
+  Future<void> deleteRule(String merchantKey) => (_db.delete(
+    _db.merchantRules,
+  )..where((r) => r.merchantKey.equals(merchantKey))).go();
+
   Future<MerchantRule?> _rule(String? key) async {
     if (key == null) return null;
     return (_db.select(
