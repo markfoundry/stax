@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../../data/local/app_database.dart';
 import '../../data/local/enums.dart';
@@ -29,8 +30,10 @@ class IngestResult {
 
 const _inbox = [CaptureStatus.pending, CaptureStatus.skipSuggested];
 
-/// Turns drained SMS into Pending captures or trusted auto-adds, and backs
-/// the inbox actions. Raw SMS text lives only on rows still in the inbox.
+enum _Outcome { pending, autoAdded, skipped, duplicate }
+
+/// Turns queued SMS into Pending captures or trusted auto-adds, and backs
+/// the inbox actions. Only parsed fields are stored, never the raw text.
 class CaptureService {
   CaptureService(this._db);
 
@@ -58,76 +61,90 @@ class CaptureService {
     });
   }
 
+  /// Each message runs in its own savepoint: one that throws is counted as
+  /// skipped and never aborts the batch.
   Future<IngestResult> _ingest(List<RawSms> messages) async {
-    var pending = 0, autoAdded = 0, skipped = 0, duplicates = 0;
+    final counts = {for (final o in _Outcome.values) o: 0};
     for (final sms in messages) {
-      final parsed = parseSms(sms);
-      final rule = await _rule(parsed?.merchantKey);
-      if (parsed == null || rule?.kind == MerchantRuleKind.ignore) {
-        skipped++;
-        continue;
+      _Outcome outcome;
+      try {
+        outcome = await _db.transaction(() => _ingestOne(sms));
+      } catch (e) {
+        debugPrint('CaptureService._ingest: skipped (${e.runtimeType})');
+        outcome = _Outcome.skipped;
       }
-      final fingerprint = parsed.fingerprint;
-      final seen = await (_db.select(
-        _db.pendingCaptures,
-      )..where((p) => p.fingerprint.equals(fingerprint))).getSingleOrNull();
-      if (seen != null) {
-        duplicates++;
-        continue;
-      }
-      final duplicateOf = await _possibleDuplicate(parsed);
-      final row = PendingCapturesCompanion.insert(
-        fingerprint: fingerprint,
-        status: parsed.looksLikeTransfer
-            ? CaptureStatus.skipSuggested
-            : CaptureStatus.pending,
-        rawText: Value(sms.body),
-        sender: sms.sender,
-        amountPaise: parsed.amountPaise,
-        type: parsed.type,
-        merchantRaw: Value(parsed.merchantRaw),
-        merchantKey: Value(parsed.merchantKey),
-        accountLast4: Value(parsed.accountLast4),
-        occurredAt: parsed.occurredAt,
-        confidence: Value(parsed.confidence),
-        possibleDuplicateOf: Value(duplicateOf),
-      );
-      final categoryId = rule?.categoryId;
-      if (rule != null &&
-          rule.autoAdd &&
-          categoryId != null &&
-          !parsed.looksLikeTransfer &&
-          duplicateOf == null) {
-        final txId = await _insertSmsTransaction(
-          amountPaise: parsed.amountPaise,
-          type: parsed.type,
-          categoryId: categoryId,
-          accountId: await linkedAccountId(parsed.accountLast4),
-          payee: parsed.merchantRaw,
-          occurredAt: parsed.occurredAt,
-        );
-        await _db
-            .into(_db.pendingCaptures)
-            .insert(
-              row.copyWith(
-                status: const Value(CaptureStatus.autoAdded),
-                rawText: const Value(null),
-                transactionId: Value(txId),
-              ),
-            );
-        autoAdded++;
-      } else {
-        await _db.into(_db.pendingCaptures).insert(row);
-        pending++;
-      }
+      counts[outcome] = counts[outcome]! + 1;
     }
     return IngestResult(
-      pending: pending,
-      autoAdded: autoAdded,
-      skipped: skipped,
-      duplicates: duplicates,
+      pending: counts[_Outcome.pending]!,
+      autoAdded: counts[_Outcome.autoAdded]!,
+      skipped: counts[_Outcome.skipped]!,
+      duplicates: counts[_Outcome.duplicate]!,
     );
   }
+
+  Future<_Outcome> _ingestOne(RawSms sms) async {
+    final parsed = parseSms(sms);
+    final rule = await _rule(parsed?.merchantKey);
+    if (parsed == null || rule?.kind == MerchantRuleKind.ignore) {
+      return _Outcome.skipped;
+    }
+    final fingerprint = parsed.fingerprint;
+    final seen = await (_db.select(
+      _db.pendingCaptures,
+    )..where((p) => p.fingerprint.equals(fingerprint))).getSingleOrNull();
+    if (seen != null) return _Outcome.duplicate;
+    final duplicateOf = await _possibleDuplicate(parsed);
+    // Parsed fields only: the raw SMS text is never stored.
+    final row = PendingCapturesCompanion.insert(
+      fingerprint: fingerprint,
+      status: parsed.looksLikeTransfer
+          ? CaptureStatus.skipSuggested
+          : CaptureStatus.pending,
+      sender: sms.sender,
+      amountPaise: parsed.amountPaise,
+      type: parsed.type,
+      merchantRaw: Value(parsed.merchantRaw),
+      merchantKey: Value(parsed.merchantKey),
+      accountLast4: Value(parsed.accountLast4),
+      occurredAt: parsed.occurredAt,
+      confidence: Value(parsed.confidence),
+      possibleDuplicateOf: Value(duplicateOf),
+    );
+    final categoryId = rule?.categoryId;
+    if (rule == null ||
+        !rule.autoAdd ||
+        categoryId == null ||
+        parsed.looksLikeTransfer ||
+        duplicateOf != null) {
+      await _db.into(_db.pendingCaptures).insert(row);
+      return _Outcome.pending;
+    }
+    final txId = await _insertSmsTransaction(
+      amountPaise: parsed.amountPaise,
+      type: parsed.type,
+      categoryId: categoryId,
+      accountId: await linkedAccountId(parsed.accountLast4),
+      payee: parsed.merchantRaw,
+      occurredAt: parsed.occurredAt,
+    );
+    await _db
+        .into(_db.pendingCaptures)
+        .insert(
+          row.copyWith(
+            status: const Value(CaptureStatus.autoAdded),
+            transactionId: Value(txId),
+          ),
+        );
+    return _Outcome.autoAdded;
+  }
+
+  /// Clears raw SMS text left by older builds, which stored it on Pending
+  /// rows. Cheap: touches only rows that still have it.
+  Future<void> purgeRawText() => _db.customUpdate(
+    'UPDATE pending_captures SET raw_text = NULL WHERE raw_text IS NOT NULL',
+    updates: {_db.pendingCaptures},
+  );
 
   /// Inbox rows (pending and skip-suggested), newest first.
   Stream<List<PendingCapture>> watchPending() =>
@@ -184,11 +201,13 @@ class CaptureService {
       await _close(id, CaptureStatus.confirmed, transactionId: txId);
       final key = capture.merchantKey;
       if (key != null) {
+        // Confirming with the switch off never un-trusts a trusted merchant.
+        final trusted = (await _rule(key))?.autoAdd ?? false;
         await _upsertRule(
           key,
           MerchantRuleKind.category,
           categoryId: categoryId,
-          autoAdd: trustMerchant,
+          autoAdd: trustMerchant || trusted,
         );
       }
       final last4 = capture.accountLast4;

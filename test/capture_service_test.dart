@@ -64,9 +64,17 @@ void main() {
     expect(capture.status, CaptureStatus.pending);
     expect(capture.amountPaise, 25000);
     expect(capture.accountLast4, '1234');
-    expect(capture.rawText, _swiggy.body);
+    expect(capture.rawText, isNull);
     expect(await service.suggestCategoryId(capture), foodId);
     expect(await service.watchPendingCount().first, 1);
+  });
+
+  test('a poison message is skipped and the rest of the batch lands', () async {
+    final spoof = _sms('Rs ${'9' * 400} debited from A/c XX1234 at SHOP.');
+    final huge = _sms('Rs ${'9' * 23} debited from A/c XX1234 at SHOP.');
+    final result = await service.ingest([spoof, huge, _swiggy]);
+    expect((result.skipped, result.pending), (2, 1));
+    expect((await inbox()).single.amountPaise, 25000);
   });
 
   test('the same alert twice is stored once', () async {
@@ -140,22 +148,19 @@ void main() {
     expect(await service.linkedAccountId('1234'), bankId);
   });
 
-  test(
-    'a failed confirm keeps the capture pending with its raw text',
-    () async {
-      await service.ingest([_swiggy]);
-      final capture = (await inbox()).single;
+  test('a failed confirm keeps the capture pending', () async {
+    await service.ingest([_swiggy]);
+    final capture = (await inbox()).single;
 
-      await expectLater(
-        service.confirm(capture.id, categoryId: 99999),
-        throwsA(anything),
-      );
+    await expectLater(
+      service.confirm(capture.id, categoryId: 99999),
+      throwsA(anything),
+    );
 
-      expect((await row(capture.id)).rawText, _swiggy.body);
-      expect(await db.transactionRepository.getAll(), isEmpty);
-      expect(await db.select(db.merchantRules).get(), isEmpty);
-    },
-  );
+    expect((await row(capture.id)).status, CaptureStatus.pending);
+    expect(await db.transactionRepository.getAll(), isEmpty);
+    expect(await db.select(db.merchantRules).get(), isEmpty);
+  });
 
   test(
     'a trusted merchant is auto-added next time, without raw text',
