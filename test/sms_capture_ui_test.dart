@@ -1,11 +1,15 @@
 import 'package:drift/drift.dart' show Value;
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/services/capture/capture_service.dart';
 import 'package:stax/services/capture/capture_sync.dart';
+import 'package:stax/services/capture/history_import.dart';
 import 'package:stax/services/capture/sms_parser.dart';
 import 'package:stax/services/capture_native/sms_capture_channel.dart';
 import 'package:stax/state/capture_providers.dart';
@@ -24,6 +28,11 @@ class FakeChannel extends SmsCaptureChannel {
   int peeks = 0;
   int acks = 0;
   int requests = 0;
+  bool readGrant = true;
+  String? readError;
+  final inbox = <Map<String, Object?>>[];
+  int? sinceMs;
+  Completer<void>? readGate;
 
   @override
   bool get isSupported => true;
@@ -35,6 +44,23 @@ class FakeChannel extends SmsCaptureChannel {
   Future<bool> requestReceivePermission() async {
     requests++;
     return grant;
+  }
+
+  @override
+  Future<bool> requestReadPermission() async {
+    if (readError case final code?) throw PlatformException(code: code);
+    return readGrant;
+  }
+
+  /// Like native: only messages received at or after [sinceMs].
+  @override
+  Future<List<Map<String, Object?>>> readInbox(int sinceMs) async {
+    this.sinceMs = sinceMs;
+    await readGate?.future;
+    return [
+      for (final m in inbox)
+        if ((m['receivedAtMs']! as int) >= sinceMs) m,
+    ];
   }
 
   @override
@@ -59,11 +85,19 @@ class FailingService extends CaptureService {
       Future.error(StateError('disk full'));
 }
 
-Map<String, Object?> sms(String body, {String sender = 'AX-HDFCBK'}) => {
+Map<String, Object?> sms(
+  String body, {
+  String sender = 'AX-HDFCBK',
+  DateTime? at,
+}) => {
   'sender': sender,
   'body': body,
-  'receivedAtMs': DateTime(2026, 11, 8, 10, 30).millisecondsSinceEpoch,
+  'receivedAtMs': (at ?? DateTime(2026, 11, 8, 10, 30)).millisecondsSinceEpoch,
 };
+
+const debitZomato =
+    'Rs 320.00 debited from A/c XX1234 to VPA zomato@hdfcbank '
+    '(UPI Ref 223456789012).';
 
 const debitSwiggy =
     'Rs 450.00 debited from A/c XX1234 on 08-11-26 to VPA swiggy@icici '
@@ -354,6 +388,176 @@ void main() {
       expect(find.byKey(const ValueKey('auto-capture-denied')), findsOneWidget);
       expect(find.text('Off'), findsOneWidget);
       await teardownTree(tester);
+    });
+  });
+
+  group('History import', () {
+    final now = DateTime(2026, 11, 11, 13, 0);
+
+    Future<HistoryImportOutcome> run() =>
+        importSmsHistory(channel: channel, service: service, now: now);
+
+    test('reads exactly 90 days back; older SMS stay out', () async {
+      await enable();
+      channel.inbox.addAll([
+        sms(debitSwiggy, at: now.subtract(const Duration(days: 89))),
+        sms(debitZomato, at: now.subtract(const Duration(days: 91))),
+      ]);
+
+      final outcome = await run();
+
+      expect(
+        channel.sinceMs,
+        now.subtract(historyWindow).millisecondsSinceEpoch,
+      );
+      expect((outcome.found, outcome.result?.pending), (1, 1));
+      expect((await rows()).single.amountPaise, 45000);
+      final settings = await db.settingsRepository.getSettings();
+      expect(settings.smsHistoryImportedAt, isNotNull);
+    });
+
+    test('denied or busy reads nothing and stamps nothing', () async {
+      await enable();
+      channel.readGrant = false;
+      expect((await run()).problem, HistoryImportProblem.denied);
+      channel.readError = 'BUSY';
+      expect((await run()).problem, HistoryImportProblem.busy);
+      expect(channel.sinceMs, isNull);
+      final settings = await db.settingsRepository.getSettings();
+      expect(settings.smsHistoryImportedAt, isNull);
+    });
+
+    test('native NO_PERMISSION and READ_FAILED are reported', () async {
+      await enable();
+      channel.readError = 'NO_PERMISSION';
+      expect((await run()).problem, HistoryImportProblem.denied);
+      channel.readError = 'READ_FAILED';
+      expect((await run()).problem, HistoryImportProblem.failed);
+    });
+
+    Finder button() => find.byKey(const ValueKey('auto-capture-import-btn'));
+    String result(WidgetTester tester) => tester
+        .widget<Text>(find.byKey(const ValueKey('auto-capture-import-result')))
+        .data!;
+
+    testWidgets('disabled until capture is on', (tester) async {
+      await pump(tester, const AutoCaptureScreen());
+      expect(tester.widget<ButtonStyleButton>(button()).onPressed, isNull);
+      expect(find.text('Turn on Capture bank SMS first'), findsOneWidget);
+      expect(find.text(importText), findsOneWidget);
+      await teardownTree(tester);
+    });
+
+    testWidgets('imports, summarises, and a re-run adds nothing twice', (
+      tester,
+    ) async {
+      await enable();
+      final recent = DateTime.now().subtract(const Duration(days: 3));
+      channel.inbox.addAll([
+        sms(debitSwiggy, at: recent),
+        sms(debitZomato, at: recent.add(const Duration(hours: 2))),
+      ]);
+      await pump(tester, const AutoCaptureScreen());
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+      await tester.tap(button());
+      await tester.pumpAndSettle();
+      expect(result(tester), '2 to review, 0 skipped as duplicates');
+      expect(
+        tester.getSemantics(
+          find.byKey(const ValueKey('auto-capture-import-result')),
+        ),
+        isSemantics(isLiveRegion: true),
+      );
+      expect(find.text('Last import: Today'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('auto-capture-import-review-btn')),
+        findsOneWidget,
+      );
+      final since = DateTime.fromMillisecondsSinceEpoch(channel.sinceMs!);
+      expect(
+        DateTime.now().difference(since) - historyWindow,
+        lessThan(const Duration(seconds: 5)),
+      );
+
+      await tester.tap(button());
+      await tester.pumpAndSettle();
+      expect(result(tester), '0 to review, 2 skipped as duplicates');
+      expect(await rows(), hasLength(2));
+      await teardownTree(tester);
+    });
+
+    testWidgets('nothing found, denied and busy each explain themselves', (
+      tester,
+    ) async {
+      await enable();
+      await pump(tester, const AutoCaptureScreen());
+      await tester.tap(button());
+      await tester.pumpAndSettle();
+      expect(result(tester), 'No bank SMS found in the last 90 days.');
+
+      channel.readGrant = false;
+      await tester.tap(button());
+      await tester.pumpAndSettle();
+      expect(result(tester), startsWith('Permission denied.'));
+
+      channel.readError = 'BUSY';
+      await tester.tap(button());
+      await tester.pumpAndSettle();
+      expect(result(tester), startsWith('Another permission prompt'));
+      await teardownTree(tester);
+    });
+
+    Future<void> loading(WidgetTester tester, {required bool reduce}) async {
+      await enable();
+      channel.readGate = Completer<void>();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            smsCaptureChannelProvider.overrideWithValue(channel),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            home: MediaQuery(
+              data: MediaQueryData(disableAnimations: reduce),
+              child: const AutoCaptureScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(button());
+      await tester.pump();
+      expect(find.text('Importing...'), findsOneWidget);
+      expect(tester.widget<ButtonStyleButton>(button()).onPressed, isNull);
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              find.byKey(const ValueKey('auto-capture-enable-switch')),
+            )
+            .onChanged,
+        isNull,
+      );
+      expect(
+        find.byType(CircularProgressIndicator),
+        reduce ? findsNothing : findsOneWidget,
+      );
+      channel.readGate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Importing...'), findsNothing);
+      await teardownTree(tester);
+    }
+
+    testWidgets('loading state blocks both actions', (tester) async {
+      await loading(tester, reduce: false);
+    });
+
+    testWidgets('reduced motion shows no spinner while loading', (
+      tester,
+    ) async {
+      await loading(tester, reduce: true);
     });
   });
 }

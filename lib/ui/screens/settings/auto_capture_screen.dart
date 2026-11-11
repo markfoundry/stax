@@ -4,12 +4,15 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/local/app_database.dart';
+import '../../../services/capture/history_import.dart';
 import '../../../state/capture_providers.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 import '../../theme/type.dart';
+import '../../utils/formatters.dart';
+import '../pending/pending_screen.dart';
 
 const disclosureText =
     'Reads only SMS from bank-style sender IDs like AX-HDFCBK, only after you '
@@ -18,8 +21,17 @@ const disclosureText =
     'leaves the phone. '
     'Never reads 10-digit contact numbers.';
 
-/// Settings > Auto-capture: opt-in disclosure, permission-gated switch and
-/// a status line (icon plus words for every state).
+const importText =
+    'Stax will ask to read your messages now, and reads only service '
+    'messages from sender IDs with letters (like AX-HDFCBK), never chats.';
+
+const _deniedText =
+    'Permission denied. Allow SMS in system settings; on Android 13+ '
+    'sideloaded apps may need Allow restricted settings (App info > three '
+    'dots).';
+
+/// Settings > Auto-capture: opt-in disclosure, permission-gated switch, a
+/// status line (icon plus words for every state) and the 90-day import.
 class AutoCaptureScreen extends ConsumerStatefulWidget {
   const AutoCaptureScreen({super.key});
 
@@ -32,6 +44,8 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
   bool? _hasPermission;
   bool _denied = false;
   bool _busy = false;
+  bool _importing = false;
+  HistoryImportOutcome? _imported;
 
   @override
   void initState() {
@@ -105,6 +119,24 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
     }
   }
 
+  Future<void> _import() async {
+    if (_busy || _importing) return;
+    setState(() {
+      _importing = true;
+      _imported = null;
+    });
+    final outcome = await importSmsHistory(
+      channel: ref.read(smsCaptureChannelProvider),
+      service: ref.read(captureServiceProvider),
+    );
+    outcome.problem == null ? Haptics.success() : Haptics.warning();
+    if (!mounted) return;
+    setState(() {
+      _importing = false;
+      _imported = outcome;
+    });
+  }
+
   Future<bool?> _showDisclosure() => showModalBottomSheet<bool>(
     context: context,
     showDragHandle: true,
@@ -167,8 +199,8 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
   Widget build(BuildContext context) {
     final colors = context.colors;
     final channel = ref.watch(smsCaptureChannelProvider);
-    final enabled =
-        ref.watch(settingsProvider).value?.smsCaptureEnabled ?? false;
+    final settings = ref.watch(settingsProvider).value;
+    final enabled = settings?.smsCaptureEnabled ?? false;
     final waiting = ref.watch(pendingCountProvider).value ?? 0;
     final supported = channel.isSupported;
     final (IconData icon, String status, Color tone) = !supported
@@ -212,7 +244,9 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
                     value: enabled,
                     activeThumbColor: colors.brand,
                     activeTrackColor: colors.brandSoft,
-                    onChanged: supported && !_busy ? _toggle : null,
+                    onChanged: supported && !_busy && !_importing
+                        ? _toggle
+                        : null,
                   ),
                   Divider(height: 1, color: colors.line2),
                   Semantics(
@@ -257,14 +291,22 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Permission denied. Allow SMS in system settings; on '
-                        'Android 13+ sideloaded apps may need Allow restricted '
-                        'settings (App info > three dots).',
+                        _deniedText,
                         style: AppType.secondary.copyWith(color: colors.ink),
                       ),
                     ),
                   ],
                 ),
+              ),
+            ],
+            if (supported) ...[
+              const SizedBox(height: 16),
+              _ImportCard(
+                canImport: enabled && !_busy && !_importing,
+                importing: _importing,
+                importedAt: settings?.smsHistoryImportedAt,
+                outcome: _imported,
+                onImport: _import,
               ),
             ],
             const SizedBox(height: 16),
@@ -284,6 +326,169 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
           ],
         ),
       ),
+    );
+  }
+}
+
+/// "Import last 90 days": one-sentence explanation, the action (enabled
+/// only while capture is on) and the last run's result.
+class _ImportCard extends StatelessWidget {
+  const _ImportCard({
+    required this.canImport,
+    required this.importing,
+    required this.importedAt,
+    required this.outcome,
+    required this.onImport,
+  });
+
+  final bool canImport;
+  final bool importing;
+  final DateTime? importedAt;
+  final HistoryImportOutcome? outcome;
+  final VoidCallback onImport;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final at = importedAt;
+    final hint = importing
+        ? null
+        : !canImport && outcome == null
+        ? 'Turn on Capture bank SMS first'
+        : at != null
+        ? 'Last import: ${formatDayLabel(at)}'
+        : null;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: colors.line2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Import last 90 days',
+            style: AppType.headline.copyWith(color: colors.ink),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            importText,
+            style: AppType.secondary.copyWith(color: colors.ink2),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.tonalIcon(
+            key: const ValueKey('auto-capture-import-btn'),
+            onPressed: canImport ? onImport : null,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              backgroundColor: colors.brandSoft,
+              foregroundColor: colors.ink,
+            ),
+            icon: importing && !Motion.reduce(context)
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(importing ? Icons.hourglass_top : Icons.history),
+            label: Text(importing ? 'Importing...' : 'Import last 90 days'),
+          ),
+          if (hint != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              hint,
+              key: const ValueKey('auto-capture-import-hint'),
+              style: AppType.caption.copyWith(color: colors.ink2),
+            ),
+          ],
+          if (outcome case final outcome?) ...[
+            const SizedBox(height: 12),
+            _ImportResult(outcome),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ImportResult extends StatelessWidget {
+  const _ImportResult(this.outcome);
+
+  final HistoryImportOutcome outcome;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final result = outcome.result;
+    final duplicates = result?.duplicates ?? 0;
+    final (IconData icon, Color tone, String text) = switch (outcome.problem) {
+      HistoryImportProblem.denied => (
+        Icons.block_rounded,
+        colors.warn,
+        _deniedText,
+      ),
+      HistoryImportProblem.busy => (
+        Icons.error_outline,
+        colors.warn,
+        'Another permission prompt is open. Try again in a moment.',
+      ),
+      HistoryImportProblem.failed => (
+        Icons.error_outline,
+        colors.warn,
+        'Could not read your messages. Try again.',
+      ),
+      null when outcome.found == 0 => (
+        Icons.info_outline,
+        colors.ink2,
+        'No bank SMS found in the last 90 days.',
+      ),
+      null => (
+        Icons.check_circle_outline,
+        colors.goodInk,
+        '${result?.pending ?? 0} to review, $duplicates skipped as '
+            '${duplicates == 1 ? 'duplicate' : 'duplicates'}',
+      ),
+    };
+    final review = (result?.pending ?? 0) > 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Announced by TalkBack when it appears (WCAG 4.1.3).
+        Semantics(
+          container: true,
+          liveRegion: true,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 18, color: tone),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  text,
+                  key: const ValueKey('auto-capture-import-result'),
+                  style: AppType.secondary.copyWith(color: colors.ink),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (review) ...[
+          const SizedBox(height: 4),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              key: const ValueKey('auto-capture-import-review-btn'),
+              onPressed: () => openPendingScreen(context),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                foregroundColor: colors.brand,
+              ),
+              child: const Text('Review now'),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
