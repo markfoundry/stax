@@ -387,7 +387,12 @@ class _DoneStep extends StatelessWidget {
 class _PrivacyChips extends StatelessWidget {
   const _PrivacyChips();
 
-  static const _labels = ['No SMS', 'No account', 'No ads', 'Nothing uploaded'];
+  static const _labels = [
+    'SMS only if you opt in',
+    'No account',
+    'No ads',
+    'Nothing uploaded',
+  ];
 
   @override
   Widget build(BuildContext context) {
