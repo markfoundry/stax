@@ -49,13 +49,14 @@ class CaptureService {
     return _db.transaction(() => _ingest(messages));
   }
 
-  /// The one-time "Import last 90 days": [ingest] plus stamping
-  /// `smsHistoryImportedAt`, in the same transaction.
+  /// "Import last 90 days": like [ingest] but never auto-adds, so every
+  /// old alert lands in Pending. Stamps `smsHistoryImportedAt` in the same
+  /// transaction.
   Future<IngestResult> importHistory(List<RawSms> messages) async {
     final settings = await _db.settingsRepository.getSettings();
     if (!settings.smsCaptureEnabled) return const IngestResult();
     return _db.transaction(() async {
-      final result = await _ingest(messages);
+      final result = await _ingest(messages, autoAdd: false);
       await _db.settingsRepository.updateSettings(
         SettingsCompanion(smsHistoryImportedAt: Value(DateTime.now())),
       );
@@ -65,12 +66,15 @@ class CaptureService {
 
   /// Each message runs in its own savepoint: one that throws is counted as
   /// skipped and never aborts the batch.
-  Future<IngestResult> _ingest(List<RawSms> messages) async {
+  Future<IngestResult> _ingest(
+    List<RawSms> messages, {
+    bool autoAdd = true,
+  }) async {
     final counts = {for (final o in _Outcome.values) o: 0};
     for (final sms in messages) {
       _Outcome outcome;
       try {
-        outcome = await _db.transaction(() => _ingestOne(sms));
+        outcome = await _db.transaction(() => _ingestOne(sms, autoAdd));
       } catch (e) {
         debugPrint('CaptureService._ingest: skipped (${e.runtimeType})');
         outcome = _Outcome.skipped;
@@ -85,7 +89,7 @@ class CaptureService {
     );
   }
 
-  Future<_Outcome> _ingestOne(RawSms sms) async {
+  Future<_Outcome> _ingestOne(RawSms sms, bool autoAdd) async {
     final parsed = parseSms(sms);
     final rule = await _rule(parsed?.merchantKey);
     if (parsed == null || rule?.kind == MerchantRuleKind.ignore) {
@@ -117,7 +121,8 @@ class CaptureService {
     final held = rule != null && rule.autoAdd
         ? _heldReason(rule, sms, parsed)
         : null;
-    if (rule == null ||
+    if (!autoAdd ||
+        rule == null ||
         !rule.autoAdd ||
         categoryId == null ||
         held != null ||

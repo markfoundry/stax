@@ -96,6 +96,21 @@ void main() {
     expect(settings.smsHistoryImportedAt, isNotNull);
   });
 
+  test('importHistory never auto-adds, even for a trusted merchant', () async {
+    await service.ingest([_swiggy]);
+    await service.confirm(
+      (await inbox()).single.id,
+      categoryId: foodId,
+      trustMerchant: true,
+    );
+
+    final result = await service.importHistory([_swiggyLater]);
+
+    expect((result.pending, result.autoAdded), (1, 0));
+    expect((await inbox()).single.amountPaise, 18000);
+    expect(await db.transactionRepository.getAll(), hasLength(1));
+  });
+
   test('OTPs and phone-number senders are skipped', () async {
     final result = await service.ingest([
       _sms('123456 is your OTP for Rs 500 at AMAZON.'),
