@@ -35,7 +35,8 @@ class SmsCaptureReceiver : BroadcastReceiver() {
         val done = goAsync()
         Thread {
             try {
-                SmsCaptureNotifier.post(context, SmsQueue.enqueue(context, entries))
+                SmsQueue.enqueue(context, entries)
+                SmsCaptureNotifier.post(context)
             } catch (e: Exception) {
                 Log.w(TAG, "onReceive: dropped broadcast (${e.javaClass.simpleName})")
             } finally {
@@ -65,12 +66,15 @@ class SmsCaptureReceiver : BroadcastReceiver() {
     }
 }
 
-/** Generic "N new transactions to review" notification; never shows amounts. */
+/**
+ * Generic notification; never shows amounts or a count, since only Dart's
+ * parser knows how many queued SMS become transactions.
+ */
 object SmsCaptureNotifier {
     private const val CHANNEL_ID = "sms_capture"
     private const val NOTIFICATION_ID = 7301
 
-    fun post(ctx: Context, count: Int) {
+    fun post(ctx: Context) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -99,13 +103,11 @@ object SmsCaptureNotifier {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val text = if (count == 1) "1 new transaction to review"
-        else "$count new transactions to review"
         nm.notify(
             NOTIFICATION_ID,
             builder.setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle("Stax")
-                .setContentText(text)
+                .setContentText("New bank messages to check")
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build(),
