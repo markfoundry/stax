@@ -208,6 +208,13 @@ class Settings extends Table {
   IntColumn get billReminderLeadDays =>
       integer().withDefault(const Constant(1))();
 
+  /// Opt-in SMS auto-capture. Off until the user enables it in Settings.
+  BoolColumn get smsCaptureEnabled =>
+      boolean().withDefault(const Constant(false))();
+
+  /// When the one-time "Import last 90 days" ran, if ever.
+  DateTimeColumn get smsHistoryImportedAt => dateTime().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -235,4 +242,84 @@ class SavingsGoals extends Table {
 
   DateTimeColumn get createdAt =>
       dateTime().clientDefault(() => DateTime.now())();
+}
+
+/// A bank alert parsed from SMS. Rows stay after confirm/dismiss so the
+/// unique [fingerprint] blocks the same alert from coming back.
+@DataClassName('PendingCapture')
+class PendingCaptures extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get fingerprint => text().unique()();
+  IntColumn get status => intEnum<CaptureStatus>()();
+
+  /// The SMS text, kept only while the row is pending and nulled on
+  /// confirm/dismiss. Never exported.
+  TextColumn get rawText => text().nullable()();
+  TextColumn get sender => text()();
+  IntColumn get amountPaise => integer()();
+  IntColumn get type => intEnum<TransactionType>()();
+  TextColumn get merchantRaw => text().nullable()();
+  TextColumn get merchantKey => text().nullable()();
+  TextColumn get accountLast4 => text().nullable()();
+  DateTimeColumn get occurredAt => dateTime()();
+  RealColumn get confidence => real().withDefault(const Constant(0))();
+
+  /// An existing transaction with the same amount and type within a day.
+  IntColumn get possibleDuplicateOf => integer().nullable().references(
+    Transactions,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
+
+  /// The transaction created on confirm or auto-add.
+  IntColumn get transactionId => integer().nullable().references(
+    Transactions,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
+
+  /// Why a trusted merchant's alert waits here instead of auto-adding.
+  TextColumn get heldReason => text().nullable()();
+
+  DateTimeColumn get createdAt =>
+      dateTime().clientDefault(() => DateTime.now())();
+}
+
+/// Learned per-merchant behavior, keyed by normalized merchant name or VPA.
+@DataClassName('MerchantRule')
+class MerchantRules extends Table {
+  TextColumn get merchantKey => text()();
+  IntColumn get kind => intEnum<MerchantRuleKind>()();
+  IntColumn get categoryId => integer().nullable().references(
+    Categories,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
+
+  /// Later captures from this merchant skip Pending.
+  BoolColumn get autoAdd => boolean().withDefault(const Constant(false))();
+
+  /// Sender header (HDFCBK in AX-HDFCBK) seen when trust was granted; an
+  /// auto-add needs the same one.
+  TextColumn get trustedSender => text().nullable()();
+
+  /// Largest confirmed amount; auto-add stops above 10x this.
+  IntColumn get maxConfirmedPaise => integer().withDefault(const Constant(0))();
+  DateTimeColumn get updatedAt =>
+      dateTime().clientDefault(() => DateTime.now())();
+
+  @override
+  Set<Column> get primaryKey => {merchantKey};
+}
+
+/// Bank account last-4 digits mapped to a Stax account, remembered on the
+/// first confirm that names an account.
+@DataClassName('CaptureAccountLink')
+class CaptureAccountLinks extends Table {
+  TextColumn get last4 => text()();
+  IntColumn get accountId =>
+      integer().references(Accounts, #id, onDelete: KeyAction.cascade)();
+
+  @override
+  Set<Column> get primaryKey => {last4};
 }

@@ -100,7 +100,10 @@ _AmountMatch? _extractAmount(String text) {
   final denoised = text
       .replaceAll(RegExp(r'[X*x]{2,}\s*\d+'), ' ')
       .replaceAll(RegExp(r'\b\d{1,2}:\d{2}\b'), ' ')
-      .replaceAll(RegExp(r'\b\d{1,2}(?:st|nd|rd|th)\b', caseSensitive: false), ' ')
+      .replaceAll(
+        RegExp(r'\b\d{1,2}(?:st|nd|rd|th)\b', caseSensitive: false),
+        ' ',
+      )
       .replaceAll(RegExp(r"['’]\d{2}\b"), ' ')
       .replaceAll(RegExp(r'\b\d{7,}\b'), ' ');
   double? best;
@@ -360,6 +363,10 @@ const _merchantCategoryHints = <String, String>{
   'movie': 'entertain',
   'bookmyshow': 'entertain',
 };
+
+/// Public entry to the merchant -> category keyword hints, shared with
+/// SMS capture. Pass the result to [resolveCategoryId].
+String? merchantCategoryHint(String text) => _guessCategoryKeyword(text);
 
 String? _guessCategoryKeyword(String text) {
   final lower = text.toLowerCase();

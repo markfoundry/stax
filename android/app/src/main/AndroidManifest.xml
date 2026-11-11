@@ -2,6 +2,10 @@
     <!-- Android 13+ (API 33) gates every local notification behind this
          runtime-requestable permission - see NotificationService.requestPermission. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- SMS auto-capture (opt-in, see sms/SmsCaptureReceiver.kt): declared only,
+         requested at runtime when the user enables capture / history import. -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS"/>
+    <uses-permission android:name="android.permission.READ_SMS"/>
     <application
         android:label="Stax"
         android:name="${applicationName}"
@@ -122,6 +126,16 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/spend_trend_compact_widget_info"/>
+        </receiver>
+
+        <!-- SMS auto-capture: only the system (BROADCAST_SMS) can deliver here;
+             inert until the opt-in flag is on. -->
+        <receiver android:name=".sms.SmsCaptureReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED"/>
+            </intent-filter>
         </receiver>
 
         <!-- Don't delete the meta-data below.

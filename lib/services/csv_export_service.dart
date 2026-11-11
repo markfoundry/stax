@@ -38,6 +38,7 @@ class CsvExportService {
             accountName: t.accountId == null ? null : accountNames[t.accountId],
             payee: t.payee,
             note: t.note,
+            source: t.source,
           ),
         )
         .toList();

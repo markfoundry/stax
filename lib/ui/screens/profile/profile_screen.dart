@@ -62,7 +62,7 @@ class ProfileScreen extends ConsumerWidget {
             const SizedBox(height: 18),
             Center(
               child: Text(
-                'On-device only · no SMS · no account · no ads',
+                'On-device only · SMS opt-in · no account · no ads',
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,

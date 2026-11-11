@@ -14,6 +14,7 @@ const csvColumnHeaders = [
   'account',
   'payee',
   'note',
+  'origin',
 ];
 
 /// One transaction ready to encode to CSV, or decoded from CSV before
@@ -27,6 +28,10 @@ class CsvTransactionRow {
   final String? payee;
   final String? note;
 
+  /// How the transaction was created. Files without an `origin` column
+  /// (anything before v5, or other apps) read as manual.
+  final TransactionSource source;
+
   const CsvTransactionRow({
     required this.occurredAt,
     required this.type,
@@ -35,6 +40,7 @@ class CsvTransactionRow {
     this.accountName,
     this.payee,
     this.note,
+    this.source = TransactionSource.manual,
   });
 }
 
@@ -105,6 +111,7 @@ String encodeTransactionsCsv(List<CsvTransactionRow> rows) {
         _escapeFormula(row.accountName ?? ''),
         _escapeFormula(row.payee ?? ''),
         _escapeFormula(row.note ?? ''),
+        row.source.name,
       ],
   ];
   return '$_utf8Bom${_csvCodec.encode(table)}';
@@ -170,6 +177,7 @@ class _Columns {
   final int? account;
   final int? payee;
   final int? note;
+  final int? origin;
 
   const _Columns({
     this.date,
@@ -179,6 +187,7 @@ class _Columns {
     this.account,
     this.payee,
     this.note,
+    this.origin,
   });
 }
 
@@ -237,7 +246,7 @@ String _normalizeHeader(dynamic cell) =>
     cell.toString().trim().toLowerCase().replaceAll(RegExp(r'[\s_-]+'), '');
 
 _Columns _resolveColumns(List<dynamic> header) {
-  int? date, type, amount, category, account, payee, note;
+  int? date, type, amount, category, account, payee, note, origin;
   for (var i = 0; i < header.length; i++) {
     final h = _normalizeHeader(header[i]);
     if (date == null && _dateAliases.contains(h)) {
@@ -254,6 +263,8 @@ _Columns _resolveColumns(List<dynamic> header) {
       payee = i;
     } else if (note == null && _noteAliases.contains(h)) {
       note = i;
+    } else if (origin == null && h == 'origin') {
+      origin = i;
     }
   }
   return _Columns(
@@ -264,6 +275,7 @@ _Columns _resolveColumns(List<dynamic> header) {
     account: account,
     payee: payee,
     note: note,
+    origin: origin,
   );
 }
 
@@ -273,6 +285,8 @@ String _cell(List<dynamic> row, int? index) {
 }
 
 String? _emptyToNull(String s) => s.isEmpty ? null : s;
+
+final _sourcesByName = TransactionSource.values.asNameMap();
 
 (CsvTransactionRow?, String?) _parseRow(List<dynamic> raw, _Columns columns) {
   final amount = _parseAmount(_cell(raw, columns.amount));
@@ -293,6 +307,9 @@ String? _emptyToNull(String s) => s.isEmpty ? null : s;
       accountName: _emptyToNull(_unescapeFormula(_cell(raw, columns.account))),
       payee: _emptyToNull(_unescapeFormula(_cell(raw, columns.payee))),
       note: _emptyToNull(_unescapeFormula(_cell(raw, columns.note))),
+      source:
+          _sourcesByName[_cell(raw, columns.origin).toLowerCase()] ??
+          TransactionSource.manual,
     ),
     null,
   );

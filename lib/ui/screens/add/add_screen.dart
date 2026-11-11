@@ -8,6 +8,7 @@ import 'package:stax/services/receipt_scan/parsed_receipt.dart';
 import 'package:stax/services/receipt_scan/receipt_parser.dart';
 import 'package:stax/utils/money_parse.dart';
 
+import '../../../state/capture_providers.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
@@ -39,11 +40,29 @@ class AddScreen extends ConsumerStatefulWidget {
   /// [editing] is set, since editing an existing transaction always wins.
   final ParsedReceipt? prefill;
 
-  const AddScreen({super.key, this.editing, this.prefill})
-    : assert(
-        editing == null || prefill == null,
-        'pass editing or prefill, not both',
-      );
+  /// The Pending capture this entry confirms: saving creates the
+  /// transaction and closes the capture in one transaction.
+  final int? captureId;
+
+  /// With [captureId]: auto-add this merchant from now on.
+  final bool trustMerchant;
+
+  /// Category and account to start from with [prefill] (the Pending card's).
+  final int? prefillCategoryId;
+  final int? prefillAccountId;
+
+  const AddScreen({
+    super.key,
+    this.editing,
+    this.prefill,
+    this.captureId,
+    this.trustMerchant = false,
+    this.prefillCategoryId,
+    this.prefillAccountId,
+  }) : assert(
+         editing == null || prefill == null,
+         'pass editing or prefill, not both',
+       );
 
   @override
   ConsumerState<AddScreen> createState() => _AddScreenState();
@@ -100,6 +119,11 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     _tagsSeeded = true;
     final prefill = widget.prefill;
     if (prefill != null) _seedFromDraft(prefill);
+    _selectedCategoryId = widget.prefillCategoryId;
+    if (widget.prefillAccountId case final accountId?) {
+      _selectedAccountId = accountId;
+      _accountTouched = true;
+    }
   }
 
   @override
@@ -276,6 +300,21 @@ class _AddScreenState extends ConsumerState<AddScreen> {
           ),
           tagIds,
         );
+      } else if (widget.captureId case final captureId?) {
+        await ref
+            .read(captureServiceProvider)
+            .confirm(
+              captureId,
+              categoryId: categoryId,
+              accountId: _selectedAccountId,
+              payee: payee,
+              note: note,
+              amountPaise: amountPaise,
+              type: _type,
+              occurredAt: _occurredAt,
+              tagIds: tagIds,
+              trustMerchant: widget.trustMerchant,
+            );
       } else {
         await repo.createWithTags(
           TransactionsCompanion.insert(
@@ -549,7 +588,9 @@ class _AddScreenState extends ConsumerState<AddScreen> {
             : (isExpense ? 'Save expense' : 'Save income'),
         saving: _saving,
         saved: _saved,
-        showAddAnother: !_isEditing,
+        // An SMS review edit saves exactly one entry, then drops the capture.
+        showAddAnother:
+            !_isEditing && widget.prefill?.source != TransactionSource.sms,
         onSave: () => _save(addAnother: false),
         onSaveAndAddAnother: () => _save(addAnother: true),
       ),

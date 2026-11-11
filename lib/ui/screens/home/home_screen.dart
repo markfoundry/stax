@@ -21,6 +21,7 @@ import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/pressable_scale.dart';
 import '../goals/goals_screen.dart';
+import '../pending/pending_screen.dart';
 import '../profile/profile_screen.dart';
 import '../settings/settings_screen.dart';
 
@@ -59,6 +60,7 @@ class HomeScreen extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                 children: [
+                  const PendingReviewCard(),
                   _HeroCard(
                     month: month,
                     onSetBudget: onOpenBudgets,

@@ -134,6 +134,14 @@ class AppTheme {
       ),
       iconTheme: IconThemeData(color: colors.ink2),
       dividerTheme: DividerThemeData(color: colors.line2, thickness: 1),
+      // Off switches need 3:1 against the card (WCAG 1.4.11); M3's default
+      // falls back to colors.line, which is too faint. Disabled keeps M3's.
+      switchTheme: SwitchThemeData(
+        thumbColor: _switchState(colors.brand, colors.ink2),
+        trackColor: _switchState(colors.brandSoft, null),
+        trackOutlineColor: _switchState(Colors.transparent, colors.ink2),
+        trackOutlineWidth: const WidgetStatePropertyAll(2),
+      ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: colors.card2,
         contentTextStyle: textTheme.bodyMedium?.copyWith(color: colors.ink),
@@ -144,6 +152,15 @@ class AppTheme {
       ),
     );
   }
+
+  static WidgetStateProperty<Color?> _switchState(Color on, Color? off) =>
+      WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.disabled)
+            ? null
+            : s.contains(WidgetState.selected)
+            ? on
+            : off,
+      );
 
   static TextTheme _textTheme(StaxColors colors) {
     return TextTheme(

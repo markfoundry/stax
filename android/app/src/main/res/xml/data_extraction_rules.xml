@@ -29,5 +29,8 @@
         <include domain="file" path="." />
         <include domain="database" path="." />
         <include domain="sharedpref" path="." />
+        <!-- Raw SMS queue and the native opt-in flag stay on this phone. -->
+        <exclude domain="file" path="sms_capture_queue.json" />
+        <exclude domain="sharedpref" path="stax_sms_capture.xml" />
     </device-transfer>
 </data-extraction-rules>

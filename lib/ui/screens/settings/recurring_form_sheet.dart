@@ -720,8 +720,6 @@ class _ActiveToggleRow extends StatelessWidget {
             key: const ValueKey('recurring-active-switch'),
             value: active,
             onChanged: onChanged,
-            activeThumbColor: colors.brand,
-            activeTrackColor: colors.brandSoft,
           ),
         ],
       ),

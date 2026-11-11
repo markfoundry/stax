@@ -3379,6 +3379,32 @@ class $SettingsTable extends Settings
     requiredDuringInsert: false,
     defaultValue: const Constant(1),
   );
+  static const VerificationMeta _smsCaptureEnabledMeta = const VerificationMeta(
+    'smsCaptureEnabled',
+  );
+  @override
+  late final GeneratedColumn<bool> smsCaptureEnabled = GeneratedColumn<bool>(
+    'sms_capture_enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("sms_capture_enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _smsHistoryImportedAtMeta =
+      const VerificationMeta('smsHistoryImportedAt');
+  @override
+  late final GeneratedColumn<DateTime> smsHistoryImportedAt =
+      GeneratedColumn<DateTime>(
+        'sms_history_imported_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3390,6 +3416,8 @@ class $SettingsTable extends Settings
     budgetAlertsEnabled,
     billRemindersEnabled,
     billReminderLeadDays,
+    smsCaptureEnabled,
+    smsHistoryImportedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3475,6 +3503,24 @@ class $SettingsTable extends Settings
         ),
       );
     }
+    if (data.containsKey('sms_capture_enabled')) {
+      context.handle(
+        _smsCaptureEnabledMeta,
+        smsCaptureEnabled.isAcceptableOrUnknown(
+          data['sms_capture_enabled']!,
+          _smsCaptureEnabledMeta,
+        ),
+      );
+    }
+    if (data.containsKey('sms_history_imported_at')) {
+      context.handle(
+        _smsHistoryImportedAtMeta,
+        smsHistoryImportedAt.isAcceptableOrUnknown(
+          data['sms_history_imported_at']!,
+          _smsHistoryImportedAtMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3520,6 +3566,14 @@ class $SettingsTable extends Settings
         DriftSqlType.int,
         data['${effectivePrefix}bill_reminder_lead_days'],
       )!,
+      smsCaptureEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}sms_capture_enabled'],
+      )!,
+      smsHistoryImportedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}sms_history_imported_at'],
+      ),
     );
   }
 
@@ -3549,6 +3603,12 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
 
   /// How many days before a bill is due its reminder notification fires.
   final int billReminderLeadDays;
+
+  /// Opt-in SMS auto-capture. Off until the user enables it in Settings.
+  final bool smsCaptureEnabled;
+
+  /// When the one-time "Import last 90 days" ran, if ever.
+  final DateTime? smsHistoryImportedAt;
   const AppSettings({
     required this.id,
     this.displayName,
@@ -3559,6 +3619,8 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
     required this.budgetAlertsEnabled,
     required this.billRemindersEnabled,
     required this.billReminderLeadDays,
+    required this.smsCaptureEnabled,
+    this.smsHistoryImportedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3574,6 +3636,10 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
     map['budget_alerts_enabled'] = Variable<bool>(budgetAlertsEnabled);
     map['bill_reminders_enabled'] = Variable<bool>(billRemindersEnabled);
     map['bill_reminder_lead_days'] = Variable<int>(billReminderLeadDays);
+    map['sms_capture_enabled'] = Variable<bool>(smsCaptureEnabled);
+    if (!nullToAbsent || smsHistoryImportedAt != null) {
+      map['sms_history_imported_at'] = Variable<DateTime>(smsHistoryImportedAt);
+    }
     return map;
   }
 
@@ -3590,6 +3656,10 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
       budgetAlertsEnabled: Value(budgetAlertsEnabled),
       billRemindersEnabled: Value(billRemindersEnabled),
       billReminderLeadDays: Value(billReminderLeadDays),
+      smsCaptureEnabled: Value(smsCaptureEnabled),
+      smsHistoryImportedAt: smsHistoryImportedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(smsHistoryImportedAt),
     );
   }
 
@@ -3614,6 +3684,10 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
       billReminderLeadDays: serializer.fromJson<int>(
         json['billReminderLeadDays'],
       ),
+      smsCaptureEnabled: serializer.fromJson<bool>(json['smsCaptureEnabled']),
+      smsHistoryImportedAt: serializer.fromJson<DateTime?>(
+        json['smsHistoryImportedAt'],
+      ),
     );
   }
   @override
@@ -3629,6 +3703,10 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
       'budgetAlertsEnabled': serializer.toJson<bool>(budgetAlertsEnabled),
       'billRemindersEnabled': serializer.toJson<bool>(billRemindersEnabled),
       'billReminderLeadDays': serializer.toJson<int>(billReminderLeadDays),
+      'smsCaptureEnabled': serializer.toJson<bool>(smsCaptureEnabled),
+      'smsHistoryImportedAt': serializer.toJson<DateTime?>(
+        smsHistoryImportedAt,
+      ),
     };
   }
 
@@ -3642,6 +3720,8 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
     bool? budgetAlertsEnabled,
     bool? billRemindersEnabled,
     int? billReminderLeadDays,
+    bool? smsCaptureEnabled,
+    Value<DateTime?> smsHistoryImportedAt = const Value.absent(),
   }) => AppSettings(
     id: id ?? this.id,
     displayName: displayName.present ? displayName.value : this.displayName,
@@ -3652,6 +3732,10 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
     budgetAlertsEnabled: budgetAlertsEnabled ?? this.budgetAlertsEnabled,
     billRemindersEnabled: billRemindersEnabled ?? this.billRemindersEnabled,
     billReminderLeadDays: billReminderLeadDays ?? this.billReminderLeadDays,
+    smsCaptureEnabled: smsCaptureEnabled ?? this.smsCaptureEnabled,
+    smsHistoryImportedAt: smsHistoryImportedAt.present
+        ? smsHistoryImportedAt.value
+        : this.smsHistoryImportedAt,
   );
   AppSettings copyWithCompanion(SettingsCompanion data) {
     return AppSettings(
@@ -3678,6 +3762,12 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
       billReminderLeadDays: data.billReminderLeadDays.present
           ? data.billReminderLeadDays.value
           : this.billReminderLeadDays,
+      smsCaptureEnabled: data.smsCaptureEnabled.present
+          ? data.smsCaptureEnabled.value
+          : this.smsCaptureEnabled,
+      smsHistoryImportedAt: data.smsHistoryImportedAt.present
+          ? data.smsHistoryImportedAt.value
+          : this.smsHistoryImportedAt,
     );
   }
 
@@ -3692,7 +3782,9 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
           ..write('onboardingComplete: $onboardingComplete, ')
           ..write('budgetAlertsEnabled: $budgetAlertsEnabled, ')
           ..write('billRemindersEnabled: $billRemindersEnabled, ')
-          ..write('billReminderLeadDays: $billReminderLeadDays')
+          ..write('billReminderLeadDays: $billReminderLeadDays, ')
+          ..write('smsCaptureEnabled: $smsCaptureEnabled, ')
+          ..write('smsHistoryImportedAt: $smsHistoryImportedAt')
           ..write(')'))
         .toString();
   }
@@ -3708,6 +3800,8 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
     budgetAlertsEnabled,
     billRemindersEnabled,
     billReminderLeadDays,
+    smsCaptureEnabled,
+    smsHistoryImportedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -3721,7 +3815,9 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
           other.onboardingComplete == this.onboardingComplete &&
           other.budgetAlertsEnabled == this.budgetAlertsEnabled &&
           other.billRemindersEnabled == this.billRemindersEnabled &&
-          other.billReminderLeadDays == this.billReminderLeadDays);
+          other.billReminderLeadDays == this.billReminderLeadDays &&
+          other.smsCaptureEnabled == this.smsCaptureEnabled &&
+          other.smsHistoryImportedAt == this.smsHistoryImportedAt);
 }
 
 class SettingsCompanion extends UpdateCompanion<AppSettings> {
@@ -3734,6 +3830,8 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
   final Value<bool> budgetAlertsEnabled;
   final Value<bool> billRemindersEnabled;
   final Value<int> billReminderLeadDays;
+  final Value<bool> smsCaptureEnabled;
+  final Value<DateTime?> smsHistoryImportedAt;
   const SettingsCompanion({
     this.id = const Value.absent(),
     this.displayName = const Value.absent(),
@@ -3744,6 +3842,8 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
     this.budgetAlertsEnabled = const Value.absent(),
     this.billRemindersEnabled = const Value.absent(),
     this.billReminderLeadDays = const Value.absent(),
+    this.smsCaptureEnabled = const Value.absent(),
+    this.smsHistoryImportedAt = const Value.absent(),
   });
   SettingsCompanion.insert({
     this.id = const Value.absent(),
@@ -3755,6 +3855,8 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
     this.budgetAlertsEnabled = const Value.absent(),
     this.billRemindersEnabled = const Value.absent(),
     this.billReminderLeadDays = const Value.absent(),
+    this.smsCaptureEnabled = const Value.absent(),
+    this.smsHistoryImportedAt = const Value.absent(),
   });
   static Insertable<AppSettings> custom({
     Expression<int>? id,
@@ -3766,6 +3868,8 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
     Expression<bool>? budgetAlertsEnabled,
     Expression<bool>? billRemindersEnabled,
     Expression<int>? billReminderLeadDays,
+    Expression<bool>? smsCaptureEnabled,
+    Expression<DateTime>? smsHistoryImportedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -3780,6 +3884,9 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
         'bill_reminders_enabled': billRemindersEnabled,
       if (billReminderLeadDays != null)
         'bill_reminder_lead_days': billReminderLeadDays,
+      if (smsCaptureEnabled != null) 'sms_capture_enabled': smsCaptureEnabled,
+      if (smsHistoryImportedAt != null)
+        'sms_history_imported_at': smsHistoryImportedAt,
     });
   }
 
@@ -3793,6 +3900,8 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
     Value<bool>? budgetAlertsEnabled,
     Value<bool>? billRemindersEnabled,
     Value<int>? billReminderLeadDays,
+    Value<bool>? smsCaptureEnabled,
+    Value<DateTime?>? smsHistoryImportedAt,
   }) {
     return SettingsCompanion(
       id: id ?? this.id,
@@ -3804,6 +3913,8 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
       budgetAlertsEnabled: budgetAlertsEnabled ?? this.budgetAlertsEnabled,
       billRemindersEnabled: billRemindersEnabled ?? this.billRemindersEnabled,
       billReminderLeadDays: billReminderLeadDays ?? this.billReminderLeadDays,
+      smsCaptureEnabled: smsCaptureEnabled ?? this.smsCaptureEnabled,
+      smsHistoryImportedAt: smsHistoryImportedAt ?? this.smsHistoryImportedAt,
     );
   }
 
@@ -3841,6 +3952,14 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
         billReminderLeadDays.value,
       );
     }
+    if (smsCaptureEnabled.present) {
+      map['sms_capture_enabled'] = Variable<bool>(smsCaptureEnabled.value);
+    }
+    if (smsHistoryImportedAt.present) {
+      map['sms_history_imported_at'] = Variable<DateTime>(
+        smsHistoryImportedAt.value,
+      );
+    }
     return map;
   }
 
@@ -3855,7 +3974,9 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
           ..write('onboardingComplete: $onboardingComplete, ')
           ..write('budgetAlertsEnabled: $budgetAlertsEnabled, ')
           ..write('billRemindersEnabled: $billRemindersEnabled, ')
-          ..write('billReminderLeadDays: $billReminderLeadDays')
+          ..write('billReminderLeadDays: $billReminderLeadDays, ')
+          ..write('smsCaptureEnabled: $smsCaptureEnabled, ')
+          ..write('smsHistoryImportedAt: $smsHistoryImportedAt')
           ..write(')'))
         .toString();
   }
@@ -4375,6 +4496,1687 @@ class SavingsGoalsCompanion extends UpdateCompanion<SavingsGoal> {
   }
 }
 
+class $PendingCapturesTable extends PendingCaptures
+    with TableInfo<$PendingCapturesTable, PendingCapture> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PendingCapturesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _fingerprintMeta = const VerificationMeta(
+    'fingerprint',
+  );
+  @override
+  late final GeneratedColumn<String> fingerprint = GeneratedColumn<String>(
+    'fingerprint',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<CaptureStatus, int> status =
+      GeneratedColumn<int>(
+        'status',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: true,
+      ).withConverter<CaptureStatus>($PendingCapturesTable.$converterstatus);
+  static const VerificationMeta _rawTextMeta = const VerificationMeta(
+    'rawText',
+  );
+  @override
+  late final GeneratedColumn<String> rawText = GeneratedColumn<String>(
+    'raw_text',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _senderMeta = const VerificationMeta('sender');
+  @override
+  late final GeneratedColumn<String> sender = GeneratedColumn<String>(
+    'sender',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _amountPaiseMeta = const VerificationMeta(
+    'amountPaise',
+  );
+  @override
+  late final GeneratedColumn<int> amountPaise = GeneratedColumn<int>(
+    'amount_paise',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<TransactionType, int> type =
+      GeneratedColumn<int>(
+        'type',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: true,
+      ).withConverter<TransactionType>($PendingCapturesTable.$convertertype);
+  static const VerificationMeta _merchantRawMeta = const VerificationMeta(
+    'merchantRaw',
+  );
+  @override
+  late final GeneratedColumn<String> merchantRaw = GeneratedColumn<String>(
+    'merchant_raw',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _merchantKeyMeta = const VerificationMeta(
+    'merchantKey',
+  );
+  @override
+  late final GeneratedColumn<String> merchantKey = GeneratedColumn<String>(
+    'merchant_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _accountLast4Meta = const VerificationMeta(
+    'accountLast4',
+  );
+  @override
+  late final GeneratedColumn<String> accountLast4 = GeneratedColumn<String>(
+    'account_last4',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _occurredAtMeta = const VerificationMeta(
+    'occurredAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> occurredAt = GeneratedColumn<DateTime>(
+    'occurred_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _confidenceMeta = const VerificationMeta(
+    'confidence',
+  );
+  @override
+  late final GeneratedColumn<double> confidence = GeneratedColumn<double>(
+    'confidence',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _possibleDuplicateOfMeta =
+      const VerificationMeta('possibleDuplicateOf');
+  @override
+  late final GeneratedColumn<int> possibleDuplicateOf = GeneratedColumn<int>(
+    'possible_duplicate_of',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES transactions (id) ON DELETE SET NULL',
+    ),
+  );
+  static const VerificationMeta _transactionIdMeta = const VerificationMeta(
+    'transactionId',
+  );
+  @override
+  late final GeneratedColumn<int> transactionId = GeneratedColumn<int>(
+    'transaction_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES transactions (id) ON DELETE SET NULL',
+    ),
+  );
+  static const VerificationMeta _heldReasonMeta = const VerificationMeta(
+    'heldReason',
+  );
+  @override
+  late final GeneratedColumn<String> heldReason = GeneratedColumn<String>(
+    'held_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now(),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    fingerprint,
+    status,
+    rawText,
+    sender,
+    amountPaise,
+    type,
+    merchantRaw,
+    merchantKey,
+    accountLast4,
+    occurredAt,
+    confidence,
+    possibleDuplicateOf,
+    transactionId,
+    heldReason,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'pending_captures';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PendingCapture> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('fingerprint')) {
+      context.handle(
+        _fingerprintMeta,
+        fingerprint.isAcceptableOrUnknown(
+          data['fingerprint']!,
+          _fingerprintMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_fingerprintMeta);
+    }
+    if (data.containsKey('raw_text')) {
+      context.handle(
+        _rawTextMeta,
+        rawText.isAcceptableOrUnknown(data['raw_text']!, _rawTextMeta),
+      );
+    }
+    if (data.containsKey('sender')) {
+      context.handle(
+        _senderMeta,
+        sender.isAcceptableOrUnknown(data['sender']!, _senderMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_senderMeta);
+    }
+    if (data.containsKey('amount_paise')) {
+      context.handle(
+        _amountPaiseMeta,
+        amountPaise.isAcceptableOrUnknown(
+          data['amount_paise']!,
+          _amountPaiseMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_amountPaiseMeta);
+    }
+    if (data.containsKey('merchant_raw')) {
+      context.handle(
+        _merchantRawMeta,
+        merchantRaw.isAcceptableOrUnknown(
+          data['merchant_raw']!,
+          _merchantRawMeta,
+        ),
+      );
+    }
+    if (data.containsKey('merchant_key')) {
+      context.handle(
+        _merchantKeyMeta,
+        merchantKey.isAcceptableOrUnknown(
+          data['merchant_key']!,
+          _merchantKeyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('account_last4')) {
+      context.handle(
+        _accountLast4Meta,
+        accountLast4.isAcceptableOrUnknown(
+          data['account_last4']!,
+          _accountLast4Meta,
+        ),
+      );
+    }
+    if (data.containsKey('occurred_at')) {
+      context.handle(
+        _occurredAtMeta,
+        occurredAt.isAcceptableOrUnknown(data['occurred_at']!, _occurredAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_occurredAtMeta);
+    }
+    if (data.containsKey('confidence')) {
+      context.handle(
+        _confidenceMeta,
+        confidence.isAcceptableOrUnknown(data['confidence']!, _confidenceMeta),
+      );
+    }
+    if (data.containsKey('possible_duplicate_of')) {
+      context.handle(
+        _possibleDuplicateOfMeta,
+        possibleDuplicateOf.isAcceptableOrUnknown(
+          data['possible_duplicate_of']!,
+          _possibleDuplicateOfMeta,
+        ),
+      );
+    }
+    if (data.containsKey('transaction_id')) {
+      context.handle(
+        _transactionIdMeta,
+        transactionId.isAcceptableOrUnknown(
+          data['transaction_id']!,
+          _transactionIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('held_reason')) {
+      context.handle(
+        _heldReasonMeta,
+        heldReason.isAcceptableOrUnknown(data['held_reason']!, _heldReasonMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PendingCapture map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PendingCapture(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      fingerprint: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fingerprint'],
+      )!,
+      status: $PendingCapturesTable.$converterstatus.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.int,
+          data['${effectivePrefix}status'],
+        )!,
+      ),
+      rawText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}raw_text'],
+      ),
+      sender: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sender'],
+      )!,
+      amountPaise: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount_paise'],
+      )!,
+      type: $PendingCapturesTable.$convertertype.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.int,
+          data['${effectivePrefix}type'],
+        )!,
+      ),
+      merchantRaw: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_raw'],
+      ),
+      merchantKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_key'],
+      ),
+      accountLast4: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}account_last4'],
+      ),
+      occurredAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}occurred_at'],
+      )!,
+      confidence: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}confidence'],
+      )!,
+      possibleDuplicateOf: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}possible_duplicate_of'],
+      ),
+      transactionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}transaction_id'],
+      ),
+      heldReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}held_reason'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PendingCapturesTable createAlias(String alias) {
+    return $PendingCapturesTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<CaptureStatus, int, int> $converterstatus =
+      const EnumIndexConverter<CaptureStatus>(CaptureStatus.values);
+  static JsonTypeConverter2<TransactionType, int, int> $convertertype =
+      const EnumIndexConverter<TransactionType>(TransactionType.values);
+}
+
+class PendingCapture extends DataClass implements Insertable<PendingCapture> {
+  final int id;
+  final String fingerprint;
+  final CaptureStatus status;
+
+  /// The SMS text, kept only while the row is pending and nulled on
+  /// confirm/dismiss. Never exported.
+  final String? rawText;
+  final String sender;
+  final int amountPaise;
+  final TransactionType type;
+  final String? merchantRaw;
+  final String? merchantKey;
+  final String? accountLast4;
+  final DateTime occurredAt;
+  final double confidence;
+
+  /// An existing transaction with the same amount and type within a day.
+  final int? possibleDuplicateOf;
+
+  /// The transaction created on confirm or auto-add.
+  final int? transactionId;
+
+  /// Why a trusted merchant's alert waits here instead of auto-adding.
+  final String? heldReason;
+  final DateTime createdAt;
+  const PendingCapture({
+    required this.id,
+    required this.fingerprint,
+    required this.status,
+    this.rawText,
+    required this.sender,
+    required this.amountPaise,
+    required this.type,
+    this.merchantRaw,
+    this.merchantKey,
+    this.accountLast4,
+    required this.occurredAt,
+    required this.confidence,
+    this.possibleDuplicateOf,
+    this.transactionId,
+    this.heldReason,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['fingerprint'] = Variable<String>(fingerprint);
+    {
+      map['status'] = Variable<int>(
+        $PendingCapturesTable.$converterstatus.toSql(status),
+      );
+    }
+    if (!nullToAbsent || rawText != null) {
+      map['raw_text'] = Variable<String>(rawText);
+    }
+    map['sender'] = Variable<String>(sender);
+    map['amount_paise'] = Variable<int>(amountPaise);
+    {
+      map['type'] = Variable<int>(
+        $PendingCapturesTable.$convertertype.toSql(type),
+      );
+    }
+    if (!nullToAbsent || merchantRaw != null) {
+      map['merchant_raw'] = Variable<String>(merchantRaw);
+    }
+    if (!nullToAbsent || merchantKey != null) {
+      map['merchant_key'] = Variable<String>(merchantKey);
+    }
+    if (!nullToAbsent || accountLast4 != null) {
+      map['account_last4'] = Variable<String>(accountLast4);
+    }
+    map['occurred_at'] = Variable<DateTime>(occurredAt);
+    map['confidence'] = Variable<double>(confidence);
+    if (!nullToAbsent || possibleDuplicateOf != null) {
+      map['possible_duplicate_of'] = Variable<int>(possibleDuplicateOf);
+    }
+    if (!nullToAbsent || transactionId != null) {
+      map['transaction_id'] = Variable<int>(transactionId);
+    }
+    if (!nullToAbsent || heldReason != null) {
+      map['held_reason'] = Variable<String>(heldReason);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  PendingCapturesCompanion toCompanion(bool nullToAbsent) {
+    return PendingCapturesCompanion(
+      id: Value(id),
+      fingerprint: Value(fingerprint),
+      status: Value(status),
+      rawText: rawText == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rawText),
+      sender: Value(sender),
+      amountPaise: Value(amountPaise),
+      type: Value(type),
+      merchantRaw: merchantRaw == null && nullToAbsent
+          ? const Value.absent()
+          : Value(merchantRaw),
+      merchantKey: merchantKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(merchantKey),
+      accountLast4: accountLast4 == null && nullToAbsent
+          ? const Value.absent()
+          : Value(accountLast4),
+      occurredAt: Value(occurredAt),
+      confidence: Value(confidence),
+      possibleDuplicateOf: possibleDuplicateOf == null && nullToAbsent
+          ? const Value.absent()
+          : Value(possibleDuplicateOf),
+      transactionId: transactionId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(transactionId),
+      heldReason: heldReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(heldReason),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory PendingCapture.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PendingCapture(
+      id: serializer.fromJson<int>(json['id']),
+      fingerprint: serializer.fromJson<String>(json['fingerprint']),
+      status: $PendingCapturesTable.$converterstatus.fromJson(
+        serializer.fromJson<int>(json['status']),
+      ),
+      rawText: serializer.fromJson<String?>(json['rawText']),
+      sender: serializer.fromJson<String>(json['sender']),
+      amountPaise: serializer.fromJson<int>(json['amountPaise']),
+      type: $PendingCapturesTable.$convertertype.fromJson(
+        serializer.fromJson<int>(json['type']),
+      ),
+      merchantRaw: serializer.fromJson<String?>(json['merchantRaw']),
+      merchantKey: serializer.fromJson<String?>(json['merchantKey']),
+      accountLast4: serializer.fromJson<String?>(json['accountLast4']),
+      occurredAt: serializer.fromJson<DateTime>(json['occurredAt']),
+      confidence: serializer.fromJson<double>(json['confidence']),
+      possibleDuplicateOf: serializer.fromJson<int?>(
+        json['possibleDuplicateOf'],
+      ),
+      transactionId: serializer.fromJson<int?>(json['transactionId']),
+      heldReason: serializer.fromJson<String?>(json['heldReason']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'fingerprint': serializer.toJson<String>(fingerprint),
+      'status': serializer.toJson<int>(
+        $PendingCapturesTable.$converterstatus.toJson(status),
+      ),
+      'rawText': serializer.toJson<String?>(rawText),
+      'sender': serializer.toJson<String>(sender),
+      'amountPaise': serializer.toJson<int>(amountPaise),
+      'type': serializer.toJson<int>(
+        $PendingCapturesTable.$convertertype.toJson(type),
+      ),
+      'merchantRaw': serializer.toJson<String?>(merchantRaw),
+      'merchantKey': serializer.toJson<String?>(merchantKey),
+      'accountLast4': serializer.toJson<String?>(accountLast4),
+      'occurredAt': serializer.toJson<DateTime>(occurredAt),
+      'confidence': serializer.toJson<double>(confidence),
+      'possibleDuplicateOf': serializer.toJson<int?>(possibleDuplicateOf),
+      'transactionId': serializer.toJson<int?>(transactionId),
+      'heldReason': serializer.toJson<String?>(heldReason),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  PendingCapture copyWith({
+    int? id,
+    String? fingerprint,
+    CaptureStatus? status,
+    Value<String?> rawText = const Value.absent(),
+    String? sender,
+    int? amountPaise,
+    TransactionType? type,
+    Value<String?> merchantRaw = const Value.absent(),
+    Value<String?> merchantKey = const Value.absent(),
+    Value<String?> accountLast4 = const Value.absent(),
+    DateTime? occurredAt,
+    double? confidence,
+    Value<int?> possibleDuplicateOf = const Value.absent(),
+    Value<int?> transactionId = const Value.absent(),
+    Value<String?> heldReason = const Value.absent(),
+    DateTime? createdAt,
+  }) => PendingCapture(
+    id: id ?? this.id,
+    fingerprint: fingerprint ?? this.fingerprint,
+    status: status ?? this.status,
+    rawText: rawText.present ? rawText.value : this.rawText,
+    sender: sender ?? this.sender,
+    amountPaise: amountPaise ?? this.amountPaise,
+    type: type ?? this.type,
+    merchantRaw: merchantRaw.present ? merchantRaw.value : this.merchantRaw,
+    merchantKey: merchantKey.present ? merchantKey.value : this.merchantKey,
+    accountLast4: accountLast4.present ? accountLast4.value : this.accountLast4,
+    occurredAt: occurredAt ?? this.occurredAt,
+    confidence: confidence ?? this.confidence,
+    possibleDuplicateOf: possibleDuplicateOf.present
+        ? possibleDuplicateOf.value
+        : this.possibleDuplicateOf,
+    transactionId: transactionId.present
+        ? transactionId.value
+        : this.transactionId,
+    heldReason: heldReason.present ? heldReason.value : this.heldReason,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  PendingCapture copyWithCompanion(PendingCapturesCompanion data) {
+    return PendingCapture(
+      id: data.id.present ? data.id.value : this.id,
+      fingerprint: data.fingerprint.present
+          ? data.fingerprint.value
+          : this.fingerprint,
+      status: data.status.present ? data.status.value : this.status,
+      rawText: data.rawText.present ? data.rawText.value : this.rawText,
+      sender: data.sender.present ? data.sender.value : this.sender,
+      amountPaise: data.amountPaise.present
+          ? data.amountPaise.value
+          : this.amountPaise,
+      type: data.type.present ? data.type.value : this.type,
+      merchantRaw: data.merchantRaw.present
+          ? data.merchantRaw.value
+          : this.merchantRaw,
+      merchantKey: data.merchantKey.present
+          ? data.merchantKey.value
+          : this.merchantKey,
+      accountLast4: data.accountLast4.present
+          ? data.accountLast4.value
+          : this.accountLast4,
+      occurredAt: data.occurredAt.present
+          ? data.occurredAt.value
+          : this.occurredAt,
+      confidence: data.confidence.present
+          ? data.confidence.value
+          : this.confidence,
+      possibleDuplicateOf: data.possibleDuplicateOf.present
+          ? data.possibleDuplicateOf.value
+          : this.possibleDuplicateOf,
+      transactionId: data.transactionId.present
+          ? data.transactionId.value
+          : this.transactionId,
+      heldReason: data.heldReason.present
+          ? data.heldReason.value
+          : this.heldReason,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PendingCapture(')
+          ..write('id: $id, ')
+          ..write('fingerprint: $fingerprint, ')
+          ..write('status: $status, ')
+          ..write('rawText: $rawText, ')
+          ..write('sender: $sender, ')
+          ..write('amountPaise: $amountPaise, ')
+          ..write('type: $type, ')
+          ..write('merchantRaw: $merchantRaw, ')
+          ..write('merchantKey: $merchantKey, ')
+          ..write('accountLast4: $accountLast4, ')
+          ..write('occurredAt: $occurredAt, ')
+          ..write('confidence: $confidence, ')
+          ..write('possibleDuplicateOf: $possibleDuplicateOf, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('heldReason: $heldReason, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    fingerprint,
+    status,
+    rawText,
+    sender,
+    amountPaise,
+    type,
+    merchantRaw,
+    merchantKey,
+    accountLast4,
+    occurredAt,
+    confidence,
+    possibleDuplicateOf,
+    transactionId,
+    heldReason,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PendingCapture &&
+          other.id == this.id &&
+          other.fingerprint == this.fingerprint &&
+          other.status == this.status &&
+          other.rawText == this.rawText &&
+          other.sender == this.sender &&
+          other.amountPaise == this.amountPaise &&
+          other.type == this.type &&
+          other.merchantRaw == this.merchantRaw &&
+          other.merchantKey == this.merchantKey &&
+          other.accountLast4 == this.accountLast4 &&
+          other.occurredAt == this.occurredAt &&
+          other.confidence == this.confidence &&
+          other.possibleDuplicateOf == this.possibleDuplicateOf &&
+          other.transactionId == this.transactionId &&
+          other.heldReason == this.heldReason &&
+          other.createdAt == this.createdAt);
+}
+
+class PendingCapturesCompanion extends UpdateCompanion<PendingCapture> {
+  final Value<int> id;
+  final Value<String> fingerprint;
+  final Value<CaptureStatus> status;
+  final Value<String?> rawText;
+  final Value<String> sender;
+  final Value<int> amountPaise;
+  final Value<TransactionType> type;
+  final Value<String?> merchantRaw;
+  final Value<String?> merchantKey;
+  final Value<String?> accountLast4;
+  final Value<DateTime> occurredAt;
+  final Value<double> confidence;
+  final Value<int?> possibleDuplicateOf;
+  final Value<int?> transactionId;
+  final Value<String?> heldReason;
+  final Value<DateTime> createdAt;
+  const PendingCapturesCompanion({
+    this.id = const Value.absent(),
+    this.fingerprint = const Value.absent(),
+    this.status = const Value.absent(),
+    this.rawText = const Value.absent(),
+    this.sender = const Value.absent(),
+    this.amountPaise = const Value.absent(),
+    this.type = const Value.absent(),
+    this.merchantRaw = const Value.absent(),
+    this.merchantKey = const Value.absent(),
+    this.accountLast4 = const Value.absent(),
+    this.occurredAt = const Value.absent(),
+    this.confidence = const Value.absent(),
+    this.possibleDuplicateOf = const Value.absent(),
+    this.transactionId = const Value.absent(),
+    this.heldReason = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  PendingCapturesCompanion.insert({
+    this.id = const Value.absent(),
+    required String fingerprint,
+    required CaptureStatus status,
+    this.rawText = const Value.absent(),
+    required String sender,
+    required int amountPaise,
+    required TransactionType type,
+    this.merchantRaw = const Value.absent(),
+    this.merchantKey = const Value.absent(),
+    this.accountLast4 = const Value.absent(),
+    required DateTime occurredAt,
+    this.confidence = const Value.absent(),
+    this.possibleDuplicateOf = const Value.absent(),
+    this.transactionId = const Value.absent(),
+    this.heldReason = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  }) : fingerprint = Value(fingerprint),
+       status = Value(status),
+       sender = Value(sender),
+       amountPaise = Value(amountPaise),
+       type = Value(type),
+       occurredAt = Value(occurredAt);
+  static Insertable<PendingCapture> custom({
+    Expression<int>? id,
+    Expression<String>? fingerprint,
+    Expression<int>? status,
+    Expression<String>? rawText,
+    Expression<String>? sender,
+    Expression<int>? amountPaise,
+    Expression<int>? type,
+    Expression<String>? merchantRaw,
+    Expression<String>? merchantKey,
+    Expression<String>? accountLast4,
+    Expression<DateTime>? occurredAt,
+    Expression<double>? confidence,
+    Expression<int>? possibleDuplicateOf,
+    Expression<int>? transactionId,
+    Expression<String>? heldReason,
+    Expression<DateTime>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (fingerprint != null) 'fingerprint': fingerprint,
+      if (status != null) 'status': status,
+      if (rawText != null) 'raw_text': rawText,
+      if (sender != null) 'sender': sender,
+      if (amountPaise != null) 'amount_paise': amountPaise,
+      if (type != null) 'type': type,
+      if (merchantRaw != null) 'merchant_raw': merchantRaw,
+      if (merchantKey != null) 'merchant_key': merchantKey,
+      if (accountLast4 != null) 'account_last4': accountLast4,
+      if (occurredAt != null) 'occurred_at': occurredAt,
+      if (confidence != null) 'confidence': confidence,
+      if (possibleDuplicateOf != null)
+        'possible_duplicate_of': possibleDuplicateOf,
+      if (transactionId != null) 'transaction_id': transactionId,
+      if (heldReason != null) 'held_reason': heldReason,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  PendingCapturesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? fingerprint,
+    Value<CaptureStatus>? status,
+    Value<String?>? rawText,
+    Value<String>? sender,
+    Value<int>? amountPaise,
+    Value<TransactionType>? type,
+    Value<String?>? merchantRaw,
+    Value<String?>? merchantKey,
+    Value<String?>? accountLast4,
+    Value<DateTime>? occurredAt,
+    Value<double>? confidence,
+    Value<int?>? possibleDuplicateOf,
+    Value<int?>? transactionId,
+    Value<String?>? heldReason,
+    Value<DateTime>? createdAt,
+  }) {
+    return PendingCapturesCompanion(
+      id: id ?? this.id,
+      fingerprint: fingerprint ?? this.fingerprint,
+      status: status ?? this.status,
+      rawText: rawText ?? this.rawText,
+      sender: sender ?? this.sender,
+      amountPaise: amountPaise ?? this.amountPaise,
+      type: type ?? this.type,
+      merchantRaw: merchantRaw ?? this.merchantRaw,
+      merchantKey: merchantKey ?? this.merchantKey,
+      accountLast4: accountLast4 ?? this.accountLast4,
+      occurredAt: occurredAt ?? this.occurredAt,
+      confidence: confidence ?? this.confidence,
+      possibleDuplicateOf: possibleDuplicateOf ?? this.possibleDuplicateOf,
+      transactionId: transactionId ?? this.transactionId,
+      heldReason: heldReason ?? this.heldReason,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (fingerprint.present) {
+      map['fingerprint'] = Variable<String>(fingerprint.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<int>(
+        $PendingCapturesTable.$converterstatus.toSql(status.value),
+      );
+    }
+    if (rawText.present) {
+      map['raw_text'] = Variable<String>(rawText.value);
+    }
+    if (sender.present) {
+      map['sender'] = Variable<String>(sender.value);
+    }
+    if (amountPaise.present) {
+      map['amount_paise'] = Variable<int>(amountPaise.value);
+    }
+    if (type.present) {
+      map['type'] = Variable<int>(
+        $PendingCapturesTable.$convertertype.toSql(type.value),
+      );
+    }
+    if (merchantRaw.present) {
+      map['merchant_raw'] = Variable<String>(merchantRaw.value);
+    }
+    if (merchantKey.present) {
+      map['merchant_key'] = Variable<String>(merchantKey.value);
+    }
+    if (accountLast4.present) {
+      map['account_last4'] = Variable<String>(accountLast4.value);
+    }
+    if (occurredAt.present) {
+      map['occurred_at'] = Variable<DateTime>(occurredAt.value);
+    }
+    if (confidence.present) {
+      map['confidence'] = Variable<double>(confidence.value);
+    }
+    if (possibleDuplicateOf.present) {
+      map['possible_duplicate_of'] = Variable<int>(possibleDuplicateOf.value);
+    }
+    if (transactionId.present) {
+      map['transaction_id'] = Variable<int>(transactionId.value);
+    }
+    if (heldReason.present) {
+      map['held_reason'] = Variable<String>(heldReason.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PendingCapturesCompanion(')
+          ..write('id: $id, ')
+          ..write('fingerprint: $fingerprint, ')
+          ..write('status: $status, ')
+          ..write('rawText: $rawText, ')
+          ..write('sender: $sender, ')
+          ..write('amountPaise: $amountPaise, ')
+          ..write('type: $type, ')
+          ..write('merchantRaw: $merchantRaw, ')
+          ..write('merchantKey: $merchantKey, ')
+          ..write('accountLast4: $accountLast4, ')
+          ..write('occurredAt: $occurredAt, ')
+          ..write('confidence: $confidence, ')
+          ..write('possibleDuplicateOf: $possibleDuplicateOf, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('heldReason: $heldReason, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $MerchantRulesTable extends MerchantRules
+    with TableInfo<$MerchantRulesTable, MerchantRule> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MerchantRulesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _merchantKeyMeta = const VerificationMeta(
+    'merchantKey',
+  );
+  @override
+  late final GeneratedColumn<String> merchantKey = GeneratedColumn<String>(
+    'merchant_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<MerchantRuleKind, int> kind =
+      GeneratedColumn<int>(
+        'kind',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: true,
+      ).withConverter<MerchantRuleKind>($MerchantRulesTable.$converterkind);
+  static const VerificationMeta _categoryIdMeta = const VerificationMeta(
+    'categoryId',
+  );
+  @override
+  late final GeneratedColumn<int> categoryId = GeneratedColumn<int>(
+    'category_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES categories (id) ON DELETE SET NULL',
+    ),
+  );
+  static const VerificationMeta _autoAddMeta = const VerificationMeta(
+    'autoAdd',
+  );
+  @override
+  late final GeneratedColumn<bool> autoAdd = GeneratedColumn<bool>(
+    'auto_add',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("auto_add" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _trustedSenderMeta = const VerificationMeta(
+    'trustedSender',
+  );
+  @override
+  late final GeneratedColumn<String> trustedSender = GeneratedColumn<String>(
+    'trusted_sender',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _maxConfirmedPaiseMeta = const VerificationMeta(
+    'maxConfirmedPaise',
+  );
+  @override
+  late final GeneratedColumn<int> maxConfirmedPaise = GeneratedColumn<int>(
+    'max_confirmed_paise',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    clientDefault: () => DateTime.now(),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    merchantKey,
+    kind,
+    categoryId,
+    autoAdd,
+    trustedSender,
+    maxConfirmedPaise,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'merchant_rules';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MerchantRule> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('merchant_key')) {
+      context.handle(
+        _merchantKeyMeta,
+        merchantKey.isAcceptableOrUnknown(
+          data['merchant_key']!,
+          _merchantKeyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantKeyMeta);
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+        _categoryIdMeta,
+        categoryId.isAcceptableOrUnknown(data['category_id']!, _categoryIdMeta),
+      );
+    }
+    if (data.containsKey('auto_add')) {
+      context.handle(
+        _autoAddMeta,
+        autoAdd.isAcceptableOrUnknown(data['auto_add']!, _autoAddMeta),
+      );
+    }
+    if (data.containsKey('trusted_sender')) {
+      context.handle(
+        _trustedSenderMeta,
+        trustedSender.isAcceptableOrUnknown(
+          data['trusted_sender']!,
+          _trustedSenderMeta,
+        ),
+      );
+    }
+    if (data.containsKey('max_confirmed_paise')) {
+      context.handle(
+        _maxConfirmedPaiseMeta,
+        maxConfirmedPaise.isAcceptableOrUnknown(
+          data['max_confirmed_paise']!,
+          _maxConfirmedPaiseMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {merchantKey};
+  @override
+  MerchantRule map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MerchantRule(
+      merchantKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_key'],
+      )!,
+      kind: $MerchantRulesTable.$converterkind.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.int,
+          data['${effectivePrefix}kind'],
+        )!,
+      ),
+      categoryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}category_id'],
+      ),
+      autoAdd: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}auto_add'],
+      )!,
+      trustedSender: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}trusted_sender'],
+      ),
+      maxConfirmedPaise: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}max_confirmed_paise'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $MerchantRulesTable createAlias(String alias) {
+    return $MerchantRulesTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<MerchantRuleKind, int, int> $converterkind =
+      const EnumIndexConverter<MerchantRuleKind>(MerchantRuleKind.values);
+}
+
+class MerchantRule extends DataClass implements Insertable<MerchantRule> {
+  final String merchantKey;
+  final MerchantRuleKind kind;
+  final int? categoryId;
+
+  /// Later captures from this merchant skip Pending.
+  final bool autoAdd;
+
+  /// Sender header (HDFCBK in AX-HDFCBK) seen when trust was granted; an
+  /// auto-add needs the same one.
+  final String? trustedSender;
+
+  /// Largest confirmed amount; auto-add stops above 10x this.
+  final int maxConfirmedPaise;
+  final DateTime updatedAt;
+  const MerchantRule({
+    required this.merchantKey,
+    required this.kind,
+    this.categoryId,
+    required this.autoAdd,
+    this.trustedSender,
+    required this.maxConfirmedPaise,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['merchant_key'] = Variable<String>(merchantKey);
+    {
+      map['kind'] = Variable<int>(
+        $MerchantRulesTable.$converterkind.toSql(kind),
+      );
+    }
+    if (!nullToAbsent || categoryId != null) {
+      map['category_id'] = Variable<int>(categoryId);
+    }
+    map['auto_add'] = Variable<bool>(autoAdd);
+    if (!nullToAbsent || trustedSender != null) {
+      map['trusted_sender'] = Variable<String>(trustedSender);
+    }
+    map['max_confirmed_paise'] = Variable<int>(maxConfirmedPaise);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  MerchantRulesCompanion toCompanion(bool nullToAbsent) {
+    return MerchantRulesCompanion(
+      merchantKey: Value(merchantKey),
+      kind: Value(kind),
+      categoryId: categoryId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(categoryId),
+      autoAdd: Value(autoAdd),
+      trustedSender: trustedSender == null && nullToAbsent
+          ? const Value.absent()
+          : Value(trustedSender),
+      maxConfirmedPaise: Value(maxConfirmedPaise),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory MerchantRule.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MerchantRule(
+      merchantKey: serializer.fromJson<String>(json['merchantKey']),
+      kind: $MerchantRulesTable.$converterkind.fromJson(
+        serializer.fromJson<int>(json['kind']),
+      ),
+      categoryId: serializer.fromJson<int?>(json['categoryId']),
+      autoAdd: serializer.fromJson<bool>(json['autoAdd']),
+      trustedSender: serializer.fromJson<String?>(json['trustedSender']),
+      maxConfirmedPaise: serializer.fromJson<int>(json['maxConfirmedPaise']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'merchantKey': serializer.toJson<String>(merchantKey),
+      'kind': serializer.toJson<int>(
+        $MerchantRulesTable.$converterkind.toJson(kind),
+      ),
+      'categoryId': serializer.toJson<int?>(categoryId),
+      'autoAdd': serializer.toJson<bool>(autoAdd),
+      'trustedSender': serializer.toJson<String?>(trustedSender),
+      'maxConfirmedPaise': serializer.toJson<int>(maxConfirmedPaise),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  MerchantRule copyWith({
+    String? merchantKey,
+    MerchantRuleKind? kind,
+    Value<int?> categoryId = const Value.absent(),
+    bool? autoAdd,
+    Value<String?> trustedSender = const Value.absent(),
+    int? maxConfirmedPaise,
+    DateTime? updatedAt,
+  }) => MerchantRule(
+    merchantKey: merchantKey ?? this.merchantKey,
+    kind: kind ?? this.kind,
+    categoryId: categoryId.present ? categoryId.value : this.categoryId,
+    autoAdd: autoAdd ?? this.autoAdd,
+    trustedSender: trustedSender.present
+        ? trustedSender.value
+        : this.trustedSender,
+    maxConfirmedPaise: maxConfirmedPaise ?? this.maxConfirmedPaise,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  MerchantRule copyWithCompanion(MerchantRulesCompanion data) {
+    return MerchantRule(
+      merchantKey: data.merchantKey.present
+          ? data.merchantKey.value
+          : this.merchantKey,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      categoryId: data.categoryId.present
+          ? data.categoryId.value
+          : this.categoryId,
+      autoAdd: data.autoAdd.present ? data.autoAdd.value : this.autoAdd,
+      trustedSender: data.trustedSender.present
+          ? data.trustedSender.value
+          : this.trustedSender,
+      maxConfirmedPaise: data.maxConfirmedPaise.present
+          ? data.maxConfirmedPaise.value
+          : this.maxConfirmedPaise,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MerchantRule(')
+          ..write('merchantKey: $merchantKey, ')
+          ..write('kind: $kind, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('autoAdd: $autoAdd, ')
+          ..write('trustedSender: $trustedSender, ')
+          ..write('maxConfirmedPaise: $maxConfirmedPaise, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    merchantKey,
+    kind,
+    categoryId,
+    autoAdd,
+    trustedSender,
+    maxConfirmedPaise,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MerchantRule &&
+          other.merchantKey == this.merchantKey &&
+          other.kind == this.kind &&
+          other.categoryId == this.categoryId &&
+          other.autoAdd == this.autoAdd &&
+          other.trustedSender == this.trustedSender &&
+          other.maxConfirmedPaise == this.maxConfirmedPaise &&
+          other.updatedAt == this.updatedAt);
+}
+
+class MerchantRulesCompanion extends UpdateCompanion<MerchantRule> {
+  final Value<String> merchantKey;
+  final Value<MerchantRuleKind> kind;
+  final Value<int?> categoryId;
+  final Value<bool> autoAdd;
+  final Value<String?> trustedSender;
+  final Value<int> maxConfirmedPaise;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const MerchantRulesCompanion({
+    this.merchantKey = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.autoAdd = const Value.absent(),
+    this.trustedSender = const Value.absent(),
+    this.maxConfirmedPaise = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  MerchantRulesCompanion.insert({
+    required String merchantKey,
+    required MerchantRuleKind kind,
+    this.categoryId = const Value.absent(),
+    this.autoAdd = const Value.absent(),
+    this.trustedSender = const Value.absent(),
+    this.maxConfirmedPaise = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : merchantKey = Value(merchantKey),
+       kind = Value(kind);
+  static Insertable<MerchantRule> custom({
+    Expression<String>? merchantKey,
+    Expression<int>? kind,
+    Expression<int>? categoryId,
+    Expression<bool>? autoAdd,
+    Expression<String>? trustedSender,
+    Expression<int>? maxConfirmedPaise,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (merchantKey != null) 'merchant_key': merchantKey,
+      if (kind != null) 'kind': kind,
+      if (categoryId != null) 'category_id': categoryId,
+      if (autoAdd != null) 'auto_add': autoAdd,
+      if (trustedSender != null) 'trusted_sender': trustedSender,
+      if (maxConfirmedPaise != null) 'max_confirmed_paise': maxConfirmedPaise,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  MerchantRulesCompanion copyWith({
+    Value<String>? merchantKey,
+    Value<MerchantRuleKind>? kind,
+    Value<int?>? categoryId,
+    Value<bool>? autoAdd,
+    Value<String?>? trustedSender,
+    Value<int>? maxConfirmedPaise,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return MerchantRulesCompanion(
+      merchantKey: merchantKey ?? this.merchantKey,
+      kind: kind ?? this.kind,
+      categoryId: categoryId ?? this.categoryId,
+      autoAdd: autoAdd ?? this.autoAdd,
+      trustedSender: trustedSender ?? this.trustedSender,
+      maxConfirmedPaise: maxConfirmedPaise ?? this.maxConfirmedPaise,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (merchantKey.present) {
+      map['merchant_key'] = Variable<String>(merchantKey.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<int>(
+        $MerchantRulesTable.$converterkind.toSql(kind.value),
+      );
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<int>(categoryId.value);
+    }
+    if (autoAdd.present) {
+      map['auto_add'] = Variable<bool>(autoAdd.value);
+    }
+    if (trustedSender.present) {
+      map['trusted_sender'] = Variable<String>(trustedSender.value);
+    }
+    if (maxConfirmedPaise.present) {
+      map['max_confirmed_paise'] = Variable<int>(maxConfirmedPaise.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MerchantRulesCompanion(')
+          ..write('merchantKey: $merchantKey, ')
+          ..write('kind: $kind, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('autoAdd: $autoAdd, ')
+          ..write('trustedSender: $trustedSender, ')
+          ..write('maxConfirmedPaise: $maxConfirmedPaise, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CaptureAccountLinksTable extends CaptureAccountLinks
+    with TableInfo<$CaptureAccountLinksTable, CaptureAccountLink> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CaptureAccountLinksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _last4Meta = const VerificationMeta('last4');
+  @override
+  late final GeneratedColumn<String> last4 = GeneratedColumn<String>(
+    'last4',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<int> accountId = GeneratedColumn<int>(
+    'account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id) ON DELETE CASCADE',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [last4, accountId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'capture_account_links';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CaptureAccountLink> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('last4')) {
+      context.handle(
+        _last4Meta,
+        last4.isAcceptableOrUnknown(data['last4']!, _last4Meta),
+      );
+    } else if (isInserting) {
+      context.missing(_last4Meta);
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {last4};
+  @override
+  CaptureAccountLink map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CaptureAccountLink(
+      last4: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last4'],
+      )!,
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}account_id'],
+      )!,
+    );
+  }
+
+  @override
+  $CaptureAccountLinksTable createAlias(String alias) {
+    return $CaptureAccountLinksTable(attachedDatabase, alias);
+  }
+}
+
+class CaptureAccountLink extends DataClass
+    implements Insertable<CaptureAccountLink> {
+  final String last4;
+  final int accountId;
+  const CaptureAccountLink({required this.last4, required this.accountId});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['last4'] = Variable<String>(last4);
+    map['account_id'] = Variable<int>(accountId);
+    return map;
+  }
+
+  CaptureAccountLinksCompanion toCompanion(bool nullToAbsent) {
+    return CaptureAccountLinksCompanion(
+      last4: Value(last4),
+      accountId: Value(accountId),
+    );
+  }
+
+  factory CaptureAccountLink.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CaptureAccountLink(
+      last4: serializer.fromJson<String>(json['last4']),
+      accountId: serializer.fromJson<int>(json['accountId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'last4': serializer.toJson<String>(last4),
+      'accountId': serializer.toJson<int>(accountId),
+    };
+  }
+
+  CaptureAccountLink copyWith({String? last4, int? accountId}) =>
+      CaptureAccountLink(
+        last4: last4 ?? this.last4,
+        accountId: accountId ?? this.accountId,
+      );
+  CaptureAccountLink copyWithCompanion(CaptureAccountLinksCompanion data) {
+    return CaptureAccountLink(
+      last4: data.last4.present ? data.last4.value : this.last4,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CaptureAccountLink(')
+          ..write('last4: $last4, ')
+          ..write('accountId: $accountId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(last4, accountId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CaptureAccountLink &&
+          other.last4 == this.last4 &&
+          other.accountId == this.accountId);
+}
+
+class CaptureAccountLinksCompanion extends UpdateCompanion<CaptureAccountLink> {
+  final Value<String> last4;
+  final Value<int> accountId;
+  final Value<int> rowid;
+  const CaptureAccountLinksCompanion({
+    this.last4 = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CaptureAccountLinksCompanion.insert({
+    required String last4,
+    required int accountId,
+    this.rowid = const Value.absent(),
+  }) : last4 = Value(last4),
+       accountId = Value(accountId);
+  static Insertable<CaptureAccountLink> custom({
+    Expression<String>? last4,
+    Expression<int>? accountId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (last4 != null) 'last4': last4,
+      if (accountId != null) 'account_id': accountId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CaptureAccountLinksCompanion copyWith({
+    Value<String>? last4,
+    Value<int>? accountId,
+    Value<int>? rowid,
+  }) {
+    return CaptureAccountLinksCompanion(
+      last4: last4 ?? this.last4,
+      accountId: accountId ?? this.accountId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (last4.present) {
+      map['last4'] = Variable<String>(last4.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<int>(accountId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CaptureAccountLinksCompanion(')
+          ..write('last4: $last4, ')
+          ..write('accountId: $accountId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -4389,6 +6191,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $SettingsTable settings = $SettingsTable(this);
   late final $SavingsGoalsTable savingsGoals = $SavingsGoalsTable(this);
+  late final $PendingCapturesTable pendingCaptures = $PendingCapturesTable(
+    this,
+  );
+  late final $MerchantRulesTable merchantRules = $MerchantRulesTable(this);
+  late final $CaptureAccountLinksTable captureAccountLinks =
+      $CaptureAccountLinksTable(this);
   late final CategoryRepository categoryRepository = CategoryRepository(
     this as AppDatabase,
   );
@@ -4422,6 +6230,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     transactionTags,
     settings,
     savingsGoals,
+    pendingCaptures,
+    merchantRules,
+    captureAccountLinks,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -4466,6 +6277,34 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('transaction_tags', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'transactions',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('pending_captures', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'transactions',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('pending_captures', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'categories',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('merchant_rules', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'accounts',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('capture_account_links', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -4545,6 +6384,24 @@ final class $$CategoriesTableReferences
     ).filter((f) => f.categoryId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_budgetsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$MerchantRulesTable, List<MerchantRule>>
+  _merchantRulesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.merchantRules,
+    aliasName: 'categories__id__merchant_rules__category_id',
+  );
+
+  $$MerchantRulesTableProcessedTableManager get merchantRulesRefs {
+    final manager = $$MerchantRulesTableTableManager(
+      $_db,
+      $_db.merchantRules,
+    ).filter((f) => f.categoryId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_merchantRulesRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -4662,6 +6519,31 @@ class $$CategoriesTableFilterComposer
           }) => $$BudgetsTableFilterComposer(
             $db: $db,
             $table: $db.budgets,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> merchantRulesRefs(
+    Expression<bool> Function($$MerchantRulesTableFilterComposer f) f,
+  ) {
+    final $$MerchantRulesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.merchantRules,
+      getReferencedColumn: (t) => t.categoryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MerchantRulesTableFilterComposer(
+            $db: $db,
+            $table: $db.merchantRules,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -4821,6 +6703,31 @@ class $$CategoriesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> merchantRulesRefs<T extends Object>(
+    Expression<T> Function($$MerchantRulesTableAnnotationComposer a) f,
+  ) {
+    final $$MerchantRulesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.merchantRules,
+      getReferencedColumn: (t) => t.categoryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MerchantRulesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.merchantRules,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$CategoriesTableTableManager
@@ -4840,6 +6747,7 @@ class $$CategoriesTableTableManager
             bool recurringRulesRefs,
             bool transactionsRefs,
             bool budgetsRefs,
+            bool merchantRulesRefs,
           })
         > {
   $$CategoriesTableTableManager(_$AppDatabase db, $CategoriesTable table)
@@ -4902,6 +6810,7 @@ class $$CategoriesTableTableManager
                 recurringRulesRefs = false,
                 transactionsRefs = false,
                 budgetsRefs = false,
+                merchantRulesRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -4909,6 +6818,7 @@ class $$CategoriesTableTableManager
                     if (recurringRulesRefs) db.recurringRules,
                     if (transactionsRefs) db.transactions,
                     if (budgetsRefs) db.budgets,
+                    if (merchantRulesRefs) db.merchantRules,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -4976,6 +6886,27 @@ class $$CategoriesTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (merchantRulesRefs)
+                        await $_getPrefetchedData<
+                          Category,
+                          $CategoriesTable,
+                          MerchantRule
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CategoriesTableReferences
+                              ._merchantRulesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CategoriesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).merchantRulesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.categoryId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -5000,6 +6931,7 @@ typedef $$CategoriesTableProcessedTableManager =
         bool recurringRulesRefs,
         bool transactionsRefs,
         bool budgetsRefs,
+        bool merchantRulesRefs,
       })
     >;
 typedef $$AccountsTableCreateCompanionBuilder =
@@ -5054,6 +6986,30 @@ final class $$AccountsTableReferences
     ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_transactionsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $CaptureAccountLinksTable,
+    List<CaptureAccountLink>
+  >
+  _captureAccountLinksRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.captureAccountLinks,
+        aliasName: 'accounts__id__capture_account_links__account_id',
+      );
+
+  $$CaptureAccountLinksTableProcessedTableManager get captureAccountLinksRefs {
+    final manager = $$CaptureAccountLinksTableTableManager(
+      $_db,
+      $_db.captureAccountLinks,
+    ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _captureAccountLinksRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -5135,6 +7091,31 @@ class $$AccountsTableFilterComposer
           }) => $$TransactionsTableFilterComposer(
             $db: $db,
             $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> captureAccountLinksRefs(
+    Expression<bool> Function($$CaptureAccountLinksTableFilterComposer f) f,
+  ) {
+    final $$CaptureAccountLinksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.captureAccountLinks,
+      getReferencedColumn: (t) => t.accountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CaptureAccountLinksTableFilterComposer(
+            $db: $db,
+            $table: $db.captureAccountLinks,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -5253,6 +7234,32 @@ class $$AccountsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> captureAccountLinksRefs<T extends Object>(
+    Expression<T> Function($$CaptureAccountLinksTableAnnotationComposer a) f,
+  ) {
+    final $$CaptureAccountLinksTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.captureAccountLinks,
+          getReferencedColumn: (t) => t.accountId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$CaptureAccountLinksTableAnnotationComposer(
+                $db: $db,
+                $table: $db.captureAccountLinks,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$AccountsTableTableManager
@@ -5271,6 +7278,7 @@ class $$AccountsTableTableManager
           PrefetchHooks Function({
             bool recurringRulesRefs,
             bool transactionsRefs,
+            bool captureAccountLinksRefs,
           })
         > {
   $$AccountsTableTableManager(_$AppDatabase db, $AccountsTable table)
@@ -5321,12 +7329,17 @@ class $$AccountsTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({recurringRulesRefs = false, transactionsRefs = false}) {
+              ({
+                recurringRulesRefs = false,
+                transactionsRefs = false,
+                captureAccountLinksRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (recurringRulesRefs) db.recurringRules,
                     if (transactionsRefs) db.transactions,
+                    if (captureAccountLinksRefs) db.captureAccountLinks,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -5373,6 +7386,27 @@ class $$AccountsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (captureAccountLinksRefs)
+                        await $_getPrefetchedData<
+                          Account,
+                          $AccountsTable,
+                          CaptureAccountLink
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._captureAccountLinksRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).captureAccountLinksRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.accountId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -5393,7 +7427,11 @@ typedef $$AccountsTableProcessedTableManager =
       $$AccountsTableUpdateCompanionBuilder,
       (Account, $$AccountsTableReferences),
       Account,
-      PrefetchHooks Function({bool recurringRulesRefs, bool transactionsRefs})
+      PrefetchHooks Function({
+        bool recurringRulesRefs,
+        bool transactionsRefs,
+        bool captureAccountLinksRefs,
+      })
     >;
 typedef $$RecurringRulesTableCreateCompanionBuilder =
     RecurringRulesCompanion Function({
@@ -7774,6 +9812,8 @@ typedef $$SettingsTableCreateCompanionBuilder =
       Value<bool> budgetAlertsEnabled,
       Value<bool> billRemindersEnabled,
       Value<int> billReminderLeadDays,
+      Value<bool> smsCaptureEnabled,
+      Value<DateTime?> smsHistoryImportedAt,
     });
 typedef $$SettingsTableUpdateCompanionBuilder =
     SettingsCompanion Function({
@@ -7786,6 +9826,8 @@ typedef $$SettingsTableUpdateCompanionBuilder =
       Value<bool> budgetAlertsEnabled,
       Value<bool> billRemindersEnabled,
       Value<int> billReminderLeadDays,
+      Value<bool> smsCaptureEnabled,
+      Value<DateTime?> smsHistoryImportedAt,
     });
 
 class $$SettingsTableFilterComposer
@@ -7839,6 +9881,16 @@ class $$SettingsTableFilterComposer
 
   ColumnFilters<int> get billReminderLeadDays => $composableBuilder(
     column: $table.billReminderLeadDays,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get smsCaptureEnabled => $composableBuilder(
+    column: $table.smsCaptureEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get smsHistoryImportedAt => $composableBuilder(
+    column: $table.smsHistoryImportedAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -7896,6 +9948,16 @@ class $$SettingsTableOrderingComposer
     column: $table.billReminderLeadDays,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get smsCaptureEnabled => $composableBuilder(
+    column: $table.smsCaptureEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get smsHistoryImportedAt => $composableBuilder(
+    column: $table.smsHistoryImportedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SettingsTableAnnotationComposer
@@ -7947,6 +10009,16 @@ class $$SettingsTableAnnotationComposer
     column: $table.billReminderLeadDays,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get smsCaptureEnabled => $composableBuilder(
+    column: $table.smsCaptureEnabled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get smsHistoryImportedAt => $composableBuilder(
+    column: $table.smsHistoryImportedAt,
+    builder: (column) => column,
+  );
 }
 
 class $$SettingsTableTableManager
@@ -7989,6 +10061,8 @@ class $$SettingsTableTableManager
                 Value<bool> budgetAlertsEnabled = const Value.absent(),
                 Value<bool> billRemindersEnabled = const Value.absent(),
                 Value<int> billReminderLeadDays = const Value.absent(),
+                Value<bool> smsCaptureEnabled = const Value.absent(),
+                Value<DateTime?> smsHistoryImportedAt = const Value.absent(),
               }) => SettingsCompanion(
                 id: id,
                 displayName: displayName,
@@ -7999,6 +10073,8 @@ class $$SettingsTableTableManager
                 budgetAlertsEnabled: budgetAlertsEnabled,
                 billRemindersEnabled: billRemindersEnabled,
                 billReminderLeadDays: billReminderLeadDays,
+                smsCaptureEnabled: smsCaptureEnabled,
+                smsHistoryImportedAt: smsHistoryImportedAt,
               ),
           createCompanionCallback:
               ({
@@ -8011,6 +10087,8 @@ class $$SettingsTableTableManager
                 Value<bool> budgetAlertsEnabled = const Value.absent(),
                 Value<bool> billRemindersEnabled = const Value.absent(),
                 Value<int> billReminderLeadDays = const Value.absent(),
+                Value<bool> smsCaptureEnabled = const Value.absent(),
+                Value<DateTime?> smsHistoryImportedAt = const Value.absent(),
               }) => SettingsCompanion.insert(
                 id: id,
                 displayName: displayName,
@@ -8021,6 +10099,8 @@ class $$SettingsTableTableManager
                 budgetAlertsEnabled: budgetAlertsEnabled,
                 billRemindersEnabled: billRemindersEnabled,
                 billReminderLeadDays: billReminderLeadDays,
+                smsCaptureEnabled: smsCaptureEnabled,
+                smsHistoryImportedAt: smsHistoryImportedAt,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
@@ -8299,6 +10379,1289 @@ typedef $$SavingsGoalsTableProcessedTableManager =
       SavingsGoal,
       PrefetchHooks Function()
     >;
+typedef $$PendingCapturesTableCreateCompanionBuilder =
+    PendingCapturesCompanion Function({
+      Value<int> id,
+      required String fingerprint,
+      required CaptureStatus status,
+      Value<String?> rawText,
+      required String sender,
+      required int amountPaise,
+      required TransactionType type,
+      Value<String?> merchantRaw,
+      Value<String?> merchantKey,
+      Value<String?> accountLast4,
+      required DateTime occurredAt,
+      Value<double> confidence,
+      Value<int?> possibleDuplicateOf,
+      Value<int?> transactionId,
+      Value<String?> heldReason,
+      Value<DateTime> createdAt,
+    });
+typedef $$PendingCapturesTableUpdateCompanionBuilder =
+    PendingCapturesCompanion Function({
+      Value<int> id,
+      Value<String> fingerprint,
+      Value<CaptureStatus> status,
+      Value<String?> rawText,
+      Value<String> sender,
+      Value<int> amountPaise,
+      Value<TransactionType> type,
+      Value<String?> merchantRaw,
+      Value<String?> merchantKey,
+      Value<String?> accountLast4,
+      Value<DateTime> occurredAt,
+      Value<double> confidence,
+      Value<int?> possibleDuplicateOf,
+      Value<int?> transactionId,
+      Value<String?> heldReason,
+      Value<DateTime> createdAt,
+    });
+
+final class $$PendingCapturesTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $PendingCapturesTable, PendingCapture> {
+  $$PendingCapturesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $TransactionsTable _possibleDuplicateOfTable(_$AppDatabase db) => db
+      .transactions
+      .createAlias('pending_captures__possible_duplicate_of__transactions__id');
+
+  $$TransactionsTableProcessedTableManager? get possibleDuplicateOf {
+    final $_column = $_itemColumn<int>('possible_duplicate_of');
+    if ($_column == null) return null;
+    final manager = $$TransactionsTableTableManager(
+      $_db,
+      $_db.transactions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_possibleDuplicateOfTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $TransactionsTable _transactionIdTable(_$AppDatabase db) => db
+      .transactions
+      .createAlias('pending_captures__transaction_id__transactions__id');
+
+  $$TransactionsTableProcessedTableManager? get transactionId {
+    final $_column = $_itemColumn<int>('transaction_id');
+    if ($_column == null) return null;
+    final manager = $$TransactionsTableTableManager(
+      $_db,
+      $_db.transactions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_transactionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$PendingCapturesTableFilterComposer
+    extends Composer<_$AppDatabase, $PendingCapturesTable> {
+  $$PendingCapturesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fingerprint => $composableBuilder(
+    column: $table.fingerprint,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<CaptureStatus, CaptureStatus, int>
+  get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<String> get rawText => $composableBuilder(
+    column: $table.rawText,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sender => $composableBuilder(
+    column: $table.sender,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amountPaise => $composableBuilder(
+    column: $table.amountPaise,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<TransactionType, TransactionType, int>
+  get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<String> get merchantRaw => $composableBuilder(
+    column: $table.merchantRaw,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchantKey => $composableBuilder(
+    column: $table.merchantKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get accountLast4 => $composableBuilder(
+    column: $table.accountLast4,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get confidence => $composableBuilder(
+    column: $table.confidence,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get heldReason => $composableBuilder(
+    column: $table.heldReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$TransactionsTableFilterComposer get possibleDuplicateOf {
+    final $$TransactionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.possibleDuplicateOf,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableFilterComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TransactionsTableFilterComposer get transactionId {
+    final $$TransactionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableFilterComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PendingCapturesTableOrderingComposer
+    extends Composer<_$AppDatabase, $PendingCapturesTable> {
+  $$PendingCapturesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fingerprint => $composableBuilder(
+    column: $table.fingerprint,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rawText => $composableBuilder(
+    column: $table.rawText,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sender => $composableBuilder(
+    column: $table.sender,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amountPaise => $composableBuilder(
+    column: $table.amountPaise,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchantRaw => $composableBuilder(
+    column: $table.merchantRaw,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchantKey => $composableBuilder(
+    column: $table.merchantKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get accountLast4 => $composableBuilder(
+    column: $table.accountLast4,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get confidence => $composableBuilder(
+    column: $table.confidence,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get heldReason => $composableBuilder(
+    column: $table.heldReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$TransactionsTableOrderingComposer get possibleDuplicateOf {
+    final $$TransactionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.possibleDuplicateOf,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TransactionsTableOrderingComposer get transactionId {
+    final $$TransactionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PendingCapturesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PendingCapturesTable> {
+  $$PendingCapturesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get fingerprint => $composableBuilder(
+    column: $table.fingerprint,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<CaptureStatus, int> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get rawText =>
+      $composableBuilder(column: $table.rawText, builder: (column) => column);
+
+  GeneratedColumn<String> get sender =>
+      $composableBuilder(column: $table.sender, builder: (column) => column);
+
+  GeneratedColumn<int> get amountPaise => $composableBuilder(
+    column: $table.amountPaise,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<TransactionType, int> get type =>
+      $composableBuilder(column: $table.type, builder: (column) => column);
+
+  GeneratedColumn<String> get merchantRaw => $composableBuilder(
+    column: $table.merchantRaw,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get merchantKey => $composableBuilder(
+    column: $table.merchantKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get accountLast4 => $composableBuilder(
+    column: $table.accountLast4,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get occurredAt => $composableBuilder(
+    column: $table.occurredAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get confidence => $composableBuilder(
+    column: $table.confidence,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get heldReason => $composableBuilder(
+    column: $table.heldReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$TransactionsTableAnnotationComposer get possibleDuplicateOf {
+    final $$TransactionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.possibleDuplicateOf,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TransactionsTableAnnotationComposer get transactionId {
+    final $$TransactionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PendingCapturesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PendingCapturesTable,
+          PendingCapture,
+          $$PendingCapturesTableFilterComposer,
+          $$PendingCapturesTableOrderingComposer,
+          $$PendingCapturesTableAnnotationComposer,
+          $$PendingCapturesTableCreateCompanionBuilder,
+          $$PendingCapturesTableUpdateCompanionBuilder,
+          (PendingCapture, $$PendingCapturesTableReferences),
+          PendingCapture,
+          PrefetchHooks Function({bool possibleDuplicateOf, bool transactionId})
+        > {
+  $$PendingCapturesTableTableManager(
+    _$AppDatabase db,
+    $PendingCapturesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PendingCapturesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PendingCapturesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PendingCapturesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> fingerprint = const Value.absent(),
+                Value<CaptureStatus> status = const Value.absent(),
+                Value<String?> rawText = const Value.absent(),
+                Value<String> sender = const Value.absent(),
+                Value<int> amountPaise = const Value.absent(),
+                Value<TransactionType> type = const Value.absent(),
+                Value<String?> merchantRaw = const Value.absent(),
+                Value<String?> merchantKey = const Value.absent(),
+                Value<String?> accountLast4 = const Value.absent(),
+                Value<DateTime> occurredAt = const Value.absent(),
+                Value<double> confidence = const Value.absent(),
+                Value<int?> possibleDuplicateOf = const Value.absent(),
+                Value<int?> transactionId = const Value.absent(),
+                Value<String?> heldReason = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => PendingCapturesCompanion(
+                id: id,
+                fingerprint: fingerprint,
+                status: status,
+                rawText: rawText,
+                sender: sender,
+                amountPaise: amountPaise,
+                type: type,
+                merchantRaw: merchantRaw,
+                merchantKey: merchantKey,
+                accountLast4: accountLast4,
+                occurredAt: occurredAt,
+                confidence: confidence,
+                possibleDuplicateOf: possibleDuplicateOf,
+                transactionId: transactionId,
+                heldReason: heldReason,
+                createdAt: createdAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String fingerprint,
+                required CaptureStatus status,
+                Value<String?> rawText = const Value.absent(),
+                required String sender,
+                required int amountPaise,
+                required TransactionType type,
+                Value<String?> merchantRaw = const Value.absent(),
+                Value<String?> merchantKey = const Value.absent(),
+                Value<String?> accountLast4 = const Value.absent(),
+                required DateTime occurredAt,
+                Value<double> confidence = const Value.absent(),
+                Value<int?> possibleDuplicateOf = const Value.absent(),
+                Value<int?> transactionId = const Value.absent(),
+                Value<String?> heldReason = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => PendingCapturesCompanion.insert(
+                id: id,
+                fingerprint: fingerprint,
+                status: status,
+                rawText: rawText,
+                sender: sender,
+                amountPaise: amountPaise,
+                type: type,
+                merchantRaw: merchantRaw,
+                merchantKey: merchantKey,
+                accountLast4: accountLast4,
+                occurredAt: occurredAt,
+                confidence: confidence,
+                possibleDuplicateOf: possibleDuplicateOf,
+                transactionId: transactionId,
+                heldReason: heldReason,
+                createdAt: createdAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$PendingCapturesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({possibleDuplicateOf = false, transactionId = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (possibleDuplicateOf) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.possibleDuplicateOf,
+                                    referencedTable:
+                                        $$PendingCapturesTableReferences
+                                            ._possibleDuplicateOfTable(db),
+                                    referencedColumn:
+                                        $$PendingCapturesTableReferences
+                                            ._possibleDuplicateOfTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+                        if (transactionId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.transactionId,
+                                    referencedTable:
+                                        $$PendingCapturesTableReferences
+                                            ._transactionIdTable(db),
+                                    referencedColumn:
+                                        $$PendingCapturesTableReferences
+                                            ._transactionIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$PendingCapturesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PendingCapturesTable,
+      PendingCapture,
+      $$PendingCapturesTableFilterComposer,
+      $$PendingCapturesTableOrderingComposer,
+      $$PendingCapturesTableAnnotationComposer,
+      $$PendingCapturesTableCreateCompanionBuilder,
+      $$PendingCapturesTableUpdateCompanionBuilder,
+      (PendingCapture, $$PendingCapturesTableReferences),
+      PendingCapture,
+      PrefetchHooks Function({bool possibleDuplicateOf, bool transactionId})
+    >;
+typedef $$MerchantRulesTableCreateCompanionBuilder =
+    MerchantRulesCompanion Function({
+      required String merchantKey,
+      required MerchantRuleKind kind,
+      Value<int?> categoryId,
+      Value<bool> autoAdd,
+      Value<String?> trustedSender,
+      Value<int> maxConfirmedPaise,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$MerchantRulesTableUpdateCompanionBuilder =
+    MerchantRulesCompanion Function({
+      Value<String> merchantKey,
+      Value<MerchantRuleKind> kind,
+      Value<int?> categoryId,
+      Value<bool> autoAdd,
+      Value<String?> trustedSender,
+      Value<int> maxConfirmedPaise,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$MerchantRulesTableReferences
+    extends BaseReferences<_$AppDatabase, $MerchantRulesTable, MerchantRule> {
+  $$MerchantRulesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CategoriesTable _categoryIdTable(_$AppDatabase db) =>
+      db.categories.createAlias('merchant_rules__category_id__categories__id');
+
+  $$CategoriesTableProcessedTableManager? get categoryId {
+    final $_column = $_itemColumn<int>('category_id');
+    if ($_column == null) return null;
+    final manager = $$CategoriesTableTableManager(
+      $_db,
+      $_db.categories,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_categoryIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$MerchantRulesTableFilterComposer
+    extends Composer<_$AppDatabase, $MerchantRulesTable> {
+  $$MerchantRulesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get merchantKey => $composableBuilder(
+    column: $table.merchantKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<MerchantRuleKind, MerchantRuleKind, int>
+  get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<bool> get autoAdd => $composableBuilder(
+    column: $table.autoAdd,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get trustedSender => $composableBuilder(
+    column: $table.trustedSender,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maxConfirmedPaise => $composableBuilder(
+    column: $table.maxConfirmedPaise,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CategoriesTableFilterComposer get categoryId {
+    final $$CategoriesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableFilterComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MerchantRulesTableOrderingComposer
+    extends Composer<_$AppDatabase, $MerchantRulesTable> {
+  $$MerchantRulesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get merchantKey => $composableBuilder(
+    column: $table.merchantKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get autoAdd => $composableBuilder(
+    column: $table.autoAdd,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get trustedSender => $composableBuilder(
+    column: $table.trustedSender,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maxConfirmedPaise => $composableBuilder(
+    column: $table.maxConfirmedPaise,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CategoriesTableOrderingComposer get categoryId {
+    final $$CategoriesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableOrderingComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MerchantRulesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MerchantRulesTable> {
+  $$MerchantRulesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get merchantKey => $composableBuilder(
+    column: $table.merchantKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<MerchantRuleKind, int> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<bool> get autoAdd =>
+      $composableBuilder(column: $table.autoAdd, builder: (column) => column);
+
+  GeneratedColumn<String> get trustedSender => $composableBuilder(
+    column: $table.trustedSender,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get maxConfirmedPaise => $composableBuilder(
+    column: $table.maxConfirmedPaise,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$CategoriesTableAnnotationComposer get categoryId {
+    final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MerchantRulesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MerchantRulesTable,
+          MerchantRule,
+          $$MerchantRulesTableFilterComposer,
+          $$MerchantRulesTableOrderingComposer,
+          $$MerchantRulesTableAnnotationComposer,
+          $$MerchantRulesTableCreateCompanionBuilder,
+          $$MerchantRulesTableUpdateCompanionBuilder,
+          (MerchantRule, $$MerchantRulesTableReferences),
+          MerchantRule,
+          PrefetchHooks Function({bool categoryId})
+        > {
+  $$MerchantRulesTableTableManager(_$AppDatabase db, $MerchantRulesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MerchantRulesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MerchantRulesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MerchantRulesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> merchantKey = const Value.absent(),
+                Value<MerchantRuleKind> kind = const Value.absent(),
+                Value<int?> categoryId = const Value.absent(),
+                Value<bool> autoAdd = const Value.absent(),
+                Value<String?> trustedSender = const Value.absent(),
+                Value<int> maxConfirmedPaise = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MerchantRulesCompanion(
+                merchantKey: merchantKey,
+                kind: kind,
+                categoryId: categoryId,
+                autoAdd: autoAdd,
+                trustedSender: trustedSender,
+                maxConfirmedPaise: maxConfirmedPaise,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String merchantKey,
+                required MerchantRuleKind kind,
+                Value<int?> categoryId = const Value.absent(),
+                Value<bool> autoAdd = const Value.absent(),
+                Value<String?> trustedSender = const Value.absent(),
+                Value<int> maxConfirmedPaise = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MerchantRulesCompanion.insert(
+                merchantKey: merchantKey,
+                kind: kind,
+                categoryId: categoryId,
+                autoAdd: autoAdd,
+                trustedSender: trustedSender,
+                maxConfirmedPaise: maxConfirmedPaise,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$MerchantRulesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({categoryId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (categoryId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.categoryId,
+                                referencedTable: $$MerchantRulesTableReferences
+                                    ._categoryIdTable(db),
+                                referencedColumn: $$MerchantRulesTableReferences
+                                    ._categoryIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$MerchantRulesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MerchantRulesTable,
+      MerchantRule,
+      $$MerchantRulesTableFilterComposer,
+      $$MerchantRulesTableOrderingComposer,
+      $$MerchantRulesTableAnnotationComposer,
+      $$MerchantRulesTableCreateCompanionBuilder,
+      $$MerchantRulesTableUpdateCompanionBuilder,
+      (MerchantRule, $$MerchantRulesTableReferences),
+      MerchantRule,
+      PrefetchHooks Function({bool categoryId})
+    >;
+typedef $$CaptureAccountLinksTableCreateCompanionBuilder =
+    CaptureAccountLinksCompanion Function({
+      required String last4,
+      required int accountId,
+      Value<int> rowid,
+    });
+typedef $$CaptureAccountLinksTableUpdateCompanionBuilder =
+    CaptureAccountLinksCompanion Function({
+      Value<String> last4,
+      Value<int> accountId,
+      Value<int> rowid,
+    });
+
+final class $$CaptureAccountLinksTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $CaptureAccountLinksTable,
+          CaptureAccountLink
+        > {
+  $$CaptureAccountLinksTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $AccountsTable _accountIdTable(_$AppDatabase db) => db.accounts
+      .createAlias('capture_account_links__account_id__accounts__id');
+
+  $$AccountsTableProcessedTableManager get accountId {
+    final $_column = $_itemColumn<int>('account_id')!;
+
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_accountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$CaptureAccountLinksTableFilterComposer
+    extends Composer<_$AppDatabase, $CaptureAccountLinksTable> {
+  $$CaptureAccountLinksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get last4 => $composableBuilder(
+    column: $table.last4,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$AccountsTableFilterComposer get accountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CaptureAccountLinksTableOrderingComposer
+    extends Composer<_$AppDatabase, $CaptureAccountLinksTable> {
+  $$CaptureAccountLinksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get last4 => $composableBuilder(
+    column: $table.last4,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$AccountsTableOrderingComposer get accountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CaptureAccountLinksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CaptureAccountLinksTable> {
+  $$CaptureAccountLinksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get last4 =>
+      $composableBuilder(column: $table.last4, builder: (column) => column);
+
+  $$AccountsTableAnnotationComposer get accountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CaptureAccountLinksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CaptureAccountLinksTable,
+          CaptureAccountLink,
+          $$CaptureAccountLinksTableFilterComposer,
+          $$CaptureAccountLinksTableOrderingComposer,
+          $$CaptureAccountLinksTableAnnotationComposer,
+          $$CaptureAccountLinksTableCreateCompanionBuilder,
+          $$CaptureAccountLinksTableUpdateCompanionBuilder,
+          (CaptureAccountLink, $$CaptureAccountLinksTableReferences),
+          CaptureAccountLink,
+          PrefetchHooks Function({bool accountId})
+        > {
+  $$CaptureAccountLinksTableTableManager(
+    _$AppDatabase db,
+    $CaptureAccountLinksTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CaptureAccountLinksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CaptureAccountLinksTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$CaptureAccountLinksTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> last4 = const Value.absent(),
+                Value<int> accountId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CaptureAccountLinksCompanion(
+                last4: last4,
+                accountId: accountId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String last4,
+                required int accountId,
+                Value<int> rowid = const Value.absent(),
+              }) => CaptureAccountLinksCompanion.insert(
+                last4: last4,
+                accountId: accountId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$CaptureAccountLinksTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({accountId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (accountId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.accountId,
+                                referencedTable:
+                                    $$CaptureAccountLinksTableReferences
+                                        ._accountIdTable(db),
+                                referencedColumn:
+                                    $$CaptureAccountLinksTableReferences
+                                        ._accountIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$CaptureAccountLinksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CaptureAccountLinksTable,
+      CaptureAccountLink,
+      $$CaptureAccountLinksTableFilterComposer,
+      $$CaptureAccountLinksTableOrderingComposer,
+      $$CaptureAccountLinksTableAnnotationComposer,
+      $$CaptureAccountLinksTableCreateCompanionBuilder,
+      $$CaptureAccountLinksTableUpdateCompanionBuilder,
+      (CaptureAccountLink, $$CaptureAccountLinksTableReferences),
+      CaptureAccountLink,
+      PrefetchHooks Function({bool accountId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -8320,4 +11683,10 @@ class $AppDatabaseManager {
       $$SettingsTableTableManager(_db, _db.settings);
   $$SavingsGoalsTableTableManager get savingsGoals =>
       $$SavingsGoalsTableTableManager(_db, _db.savingsGoals);
+  $$PendingCapturesTableTableManager get pendingCaptures =>
+      $$PendingCapturesTableTableManager(_db, _db.pendingCaptures);
+  $$MerchantRulesTableTableManager get merchantRules =>
+      $$MerchantRulesTableTableManager(_db, _db.merchantRules);
+  $$CaptureAccountLinksTableTableManager get captureAccountLinks =>
+      $$CaptureAccountLinksTableTableManager(_db, _db.captureAccountLinks);
 }

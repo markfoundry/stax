@@ -14,6 +14,7 @@ import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../add/add_screen.dart';
+import '../pending/pending_screen.dart';
 import 'transaction_filter_sheet.dart';
 import 'transaction_filters.dart';
 
@@ -104,6 +105,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       ),
       body: Column(
         children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: PendingReviewCard(),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: TextField(
