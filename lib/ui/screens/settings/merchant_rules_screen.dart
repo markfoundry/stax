@@ -100,8 +100,6 @@ class _RuleTile extends ConsumerWidget {
               child: Switch(
                 key: ValueKey('merchant-rule-autoadd-${rule.merchantKey}'),
                 value: rule.autoAdd,
-                activeThumbColor: colors.brand,
-                activeTrackColor: colors.brandSoft,
                 onChanged: (on) {
                   Haptics.selection();
                   ref

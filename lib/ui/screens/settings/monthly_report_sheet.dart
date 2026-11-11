@@ -257,8 +257,6 @@ class _IncludeTransactionsToggle extends StatelessWidget {
             key: const ValueKey('monthly-report-include-transactions-switch'),
             value: value,
             onChanged: onChanged,
-            activeThumbColor: colors.brand,
-            activeTrackColor: colors.brandSoft,
           ),
         ],
       ),
