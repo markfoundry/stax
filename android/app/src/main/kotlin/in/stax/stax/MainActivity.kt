@@ -23,4 +23,9 @@ class MainActivity : FlutterActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         smsCapture?.onRequestPermissionsResult(requestCode, grantResults)
     }
+
+    override fun onDestroy() {
+        smsCapture?.cancelPending()
+        super.onDestroy()
+    }
 }

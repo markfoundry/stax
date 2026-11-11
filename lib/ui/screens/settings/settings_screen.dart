@@ -225,7 +225,14 @@ Future<void> _eraseAllData(BuildContext context, WidgetRef ref) async {
       .read(settingsRepositoryProvider)
       .updateSettings(const SettingsCompanion(smsCaptureEnabled: Value(false)));
   // Native side also re-asserts from the flag on next start.
-  unawaited(ref.read(smsCaptureChannelProvider).setEnabled(false));
+  unawaited(
+    ref
+        .read(smsCaptureChannelProvider)
+        .setEnabled(false)
+        .catchError(
+          (Object e) => debugPrint('_eraseAllData: setEnabled failed ($e)'),
+        ),
+  );
   if (context.mounted) {
     _toast(context, 'All data erased');
   }
