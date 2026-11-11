@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0+3 - 2026-11-09
+## 1.2.0+3 - 2026-11-11
 
 Opt-in SMS auto-capture. Schema v5 (migrates from v4 on first open).
 
