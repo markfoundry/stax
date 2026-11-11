@@ -13,8 +13,9 @@ import '../../theme/type.dart';
 
 const disclosureText =
     'Reads only SMS from bank-style sender IDs like AX-HDFCBK, only after you '
-    'turn this on. Keeps amount, type, merchant, account last-4 and time. Raw '
-    'text is deleted when you confirm or dismiss. Nothing leaves the phone. '
+    'turn this on. Keeps amount, type, merchant, account last-4 and time. The '
+    'SMS text is never saved: it is deleted once Stax has read it. Nothing '
+    'leaves the phone. '
     'Never reads 10-digit contact numbers.';
 
 /// Settings > Auto-capture: opt-in disclosure, permission-gated switch and

@@ -14,8 +14,10 @@ Opt-in SMS auto-capture. Schema v5 (migrates from v4 on first open).
 - Tapping the capture notification opens To review.
 
 ### Privacy
-- Only alphanumeric bank sender IDs are read. Raw SMS text is deleted on add or dismiss and is
-  never in a backup or CSV export. No network permission.
+- Only alphanumeric bank sender IDs are read. Raw SMS text is never saved (deleted once read)
+  and never in a backup or CSV export. No network permission.
+- A trusted merchant auto-adds only from the sender it was trusted on and below 10x its largest
+  confirmed amount; anything else waits in To review with the reason.
 
 ## 1.1.0+2 - 2026-11-07 ("Coin Edge")
 

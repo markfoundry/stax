@@ -39,8 +39,8 @@ first and asks for the SMS permission only after you agree.
 - Reads only SMS from bank-style sender IDs (like AX-HDFCBK), never 10-digit
   contact numbers.
 - Keeps amount, type, merchant, account last-4 and time. Each capture waits in
-  To review; the raw text is deleted when you add or dismiss it and is never in
-  a backup or CSV export.
+  To review. The SMS text itself is never saved (it is deleted once Stax has
+  read it), so it is never in a backup or CSV export.
 - Nothing leaves the phone.
 - Android 13+ sideloads: if the permission is blocked, open App info > three
   dots > Allow restricted settings, then try again.
