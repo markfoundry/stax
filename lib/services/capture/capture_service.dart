@@ -152,10 +152,14 @@ class CaptureService {
     return _Outcome.autoAdded;
   }
 
+  static final _routedSender = RegExp(r'^[A-Za-z]{2}-');
+
   /// Sender IDs are spoofable, so a trusted merchant auto-adds only from
-  /// the sender it was trusted on and at a familiar size.
+  /// the sender it was trusted on, with an operator route prefix (AX-, VM-)
+  /// as real bank alerts carry, and at a familiar size.
   String? _heldReason(MerchantRule rule, RawSms sms, ParsedCapture parsed) {
-    if (rule.trustedSender != senderHeader(sms.sender)) {
+    if (rule.trustedSender != senderHeader(sms.sender) ||
+        !_routedSender.hasMatch(sms.sender.trim())) {
       return 'New sender for this merchant';
     }
     if (parsed.amountPaise > rule.maxConfirmedPaise * 10) {

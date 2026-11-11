@@ -235,6 +235,8 @@ void main() {
       final later = _swiggyLater.body;
       final result = await service.ingest([
         _sms(later, sender: 'AX-FAKEBK'),
+        // Same header without an operator route prefix: not a DLT alert.
+        _sms(later, sender: 'HDFCBK', at: _at.add(const Duration(days: 2))),
         _sms(later.replaceFirst('180.00', '2,501.00'), sender: 'VM-HDFCBK-S'),
         _sms(
           later,
@@ -242,7 +244,12 @@ void main() {
           at: _at.add(const Duration(days: 3)),
         ),
       ]);
-      expect((result.pending, result.autoAdded), (2, 1));
+      expect((result.pending, result.autoAdded), (3, 1));
+      final bare = (await inbox()).singleWhere((c) => c.sender == 'HDFCBK');
+      expect(
+        (bare.heldReason, bare.possibleDuplicateOf),
+        ('New sender for this merchant', null),
+      );
       expect((await inbox()).map((c) => c.heldReason).toSet(), {
         'New sender for this merchant',
         'Much larger than usual',
