@@ -185,8 +185,8 @@ class CaptureService {
   Stream<int> watchPendingCount() => watchPending().map((rows) => rows.length);
 
   /// Auto-added in the last week, newest first, so each can be undone.
-  Stream<List<PendingCapture>> watchRecentAutoAdded({DateTime? now}) {
-    final since = (now ?? DateTime.now()).subtract(const Duration(days: 7));
+  Stream<List<PendingCapture>> watchRecentAutoAdded() {
+    final since = DateTime.now().subtract(const Duration(days: 7));
     return (_db.select(_db.pendingCaptures)
           ..where(
             (p) =>
