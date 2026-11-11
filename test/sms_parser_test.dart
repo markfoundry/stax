@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stax/data/local/enums.dart';
 import 'package:stax/services/capture/sms_parser.dart';
 
 import 'sms_corpus.dart';
@@ -70,6 +71,14 @@ void main() {
       final body = '$lead. Rs 120 spent on card XX1234 at CAFE.';
       expect(_parse('AX-HDFCBK', body)!.amountPaise, 12000, reason: lead);
     }
+  });
+
+  test('a refund line after a debit keeps it a debit', () {
+    final got = _parse(
+      'AX-HDFCBK',
+      'Rs 799 spent on card XX1234 at AMAZON. Any refund takes 5-7 days.',
+    )!;
+    expect(got.type, TransactionType.expense);
   });
 
   test('senderHeader drops the route prefix and suffix', () {

@@ -227,8 +227,12 @@ int? _extractAmount(String body) {
 const _maxRupees = 1e9;
 
 TransactionType? _extractType(String body) {
-  if (_refund.hasMatch(body)) return TransactionType.income;
   final debit = _debit.firstMatch(body)?.start;
+  // A refund mentioned after a debit (e.g. a refund policy line) stays a debit.
+  final refund = _refund.firstMatch(body)?.start;
+  if (refund != null && (debit == null || refund < debit)) {
+    return TransactionType.income;
+  }
   final credit = _credit.firstMatch(body)?.start;
   if (debit == null && credit == null) return null;
   if (credit == null || (debit != null && debit < credit)) {
