@@ -11,7 +11,9 @@ Opt-in SMS auto-capture. Schema v5 (migrates from v4 on first open).
 - To review inbox (card on Home and Activity): amount with sign and the word Credit or Debit,
   merchant, account last-4, suggested category, possible-duplicate and card-bill/transfer skip
   states. Add, Edit, Skip, Not a transaction, Dismiss, and Auto-add from now on per merchant.
-- Tapping the capture notification opens To review.
+- Tapping the capture notification ("New bank messages to check") opens To review, also after
+  Android killed Stax in the background.
+- Auto-adds from the last week list under Added automatically in To review, each with Undo.
 - Import last 90 days (Settings > Auto-capture, only while capture is on): asks to read SMS at
   that moment, reads only alphanumeric sender IDs, and puts every match in To review (never
   auto-added). Re-running skips anything already captured; shows "N to review, M skipped as
@@ -23,8 +25,9 @@ Opt-in SMS auto-capture. Schema v5 (migrates from v4 on first open).
 - Only alphanumeric bank sender IDs are read. Raw SMS text is held on the phone only until Stax
   next opens and reads out the amount, then deleted (turning capture off deletes it too); it is
   never in a backup or CSV export. No internet permission.
-- A trusted merchant auto-adds only from the sender it was trusted on and below 10x its largest
-  confirmed amount; anything else waits in To review with the reason.
+- A trusted merchant auto-adds only from the sender it was trusted on (with an operator prefix
+  like AX-) and below 10x its largest confirmed amount; anything else waits in To review with the
+  reason.
 
 ## 1.1.0+2 - 2026-11-07 ("Coin Edge")
 
