@@ -23,21 +23,21 @@ const disclosureText =
     'account last-4 and time. Turning this off deletes any held text. Nothing '
     'leaves the phone.';
 
+const _restrictedHint =
+    'If Android blocks it, open App info, tap the three dots, then Allow '
+    'restricted settings.';
+
 /// Shown only in the enable sheet, before Android's own prompt.
 const permissionPrepText = [
   'Android will ask to let Stax "send and view SMS". That is Android\'s name '
       'for the SMS group: Stax cannot send messages.',
-  'If Android blocks it, open App info, tap the three dots, then Allow '
-      'restricted settings.',
+  _restrictedHint,
 ];
 
 const importText =
     'Stax will ask to read your messages now, and reads only service '
     'messages from sender IDs with letters (like AX-HDFCBK), never chats.';
 
-const _restrictedHint =
-    'Sideloaded on Android 13+? In App info, tap the three dots, then Allow '
-    'restricted settings.';
 
 /// Settings > Auto-capture: opt-in disclosure, permission-gated switch, a
 /// status line (icon plus words for every state) and the 90-day import.
