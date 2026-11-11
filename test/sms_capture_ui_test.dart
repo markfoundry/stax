@@ -455,6 +455,35 @@ void main() {
         .widget<Text>(find.byKey(const ValueKey('auto-capture-import-result')))
         .data!;
 
+    Future<void> importNow(WidgetTester tester) async {
+      await tester.tap(button());
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('auto-capture-import-confirm-agree-btn')),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Not now reads nothing and stamps nothing', (tester) async {
+      await enable();
+      await pump(tester, const AutoCaptureScreen());
+      await tester.tap(button());
+      await tester.pumpAndSettle();
+      expect(find.text(importText), findsNWidgets(2));
+      await tester.tap(
+        find.byKey(const ValueKey('auto-capture-import-confirm-cancel-btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(channel.sinceMs, isNull);
+      final settings = await db.settingsRepository.getSettings();
+      expect(settings.smsHistoryImportedAt, isNull);
+      expect(
+        find.byKey(const ValueKey('auto-capture-import-result')),
+        findsNothing,
+      );
+      await teardownTree(tester);
+    });
+
     testWidgets('disabled until capture is on', (tester) async {
       await pump(tester, const AutoCaptureScreen());
       expect(tester.widget<ButtonStyleButton>(button()).onPressed, isNull);
@@ -473,8 +502,7 @@ void main() {
         const AutoCaptureScreen(),
         media: (m) => m.copyWith(textScaler: const TextScaler.linear(2)),
       );
-      await tester.tap(button());
-      await tester.pumpAndSettle();
+      await importNow(tester);
       expect(find.text('Import again'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await teardownTree(tester);
@@ -493,8 +521,7 @@ void main() {
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
 
-      await tester.tap(button());
-      await tester.pumpAndSettle();
+      await importNow(tester);
       expect(result(tester), '2 to review, 0 skipped as duplicates');
       expect(
         tester.getSemantics(
@@ -513,8 +540,7 @@ void main() {
         lessThan(const Duration(seconds: 5)),
       );
 
-      await tester.tap(button());
-      await tester.pumpAndSettle();
+      await importNow(tester);
       expect(result(tester), '0 to review, 2 skipped as duplicates');
       expect(await rows(), hasLength(2));
       await teardownTree(tester);
@@ -525,18 +551,15 @@ void main() {
     ) async {
       await enable();
       await pump(tester, const AutoCaptureScreen());
-      await tester.tap(button());
-      await tester.pumpAndSettle();
+      await importNow(tester);
       expect(result(tester), 'No bank SMS found in the last 90 days.');
 
       channel.readGrant = false;
-      await tester.tap(button());
-      await tester.pumpAndSettle();
+      await importNow(tester);
       expect(result(tester), startsWith('Permission denied.'));
 
       channel.readError = 'BUSY';
-      await tester.tap(button());
-      await tester.pumpAndSettle();
+      await importNow(tester);
       expect(result(tester), startsWith('Another permission prompt'));
       await teardownTree(tester);
     });
@@ -550,7 +573,12 @@ void main() {
         media: (m) => m.copyWith(disableAnimations: reduce),
       );
       await tester.tap(button());
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('auto-capture-import-confirm-agree-btn')),
+      );
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Importing...'), findsOneWidget);
       expect(tester.widget<ButtonStyleButton>(button()).onPressed, isNull);
       expect(

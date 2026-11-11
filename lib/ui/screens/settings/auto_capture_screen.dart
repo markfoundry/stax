@@ -94,8 +94,13 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
         await _setFlag(false);
         return;
       }
-      final agreed = await _showDisclosure();
-      if (agreed != true || !mounted) return;
+      final agreed = await _ask(
+        keyPrefix: 'auto-capture-disclosure',
+        title: 'Before you turn this on',
+        text: disclosureText,
+        agree: 'Agree and continue',
+      );
+      if (!agreed || !mounted) return;
       final channel = ref.read(smsCaptureChannelProvider);
       bool granted;
       try {
@@ -120,8 +125,17 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
     }
   }
 
+  // The explicit consent: Android grants READ_SMS silently once
+  // RECEIVE_SMS is held, so its own prompt may never show.
   Future<void> _import() async {
     if (_busy || _importing) return;
+    final agreed = await _ask(
+      keyPrefix: 'auto-capture-import-confirm',
+      title: 'Read the last 90 days?',
+      text: importText,
+      agree: 'Import',
+    );
+    if (!agreed || !mounted) return;
     setState(() {
       _importing = true;
       _imported = null;
@@ -138,63 +152,69 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
     });
   }
 
-  Future<bool?> _showDisclosure() => showModalBottomSheet<bool>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (sheetContext) {
-      final colors = sheetContext.colors;
-      return SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.lock_outline, size: 20, color: colors.ink2),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Before you turn this on',
-                      style: AppType.section.copyWith(color: colors.ink),
+  /// Bottom sheet that explains before anything is read; true on agree.
+  Future<bool> _ask({
+    required String keyPrefix,
+    required String title,
+    required String text,
+    required String agree,
+  }) async {
+    final agreed = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        final colors = sheetContext.colors;
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.lock_outline, size: 20, color: colors.ink2),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: AppType.section.copyWith(color: colors.ink),
+                      ),
                     ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(text, style: AppType.body.copyWith(color: colors.ink2)),
+                const SizedBox(height: 20),
+                FilledButton(
+                  key: ValueKey('$keyPrefix-agree-btn'),
+                  onPressed: () => Navigator.of(sheetContext).pop(true),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    backgroundColor: colors.brand,
+                    foregroundColor: colors.brandOn,
                   ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                disclosureText,
-                style: AppType.body.copyWith(color: colors.ink2),
-              ),
-              const SizedBox(height: 20),
-              FilledButton(
-                key: const ValueKey('auto-capture-disclosure-agree-btn'),
-                onPressed: () => Navigator.of(sheetContext).pop(true),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  backgroundColor: colors.brand,
-                  foregroundColor: colors.brandOn,
+                  child: Text(agree),
                 ),
-                child: const Text('Agree and continue'),
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                key: const ValueKey('auto-capture-disclosure-cancel-btn'),
-                onPressed: () => Navigator.of(sheetContext).pop(false),
-                style: TextButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  foregroundColor: colors.ink,
+                const SizedBox(height: 8),
+                TextButton(
+                  key: ValueKey('$keyPrefix-cancel-btn'),
+                  onPressed: () => Navigator.of(sheetContext).pop(false),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    foregroundColor: colors.ink,
+                  ),
+                  child: const Text('Not now'),
                 ),
-                child: const Text('Not now'),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      );
-    },
-  );
+        );
+      },
+    );
+    return agreed ?? false;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -297,11 +317,11 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
             if (supported) ...[
               const SizedBox(height: 16),
               _ImportCard(
-                canImport: enabled && !_busy && !_importing,
+                captureOn: enabled,
                 importing: _importing,
                 importedAt: settings?.smsHistoryImportedAt,
                 outcome: _imported,
-                onImport: _import,
+                onImport: enabled && !_busy && !_importing ? _import : null,
               ),
               const SizedBox(height: 16),
               _Card(
@@ -351,18 +371,18 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
 /// only while capture is on) and the last run's result.
 class _ImportCard extends StatelessWidget {
   const _ImportCard({
-    required this.canImport,
+    required this.captureOn,
     required this.importing,
     required this.importedAt,
     required this.outcome,
     required this.onImport,
   });
 
-  final bool canImport;
+  final bool captureOn;
   final bool importing;
   final DateTime? importedAt;
   final HistoryImportOutcome? outcome;
-  final VoidCallback onImport;
+  final VoidCallback? onImport;
 
   @override
   Widget build(BuildContext context) {
@@ -370,7 +390,7 @@ class _ImportCard extends StatelessWidget {
     final at = importedAt;
     final hint = importing
         ? null
-        : !canImport
+        : !captureOn
         ? 'Turn on Capture bank SMS first'
         : at != null
         ? 'Last import: ${formatDayLabel(at)}'
@@ -392,7 +412,7 @@ class _ImportCard extends StatelessWidget {
           const SizedBox(height: 12),
           FilledButton.tonalIcon(
             key: const ValueKey('auto-capture-import-btn'),
-            onPressed: canImport ? onImport : null,
+            onPressed: onImport,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
               backgroundColor: colors.brandSoft,
