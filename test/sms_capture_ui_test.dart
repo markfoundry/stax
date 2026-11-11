@@ -128,14 +128,28 @@ void main() {
 
   Future<List<PendingCapture>> rows() => db.select(db.pendingCaptures).get();
 
-  Future<void> pump(WidgetTester tester, Widget home) async {
+  /// [media] adjusts the platform settings (text scale, reduced motion).
+  Future<void> pump(
+    WidgetTester tester,
+    Widget home, {
+    MediaQueryData Function(MediaQueryData)? media,
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           databaseProvider.overrideWithValue(db),
           smsCaptureChannelProvider.overrideWithValue(channel),
         ],
-        child: MaterialApp(theme: AppTheme.dark, home: home),
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: home,
+          builder: media == null
+              ? null
+              : (context, child) => MediaQuery(
+                  data: media(MediaQuery.of(context)),
+                  child: child!,
+                ),
+        ),
       ),
     );
     await tester.pump();
@@ -454,25 +468,11 @@ void main() {
       tester.view.physicalSize = const Size(360, 2400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            databaseProvider.overrideWithValue(db),
-            smsCaptureChannelProvider.overrideWithValue(channel),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.dark,
-            home: const AutoCaptureScreen(),
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: const TextScaler.linear(2)),
-              child: child!,
-            ),
-          ),
-        ),
+      await pump(
+        tester,
+        const AutoCaptureScreen(),
+        media: (m) => m.copyWith(textScaler: const TextScaler.linear(2)),
       );
-      await tester.pump();
       await tester.tap(button());
       await tester.pumpAndSettle();
       expect(find.text('Import again'), findsOneWidget);
@@ -544,22 +544,11 @@ void main() {
     Future<void> loading(WidgetTester tester, {required bool reduce}) async {
       await enable();
       channel.readGate = Completer<void>();
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            databaseProvider.overrideWithValue(db),
-            smsCaptureChannelProvider.overrideWithValue(channel),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.dark,
-            home: MediaQuery(
-              data: MediaQueryData(disableAnimations: reduce),
-              child: const AutoCaptureScreen(),
-            ),
-          ),
-        ),
+      await pump(
+        tester,
+        const AutoCaptureScreen(),
+        media: (m) => m.copyWith(disableAnimations: reduce),
       );
-      await tester.pump();
       await tester.tap(button());
       await tester.pump();
       expect(find.text('Importing...'), findsOneWidget);

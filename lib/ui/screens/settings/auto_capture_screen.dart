@@ -222,13 +222,7 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
-            Material(
-              color: colors.card,
-              clipBehavior: Clip.antiAlias,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.card),
-                side: BorderSide(color: colors.line2),
-              ),
+            _Card(
               child: Column(
                 children: [
                   SwitchListTile(
@@ -310,13 +304,7 @@ class _AutoCaptureScreenState extends ConsumerState<AutoCaptureScreen>
                 onImport: _import,
               ),
               const SizedBox(height: 16),
-              Material(
-                color: colors.card,
-                clipBehavior: Clip.antiAlias,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                  side: BorderSide(color: colors.line2),
-                ),
+              _Card(
                 child: ListTile(
                   key: const ValueKey('auto-capture-rules-tile'),
                   minTileHeight: 56,
@@ -382,18 +370,13 @@ class _ImportCard extends StatelessWidget {
     final at = importedAt;
     final hint = importing
         ? null
-        : !canImport && outcome == null
+        : !canImport
         ? 'Turn on Capture bank SMS first'
         : at != null
         ? 'Last import: ${formatDayLabel(at)}'
         : null;
-    return Container(
+    return _Card(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: colors.line2),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -456,6 +439,7 @@ class _ImportResult extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final result = outcome.result;
+    final pending = result?.pending ?? 0;
     final duplicates = result?.duplicates ?? 0;
     final (IconData icon, Color tone, String text) = switch (outcome.problem) {
       HistoryImportProblem.denied => (
@@ -481,11 +465,10 @@ class _ImportResult extends StatelessWidget {
       null => (
         Icons.check_circle_outline,
         colors.goodInk,
-        '${result?.pending ?? 0} to review, $duplicates skipped as '
+        '$pending to review, $duplicates skipped as '
             '${duplicates == 1 ? 'duplicate' : 'duplicates'}',
       ),
     };
-    final review = (result?.pending ?? 0) > 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -508,7 +491,7 @@ class _ImportResult extends StatelessWidget {
             ],
           ),
         ),
-        if (review) ...[
+        if (pending > 0) ...[
           const SizedBox(height: 4),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -524,6 +507,28 @@ class _ImportResult extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Settings card surface shared by the sections on this screen.
+class _Card extends StatelessWidget {
+  const _Card({required this.child, this.padding = EdgeInsets.zero});
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Material(
+      color: colors.card,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(color: colors.line2),
+      ),
+      child: Padding(padding: padding, child: child),
     );
   }
 }
