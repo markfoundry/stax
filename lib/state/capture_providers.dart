@@ -31,6 +31,10 @@ final pendingCountProvider = StreamProvider<int>(
   (ref) => ref.watch(captureServiceProvider).watchPendingCount(),
 );
 
+final recentAutoAddedProvider = StreamProvider<List<PendingCapture>>(
+  (ref) => ref.watch(captureServiceProvider).watchRecentAutoAdded(),
+);
+
 /// Only the Merchant rules screen reads it, so the query closes with it.
 final merchantRulesProvider = StreamProvider.autoDispose<List<MerchantRule>>(
   (ref) => ref.watch(captureServiceProvider).watchRules(),

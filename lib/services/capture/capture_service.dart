@@ -184,6 +184,19 @@ class CaptureService {
 
   Stream<int> watchPendingCount() => watchPending().map((rows) => rows.length);
 
+  /// Auto-added in the last week, newest first, so each can be undone.
+  Stream<List<PendingCapture>> watchRecentAutoAdded({DateTime? now}) {
+    final since = (now ?? DateTime.now()).subtract(const Duration(days: 7));
+    return (_db.select(_db.pendingCaptures)
+          ..where(
+            (p) =>
+                p.status.equalsValue(CaptureStatus.autoAdded) &
+                p.occurredAt.isBiggerOrEqualValue(since),
+          )
+          ..orderBy([(p) => OrderingTerm.desc(p.occurredAt)]))
+        .watch();
+  }
+
   /// Merchant rule's category, else the receipt parser's merchant hints.
   Future<int?> suggestCategoryId(PendingCapture capture) async {
     final ruleCategory = (await _rule(capture.merchantKey))?.categoryId;

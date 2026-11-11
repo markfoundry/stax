@@ -18,16 +18,18 @@ Future<void> openPendingScreen(BuildContext context) => Navigator.of(
   context,
 ).push(MaterialPageRoute<void>(builder: (_) => const PendingScreen()));
 
-/// "N to review" entry on Home and Activity; hidden when the inbox is empty.
+/// "N to review" entry on Home and Activity, or "N added automatically"
+/// while recent auto-adds can still be undone; hidden otherwise.
 class PendingReviewCard extends ConsumerWidget {
   const PendingReviewCard({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final count = ref.watch(pendingCountProvider).value ?? 0;
-    if (count == 0) return const SizedBox.shrink();
+    final auto = ref.watch(recentAutoAddedProvider).value?.length ?? 0;
+    if (count == 0 && auto == 0) return const SizedBox.shrink();
     final colors = context.colors;
-    final label = '$count to review';
+    final label = count > 0 ? '$count to review' : '$auto added automatically';
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Semantics(
@@ -83,12 +85,13 @@ class PendingScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final captures = ref.watch(pendingCapturesProvider).value;
+    final auto = ref.watch(recentAutoAddedProvider).value ?? const [];
     return Scaffold(
       appBar: AppBar(title: const Text('To review')),
       body: SafeArea(
         child: captures == null
             ? const Center(child: CircularProgressIndicator())
-            : captures.isEmpty
+            : captures.isEmpty && auto.isEmpty
             ? const Center(
                 child: EmptyState(
                   icon: Icons.inbox_outlined,
@@ -96,16 +99,77 @@ class PendingScreen extends ConsumerWidget {
                   subtitle: 'New bank SMS land here first',
                 ),
               )
-            : ListView.separated(
+            : ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                itemCount: captures.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 12),
-                itemBuilder: (_, i) => _CaptureCard(
-                  key: ValueKey('pending-${captures[i].id}'),
-                  capture: captures[i],
-                ),
+                children: [
+                  for (final c in captures) ...[
+                    _CaptureCard(key: ValueKey('pending-${c.id}'), capture: c),
+                    const SizedBox(height: 12),
+                  ],
+                  if (auto.isNotEmpty) _AutoAddedSection(auto),
+                ],
               ),
       ),
+    );
+  }
+}
+
+/// Last week's auto-adds, each with Undo (back to the inbox, auto-add off).
+class _AutoAddedSection extends ConsumerWidget {
+  const _AutoAddedSection(this.captures);
+  final List<PendingCapture> captures;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+    final currency = ref.watch(activeCurrencyProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+          child: Text(
+            'Added automatically',
+            style: AppType.section.copyWith(color: colors.ink2),
+          ),
+        ),
+        for (final c in captures)
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            title: Text(
+              c.merchantRaw ?? 'Unknown merchant',
+              style: AppType.body.copyWith(color: colors.ink),
+            ),
+            subtitle: Text(
+              [
+                formatSignedRupees(
+                  c.amountPaise,
+                  isIncome: c.type == TransactionType.income,
+                  currency: currency,
+                ),
+                formatRelativeTime(c.occurredAt),
+              ].join(' \u00B7 '),
+              style: AppType.caption.copyWith(color: colors.ink2),
+            ),
+            trailing: TextButton(
+              key: ValueKey('pending-${c.id}-undo-btn'),
+              onPressed: () {
+                Haptics.selection();
+                ref
+                    .read(captureServiceProvider)
+                    .undoAutoAdd(c.id)
+                    .catchError(
+                      (Object e) => debugPrint('_AutoAddedSection.undo: $e'),
+                    );
+              },
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                foregroundColor: colors.ink,
+              ),
+              child: const Text('Undo'),
+            ),
+          ),
+      ],
     );
   }
 }

@@ -337,6 +337,40 @@ void main() {
       await teardownTree(tester);
     });
 
+    testWidgets('a recent auto-add can be undone from To review', (
+      tester,
+    ) async {
+      await seed(debitSwiggy);
+      final category = (await db.categoryRepository.getAll()).first;
+      await service.confirm(
+        (await rows()).single.id,
+        categoryId: category.id,
+        trustMerchant: true,
+      );
+      channel.queue.add(
+        sms(
+          'Rs 460.00 debited from A/c XX1234 to VPA swiggy@icici '
+          '(UPI Ref 123456789099).',
+          at: DateTime.now(),
+        ),
+      );
+      expect((await sync().sync())?.autoAdded, 1);
+      final auto = (await rows()).last;
+
+      await pump(tester, const PendingReviewCard());
+      expect(find.text('1 added automatically'), findsOneWidget);
+      await pump(tester, const PendingScreen());
+      expect(find.text('Added automatically'), findsOneWidget);
+      await tester.tap(find.byKey(ValueKey('pending-${auto.id}-undo-btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(ValueKey('pending-${auto.id}')), findsOneWidget);
+      expect(find.text('Added automatically'), findsNothing);
+      final rule = await db.select(db.merchantRules).getSingle();
+      expect(rule.autoAdd, isFalse);
+      await teardownTree(tester);
+    });
+
     testWidgets('a flagged card offers no auto-add, only a caution', (
       tester,
     ) async {
