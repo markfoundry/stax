@@ -25,7 +25,7 @@ object SmsInbox {
                 if (!SmsFilter.accepts(sender, body)) continue
                 // date_sent matches the live receiver's SmsMessage.timestampMillis.
                 val sent = c.getLong(3)
-                out += SmsEntry(sender, body, if (sent > 0) sent else c.getLong(2))
+                out += SmsEntry(sender, body.take(SmsQueue.MAX_BODY), if (sent > 0) sent else c.getLong(2))
             }
         }
         return out
