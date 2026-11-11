@@ -5,9 +5,10 @@
 Opt-in SMS auto-capture. Schema v5 (migrates from v4 on first open).
 
 ### Added
-- Settings > Auto-capture: off by default, a plain disclosure before the SMS permission prompt,
-  a denied state with the restricted-settings hint, and a status line (On, N waiting / Off /
-  Needs permission).
+- Settings > Auto-capture: off by default, a plain disclosure before the SMS permission prompt
+  (including what Android's own prompt says), and a status line (On, N waiting / Off / SMS
+  permission is off). Without the permission it shows the restricted-settings hint and an Open
+  app settings button, and the import is locked.
 - To review inbox (card on Home and Activity): amount with sign and the word Credit or Debit,
   merchant, account last-4, suggested category, possible-duplicate and card-bill/transfer skip
   states. Add, Edit, Skip, Not a transaction, Dismiss, and Auto-add from now on per merchant.
