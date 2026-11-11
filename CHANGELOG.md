@@ -16,6 +16,8 @@ Opt-in SMS auto-capture. Schema v5 (migrates from v4 on first open).
   that moment, reads only alphanumeric sender IDs, and puts every match in To review (never
   auto-added). Re-running skips anything already captured; shows "N to review, M skipped as
   duplicates".
+- Merchant rules (Settings > Auto-capture): every learned merchant with its category or Always
+  skipped; turn auto-add off or forget a merchant.
 
 ### Privacy
 - Only alphanumeric bank sender IDs are read. Raw SMS text is never saved (deleted once read)
