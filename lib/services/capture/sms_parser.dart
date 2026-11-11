@@ -146,9 +146,12 @@ final _credit = _ci(r'\b(credited|received|deposited|cr|refund)\b');
 final _refund = _ci(r'\b(refund(ed)?|reversal|reversed)\b');
 
 final _amount = _ci(
-  r'(?:\brs\.?|\binr|\u20b9|(?:debited|credited) by)\s*([\d,]*\d(?:\.\d{1,2})?)',
+  r'(?:\brs\.?|\binr|\u20b9|(?:debited|credited) by)\s*'
+  r'([\d,]{0,14}\d(?!\d)(?:\.\d{1,2})?)',
 );
-final _balanceLead = _ci(r'(bal|balance|avl|available|limit|outstanding)\W*$');
+final _balanceLead = _ci(
+  r'(bal|balance|avl|available|limit|lmt|outstanding)(\s+is)?\W*$',
+);
 
 final _account = _ci(
   r'(?:a/c|\bac\b|acct|account|card)(?:\s*no\.?)?(?:\s*ending(?:\s*with)?)?'
@@ -225,10 +228,14 @@ int? _extractAmount(String body) {
     final lead = body.substring(m.start < 24 ? 0 : m.start - 24, m.start);
     if (_balanceLead.hasMatch(lead)) continue;
     final value = double.tryParse(m.group(1)!.replaceAll(',', ''));
-    if (value != null) return (value * 100).round();
+    // A spoofed huge amount would overflow paise or SUM(); reject the SMS.
+    if (value == null || !value.isFinite || value >= _maxRupees) return null;
+    return (value * 100).round();
   }
   return null;
 }
+
+const _maxRupees = 1e9;
 
 TransactionType? _extractType(String body) {
   if (_refund.hasMatch(body)) return TransactionType.income;

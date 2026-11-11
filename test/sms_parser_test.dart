@@ -53,6 +53,25 @@ void main() {
     expect(got.occurredAt, _received);
   });
 
+  test('absurd amounts are rejected, never overflow paise', () {
+    for (final digits in [400, 23, 10]) {
+      final body = 'Rs ${'9' * digits} debited from A/c XX1234 at SHOP.';
+      expect(_parse('AX-HDFCBK', body), isNull, reason: '$digits digits');
+    }
+    final big = _parse(
+      'AX-HDFCBK',
+      'Rs 99,99,99,999 debited from A/c XX1234 at SHOP.',
+    )!;
+    expect(big.amountPaise, 99999999900);
+  });
+
+  test('a balance or limit before the amount is not the amount', () {
+    for (final lead in ['Avl Lmt Rs 50,000', 'Bal is Rs 9,000', 'Bal: Rs 9']) {
+      final body = '$lead. Rs 120 spent on card XX1234 at CAFE.';
+      expect(_parse('AX-HDFCBK', body)!.amountPaise, 12000, reason: lead);
+    }
+  });
+
   group('fingerprint', () {
     test('fnv1a32 matches the reference vectors', () {
       expect(fnv1a32(''), '811c9dc5');
