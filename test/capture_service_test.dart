@@ -188,6 +188,33 @@ void main() {
     },
   );
 
+  test(
+    'a trusted merchant from a new sender or at 10x waits in Pending',
+    () async {
+      await service.ingest([_swiggy]);
+      await service.confirm(
+        (await inbox()).single.id,
+        categoryId: foodId,
+        trustMerchant: true,
+      );
+      final later = _swiggyLater.body;
+      final result = await service.ingest([
+        _sms(later, sender: 'AX-FAKEBK'),
+        _sms(later.replaceFirst('180.00', '2,501.00'), sender: 'VM-HDFCBK-S'),
+        _sms(
+          later,
+          sender: 'VM-HDFCBK-S',
+          at: _at.add(const Duration(days: 3)),
+        ),
+      ]);
+      expect((result.pending, result.autoAdded), (2, 1));
+      expect((await inbox()).map((c) => c.heldReason).toSet(), {
+        'New sender for this merchant',
+        'Much larger than usual',
+      });
+    },
+  );
+
   test('without trust the next alert still waits in Pending', () async {
     await service.ingest([_swiggy]);
     await service.confirm((await inbox()).single.id, categoryId: foodId);

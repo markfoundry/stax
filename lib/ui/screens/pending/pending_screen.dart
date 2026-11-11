@@ -342,6 +342,12 @@ class _CaptureCardState extends ConsumerState<_CaptureCard> {
                         label: 'Possible duplicate',
                         warn: true,
                       ),
+                    if (_c.heldReason case final reason?)
+                      _Chip(
+                        icon: Icons.shield_outlined,
+                        label: reason,
+                        warn: true,
+                      ),
                   ],
                 ),
                 if (_skipSuggested) ...[

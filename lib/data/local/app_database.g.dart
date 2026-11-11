@@ -4659,6 +4659,17 @@ class $PendingCapturesTable extends PendingCaptures
       'REFERENCES transactions (id) ON DELETE SET NULL',
     ),
   );
+  static const VerificationMeta _heldReasonMeta = const VerificationMeta(
+    'heldReason',
+  );
+  @override
+  late final GeneratedColumn<String> heldReason = GeneratedColumn<String>(
+    'held_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -4687,6 +4698,7 @@ class $PendingCapturesTable extends PendingCaptures
     confidence,
     possibleDuplicateOf,
     transactionId,
+    heldReason,
     createdAt,
   ];
   @override
@@ -4799,6 +4811,12 @@ class $PendingCapturesTable extends PendingCaptures
         ),
       );
     }
+    if (data.containsKey('held_reason')) {
+      context.handle(
+        _heldReasonMeta,
+        heldReason.isAcceptableOrUnknown(data['held_reason']!, _heldReasonMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -4874,6 +4892,10 @@ class $PendingCapturesTable extends PendingCaptures
         DriftSqlType.int,
         data['${effectivePrefix}transaction_id'],
       ),
+      heldReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}held_reason'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -4914,6 +4936,9 @@ class PendingCapture extends DataClass implements Insertable<PendingCapture> {
 
   /// The transaction created on confirm or auto-add.
   final int? transactionId;
+
+  /// Why a trusted merchant's alert waits here instead of auto-adding.
+  final String? heldReason;
   final DateTime createdAt;
   const PendingCapture({
     required this.id,
@@ -4930,6 +4955,7 @@ class PendingCapture extends DataClass implements Insertable<PendingCapture> {
     required this.confidence,
     this.possibleDuplicateOf,
     this.transactionId,
+    this.heldReason,
     required this.createdAt,
   });
   @override
@@ -4969,6 +4995,9 @@ class PendingCapture extends DataClass implements Insertable<PendingCapture> {
     if (!nullToAbsent || transactionId != null) {
       map['transaction_id'] = Variable<int>(transactionId);
     }
+    if (!nullToAbsent || heldReason != null) {
+      map['held_reason'] = Variable<String>(heldReason);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -5001,6 +5030,9 @@ class PendingCapture extends DataClass implements Insertable<PendingCapture> {
       transactionId: transactionId == null && nullToAbsent
           ? const Value.absent()
           : Value(transactionId),
+      heldReason: heldReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(heldReason),
       createdAt: Value(createdAt),
     );
   }
@@ -5031,6 +5063,7 @@ class PendingCapture extends DataClass implements Insertable<PendingCapture> {
         json['possibleDuplicateOf'],
       ),
       transactionId: serializer.fromJson<int?>(json['transactionId']),
+      heldReason: serializer.fromJson<String?>(json['heldReason']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -5056,6 +5089,7 @@ class PendingCapture extends DataClass implements Insertable<PendingCapture> {
       'confidence': serializer.toJson<double>(confidence),
       'possibleDuplicateOf': serializer.toJson<int?>(possibleDuplicateOf),
       'transactionId': serializer.toJson<int?>(transactionId),
+      'heldReason': serializer.toJson<String?>(heldReason),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -5075,6 +5109,7 @@ class PendingCapture extends DataClass implements Insertable<PendingCapture> {
     double? confidence,
     Value<int?> possibleDuplicateOf = const Value.absent(),
     Value<int?> transactionId = const Value.absent(),
+    Value<String?> heldReason = const Value.absent(),
     DateTime? createdAt,
   }) => PendingCapture(
     id: id ?? this.id,
@@ -5095,6 +5130,7 @@ class PendingCapture extends DataClass implements Insertable<PendingCapture> {
     transactionId: transactionId.present
         ? transactionId.value
         : this.transactionId,
+    heldReason: heldReason.present ? heldReason.value : this.heldReason,
     createdAt: createdAt ?? this.createdAt,
   );
   PendingCapture copyWithCompanion(PendingCapturesCompanion data) {
@@ -5131,6 +5167,9 @@ class PendingCapture extends DataClass implements Insertable<PendingCapture> {
       transactionId: data.transactionId.present
           ? data.transactionId.value
           : this.transactionId,
+      heldReason: data.heldReason.present
+          ? data.heldReason.value
+          : this.heldReason,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -5152,6 +5191,7 @@ class PendingCapture extends DataClass implements Insertable<PendingCapture> {
           ..write('confidence: $confidence, ')
           ..write('possibleDuplicateOf: $possibleDuplicateOf, ')
           ..write('transactionId: $transactionId, ')
+          ..write('heldReason: $heldReason, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -5173,6 +5213,7 @@ class PendingCapture extends DataClass implements Insertable<PendingCapture> {
     confidence,
     possibleDuplicateOf,
     transactionId,
+    heldReason,
     createdAt,
   );
   @override
@@ -5193,6 +5234,7 @@ class PendingCapture extends DataClass implements Insertable<PendingCapture> {
           other.confidence == this.confidence &&
           other.possibleDuplicateOf == this.possibleDuplicateOf &&
           other.transactionId == this.transactionId &&
+          other.heldReason == this.heldReason &&
           other.createdAt == this.createdAt);
 }
 
@@ -5211,6 +5253,7 @@ class PendingCapturesCompanion extends UpdateCompanion<PendingCapture> {
   final Value<double> confidence;
   final Value<int?> possibleDuplicateOf;
   final Value<int?> transactionId;
+  final Value<String?> heldReason;
   final Value<DateTime> createdAt;
   const PendingCapturesCompanion({
     this.id = const Value.absent(),
@@ -5227,6 +5270,7 @@ class PendingCapturesCompanion extends UpdateCompanion<PendingCapture> {
     this.confidence = const Value.absent(),
     this.possibleDuplicateOf = const Value.absent(),
     this.transactionId = const Value.absent(),
+    this.heldReason = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   PendingCapturesCompanion.insert({
@@ -5244,6 +5288,7 @@ class PendingCapturesCompanion extends UpdateCompanion<PendingCapture> {
     this.confidence = const Value.absent(),
     this.possibleDuplicateOf = const Value.absent(),
     this.transactionId = const Value.absent(),
+    this.heldReason = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : fingerprint = Value(fingerprint),
        status = Value(status),
@@ -5266,6 +5311,7 @@ class PendingCapturesCompanion extends UpdateCompanion<PendingCapture> {
     Expression<double>? confidence,
     Expression<int>? possibleDuplicateOf,
     Expression<int>? transactionId,
+    Expression<String>? heldReason,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -5284,6 +5330,7 @@ class PendingCapturesCompanion extends UpdateCompanion<PendingCapture> {
       if (possibleDuplicateOf != null)
         'possible_duplicate_of': possibleDuplicateOf,
       if (transactionId != null) 'transaction_id': transactionId,
+      if (heldReason != null) 'held_reason': heldReason,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -5303,6 +5350,7 @@ class PendingCapturesCompanion extends UpdateCompanion<PendingCapture> {
     Value<double>? confidence,
     Value<int?>? possibleDuplicateOf,
     Value<int?>? transactionId,
+    Value<String?>? heldReason,
     Value<DateTime>? createdAt,
   }) {
     return PendingCapturesCompanion(
@@ -5320,6 +5368,7 @@ class PendingCapturesCompanion extends UpdateCompanion<PendingCapture> {
       confidence: confidence ?? this.confidence,
       possibleDuplicateOf: possibleDuplicateOf ?? this.possibleDuplicateOf,
       transactionId: transactionId ?? this.transactionId,
+      heldReason: heldReason ?? this.heldReason,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -5373,6 +5422,9 @@ class PendingCapturesCompanion extends UpdateCompanion<PendingCapture> {
     if (transactionId.present) {
       map['transaction_id'] = Variable<int>(transactionId.value);
     }
+    if (heldReason.present) {
+      map['held_reason'] = Variable<String>(heldReason.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -5396,6 +5448,7 @@ class PendingCapturesCompanion extends UpdateCompanion<PendingCapture> {
           ..write('confidence: $confidence, ')
           ..write('possibleDuplicateOf: $possibleDuplicateOf, ')
           ..write('transactionId: $transactionId, ')
+          ..write('heldReason: $heldReason, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -5457,6 +5510,29 @@ class $MerchantRulesTable extends MerchantRules
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _trustedSenderMeta = const VerificationMeta(
+    'trustedSender',
+  );
+  @override
+  late final GeneratedColumn<String> trustedSender = GeneratedColumn<String>(
+    'trusted_sender',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _maxConfirmedPaiseMeta = const VerificationMeta(
+    'maxConfirmedPaise',
+  );
+  @override
+  late final GeneratedColumn<int> maxConfirmedPaise = GeneratedColumn<int>(
+    'max_confirmed_paise',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -5475,6 +5551,8 @@ class $MerchantRulesTable extends MerchantRules
     kind,
     categoryId,
     autoAdd,
+    trustedSender,
+    maxConfirmedPaise,
     updatedAt,
   ];
   @override
@@ -5512,6 +5590,24 @@ class $MerchantRulesTable extends MerchantRules
         autoAdd.isAcceptableOrUnknown(data['auto_add']!, _autoAddMeta),
       );
     }
+    if (data.containsKey('trusted_sender')) {
+      context.handle(
+        _trustedSenderMeta,
+        trustedSender.isAcceptableOrUnknown(
+          data['trusted_sender']!,
+          _trustedSenderMeta,
+        ),
+      );
+    }
+    if (data.containsKey('max_confirmed_paise')) {
+      context.handle(
+        _maxConfirmedPaiseMeta,
+        maxConfirmedPaise.isAcceptableOrUnknown(
+          data['max_confirmed_paise']!,
+          _maxConfirmedPaiseMeta,
+        ),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -5545,6 +5641,14 @@ class $MerchantRulesTable extends MerchantRules
         DriftSqlType.bool,
         data['${effectivePrefix}auto_add'],
       )!,
+      trustedSender: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}trusted_sender'],
+      ),
+      maxConfirmedPaise: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}max_confirmed_paise'],
+      )!,
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -5568,12 +5672,21 @@ class MerchantRule extends DataClass implements Insertable<MerchantRule> {
 
   /// Later captures from this merchant skip Pending.
   final bool autoAdd;
+
+  /// Sender header (HDFCBK in AX-HDFCBK) seen when trust was granted; an
+  /// auto-add needs the same one.
+  final String? trustedSender;
+
+  /// Largest confirmed amount; auto-add stops above 10x this.
+  final int maxConfirmedPaise;
   final DateTime updatedAt;
   const MerchantRule({
     required this.merchantKey,
     required this.kind,
     this.categoryId,
     required this.autoAdd,
+    this.trustedSender,
+    required this.maxConfirmedPaise,
     required this.updatedAt,
   });
   @override
@@ -5589,6 +5702,10 @@ class MerchantRule extends DataClass implements Insertable<MerchantRule> {
       map['category_id'] = Variable<int>(categoryId);
     }
     map['auto_add'] = Variable<bool>(autoAdd);
+    if (!nullToAbsent || trustedSender != null) {
+      map['trusted_sender'] = Variable<String>(trustedSender);
+    }
+    map['max_confirmed_paise'] = Variable<int>(maxConfirmedPaise);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
   }
@@ -5601,6 +5718,10 @@ class MerchantRule extends DataClass implements Insertable<MerchantRule> {
           ? const Value.absent()
           : Value(categoryId),
       autoAdd: Value(autoAdd),
+      trustedSender: trustedSender == null && nullToAbsent
+          ? const Value.absent()
+          : Value(trustedSender),
+      maxConfirmedPaise: Value(maxConfirmedPaise),
       updatedAt: Value(updatedAt),
     );
   }
@@ -5617,6 +5738,8 @@ class MerchantRule extends DataClass implements Insertable<MerchantRule> {
       ),
       categoryId: serializer.fromJson<int?>(json['categoryId']),
       autoAdd: serializer.fromJson<bool>(json['autoAdd']),
+      trustedSender: serializer.fromJson<String?>(json['trustedSender']),
+      maxConfirmedPaise: serializer.fromJson<int>(json['maxConfirmedPaise']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
@@ -5630,6 +5753,8 @@ class MerchantRule extends DataClass implements Insertable<MerchantRule> {
       ),
       'categoryId': serializer.toJson<int?>(categoryId),
       'autoAdd': serializer.toJson<bool>(autoAdd),
+      'trustedSender': serializer.toJson<String?>(trustedSender),
+      'maxConfirmedPaise': serializer.toJson<int>(maxConfirmedPaise),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
@@ -5639,12 +5764,18 @@ class MerchantRule extends DataClass implements Insertable<MerchantRule> {
     MerchantRuleKind? kind,
     Value<int?> categoryId = const Value.absent(),
     bool? autoAdd,
+    Value<String?> trustedSender = const Value.absent(),
+    int? maxConfirmedPaise,
     DateTime? updatedAt,
   }) => MerchantRule(
     merchantKey: merchantKey ?? this.merchantKey,
     kind: kind ?? this.kind,
     categoryId: categoryId.present ? categoryId.value : this.categoryId,
     autoAdd: autoAdd ?? this.autoAdd,
+    trustedSender: trustedSender.present
+        ? trustedSender.value
+        : this.trustedSender,
+    maxConfirmedPaise: maxConfirmedPaise ?? this.maxConfirmedPaise,
     updatedAt: updatedAt ?? this.updatedAt,
   );
   MerchantRule copyWithCompanion(MerchantRulesCompanion data) {
@@ -5657,6 +5788,12 @@ class MerchantRule extends DataClass implements Insertable<MerchantRule> {
           ? data.categoryId.value
           : this.categoryId,
       autoAdd: data.autoAdd.present ? data.autoAdd.value : this.autoAdd,
+      trustedSender: data.trustedSender.present
+          ? data.trustedSender.value
+          : this.trustedSender,
+      maxConfirmedPaise: data.maxConfirmedPaise.present
+          ? data.maxConfirmedPaise.value
+          : this.maxConfirmedPaise,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
@@ -5668,14 +5805,23 @@ class MerchantRule extends DataClass implements Insertable<MerchantRule> {
           ..write('kind: $kind, ')
           ..write('categoryId: $categoryId, ')
           ..write('autoAdd: $autoAdd, ')
+          ..write('trustedSender: $trustedSender, ')
+          ..write('maxConfirmedPaise: $maxConfirmedPaise, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(merchantKey, kind, categoryId, autoAdd, updatedAt);
+  int get hashCode => Object.hash(
+    merchantKey,
+    kind,
+    categoryId,
+    autoAdd,
+    trustedSender,
+    maxConfirmedPaise,
+    updatedAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -5684,6 +5830,8 @@ class MerchantRule extends DataClass implements Insertable<MerchantRule> {
           other.kind == this.kind &&
           other.categoryId == this.categoryId &&
           other.autoAdd == this.autoAdd &&
+          other.trustedSender == this.trustedSender &&
+          other.maxConfirmedPaise == this.maxConfirmedPaise &&
           other.updatedAt == this.updatedAt);
 }
 
@@ -5692,6 +5840,8 @@ class MerchantRulesCompanion extends UpdateCompanion<MerchantRule> {
   final Value<MerchantRuleKind> kind;
   final Value<int?> categoryId;
   final Value<bool> autoAdd;
+  final Value<String?> trustedSender;
+  final Value<int> maxConfirmedPaise;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
   const MerchantRulesCompanion({
@@ -5699,6 +5849,8 @@ class MerchantRulesCompanion extends UpdateCompanion<MerchantRule> {
     this.kind = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.autoAdd = const Value.absent(),
+    this.trustedSender = const Value.absent(),
+    this.maxConfirmedPaise = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -5707,6 +5859,8 @@ class MerchantRulesCompanion extends UpdateCompanion<MerchantRule> {
     required MerchantRuleKind kind,
     this.categoryId = const Value.absent(),
     this.autoAdd = const Value.absent(),
+    this.trustedSender = const Value.absent(),
+    this.maxConfirmedPaise = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : merchantKey = Value(merchantKey),
@@ -5716,6 +5870,8 @@ class MerchantRulesCompanion extends UpdateCompanion<MerchantRule> {
     Expression<int>? kind,
     Expression<int>? categoryId,
     Expression<bool>? autoAdd,
+    Expression<String>? trustedSender,
+    Expression<int>? maxConfirmedPaise,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
   }) {
@@ -5724,6 +5880,8 @@ class MerchantRulesCompanion extends UpdateCompanion<MerchantRule> {
       if (kind != null) 'kind': kind,
       if (categoryId != null) 'category_id': categoryId,
       if (autoAdd != null) 'auto_add': autoAdd,
+      if (trustedSender != null) 'trusted_sender': trustedSender,
+      if (maxConfirmedPaise != null) 'max_confirmed_paise': maxConfirmedPaise,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -5734,6 +5892,8 @@ class MerchantRulesCompanion extends UpdateCompanion<MerchantRule> {
     Value<MerchantRuleKind>? kind,
     Value<int?>? categoryId,
     Value<bool>? autoAdd,
+    Value<String?>? trustedSender,
+    Value<int>? maxConfirmedPaise,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
   }) {
@@ -5742,6 +5902,8 @@ class MerchantRulesCompanion extends UpdateCompanion<MerchantRule> {
       kind: kind ?? this.kind,
       categoryId: categoryId ?? this.categoryId,
       autoAdd: autoAdd ?? this.autoAdd,
+      trustedSender: trustedSender ?? this.trustedSender,
+      maxConfirmedPaise: maxConfirmedPaise ?? this.maxConfirmedPaise,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
     );
@@ -5764,6 +5926,12 @@ class MerchantRulesCompanion extends UpdateCompanion<MerchantRule> {
     if (autoAdd.present) {
       map['auto_add'] = Variable<bool>(autoAdd.value);
     }
+    if (trustedSender.present) {
+      map['trusted_sender'] = Variable<String>(trustedSender.value);
+    }
+    if (maxConfirmedPaise.present) {
+      map['max_confirmed_paise'] = Variable<int>(maxConfirmedPaise.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -5780,6 +5948,8 @@ class MerchantRulesCompanion extends UpdateCompanion<MerchantRule> {
           ..write('kind: $kind, ')
           ..write('categoryId: $categoryId, ')
           ..write('autoAdd: $autoAdd, ')
+          ..write('trustedSender: $trustedSender, ')
+          ..write('maxConfirmedPaise: $maxConfirmedPaise, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -10225,6 +10395,7 @@ typedef $$PendingCapturesTableCreateCompanionBuilder =
       Value<double> confidence,
       Value<int?> possibleDuplicateOf,
       Value<int?> transactionId,
+      Value<String?> heldReason,
       Value<DateTime> createdAt,
     });
 typedef $$PendingCapturesTableUpdateCompanionBuilder =
@@ -10243,6 +10414,7 @@ typedef $$PendingCapturesTableUpdateCompanionBuilder =
       Value<double> confidence,
       Value<int?> possibleDuplicateOf,
       Value<int?> transactionId,
+      Value<String?> heldReason,
       Value<DateTime> createdAt,
     });
 
@@ -10360,6 +10532,11 @@ class $$PendingCapturesTableFilterComposer
 
   ColumnFilters<double> get confidence => $composableBuilder(
     column: $table.confidence,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get heldReason => $composableBuilder(
+    column: $table.heldReason,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10484,6 +10661,11 @@ class $$PendingCapturesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get heldReason => $composableBuilder(
+    column: $table.heldReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -10595,6 +10777,11 @@ class $$PendingCapturesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get heldReason => $composableBuilder(
+    column: $table.heldReason,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -10689,6 +10876,7 @@ class $$PendingCapturesTableTableManager
                 Value<double> confidence = const Value.absent(),
                 Value<int?> possibleDuplicateOf = const Value.absent(),
                 Value<int?> transactionId = const Value.absent(),
+                Value<String?> heldReason = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => PendingCapturesCompanion(
                 id: id,
@@ -10705,6 +10893,7 @@ class $$PendingCapturesTableTableManager
                 confidence: confidence,
                 possibleDuplicateOf: possibleDuplicateOf,
                 transactionId: transactionId,
+                heldReason: heldReason,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -10723,6 +10912,7 @@ class $$PendingCapturesTableTableManager
                 Value<double> confidence = const Value.absent(),
                 Value<int?> possibleDuplicateOf = const Value.absent(),
                 Value<int?> transactionId = const Value.absent(),
+                Value<String?> heldReason = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => PendingCapturesCompanion.insert(
                 id: id,
@@ -10739,6 +10929,7 @@ class $$PendingCapturesTableTableManager
                 confidence: confidence,
                 possibleDuplicateOf: possibleDuplicateOf,
                 transactionId: transactionId,
+                heldReason: heldReason,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0
@@ -10832,6 +11023,8 @@ typedef $$MerchantRulesTableCreateCompanionBuilder =
       required MerchantRuleKind kind,
       Value<int?> categoryId,
       Value<bool> autoAdd,
+      Value<String?> trustedSender,
+      Value<int> maxConfirmedPaise,
       Value<DateTime> updatedAt,
       Value<int> rowid,
     });
@@ -10841,6 +11034,8 @@ typedef $$MerchantRulesTableUpdateCompanionBuilder =
       Value<MerchantRuleKind> kind,
       Value<int?> categoryId,
       Value<bool> autoAdd,
+      Value<String?> trustedSender,
+      Value<int> maxConfirmedPaise,
       Value<DateTime> updatedAt,
       Value<int> rowid,
     });
@@ -10893,6 +11088,16 @@ class $$MerchantRulesTableFilterComposer
 
   ColumnFilters<bool> get autoAdd => $composableBuilder(
     column: $table.autoAdd,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get trustedSender => $composableBuilder(
+    column: $table.trustedSender,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maxConfirmedPaise => $composableBuilder(
+    column: $table.maxConfirmedPaise,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10949,6 +11154,16 @@ class $$MerchantRulesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get trustedSender => $composableBuilder(
+    column: $table.trustedSender,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maxConfirmedPaise => $composableBuilder(
+    column: $table.maxConfirmedPaise,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -10997,6 +11212,16 @@ class $$MerchantRulesTableAnnotationComposer
 
   GeneratedColumn<bool> get autoAdd =>
       $composableBuilder(column: $table.autoAdd, builder: (column) => column);
+
+  GeneratedColumn<String> get trustedSender => $composableBuilder(
+    column: $table.trustedSender,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get maxConfirmedPaise => $composableBuilder(
+    column: $table.maxConfirmedPaise,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
@@ -11057,6 +11282,8 @@ class $$MerchantRulesTableTableManager
                 Value<MerchantRuleKind> kind = const Value.absent(),
                 Value<int?> categoryId = const Value.absent(),
                 Value<bool> autoAdd = const Value.absent(),
+                Value<String?> trustedSender = const Value.absent(),
+                Value<int> maxConfirmedPaise = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MerchantRulesCompanion(
@@ -11064,6 +11291,8 @@ class $$MerchantRulesTableTableManager
                 kind: kind,
                 categoryId: categoryId,
                 autoAdd: autoAdd,
+                trustedSender: trustedSender,
+                maxConfirmedPaise: maxConfirmedPaise,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
@@ -11073,6 +11302,8 @@ class $$MerchantRulesTableTableManager
                 required MerchantRuleKind kind,
                 Value<int?> categoryId = const Value.absent(),
                 Value<bool> autoAdd = const Value.absent(),
+                Value<String?> trustedSender = const Value.absent(),
+                Value<int> maxConfirmedPaise = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MerchantRulesCompanion.insert(
@@ -11080,6 +11311,8 @@ class $$MerchantRulesTableTableManager
                 kind: kind,
                 categoryId: categoryId,
                 autoAdd: autoAdd,
+                trustedSender: trustedSender,
+                maxConfirmedPaise: maxConfirmedPaise,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),

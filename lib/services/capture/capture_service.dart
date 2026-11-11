@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
@@ -112,12 +114,18 @@ class CaptureService {
       possibleDuplicateOf: Value(duplicateOf),
     );
     final categoryId = rule?.categoryId;
+    final held = rule != null && rule.autoAdd
+        ? _heldReason(rule, sms, parsed)
+        : null;
     if (rule == null ||
         !rule.autoAdd ||
         categoryId == null ||
+        held != null ||
         parsed.looksLikeTransfer ||
         duplicateOf != null) {
-      await _db.into(_db.pendingCaptures).insert(row);
+      await _db
+          .into(_db.pendingCaptures)
+          .insert(row.copyWith(heldReason: Value(held)));
       return _Outcome.pending;
     }
     final txId = await _insertSmsTransaction(
@@ -137,6 +145,18 @@ class CaptureService {
           ),
         );
     return _Outcome.autoAdded;
+  }
+
+  /// Sender IDs are spoofable, so a trusted merchant auto-adds only from
+  /// the sender it was trusted on and at a familiar size.
+  String? _heldReason(MerchantRule rule, RawSms sms, ParsedCapture parsed) {
+    if (rule.trustedSender != senderHeader(sms.sender)) {
+      return 'New sender for this merchant';
+    }
+    if (parsed.amountPaise > rule.maxConfirmedPaise * 10) {
+      return 'Much larger than usual';
+    }
+    return null;
   }
 
   /// Clears raw SMS text left by older builds, which stored it on Pending
@@ -201,13 +221,16 @@ class CaptureService {
       await _close(id, CaptureStatus.confirmed, transactionId: txId);
       final key = capture.merchantKey;
       if (key != null) {
-        // Confirming with the switch off never un-trusts a trusted merchant.
-        final trusted = (await _rule(key))?.autoAdd ?? false;
+        final rule = await _rule(key);
+        final amount = amountPaise ?? capture.amountPaise;
         await _upsertRule(
           key,
           MerchantRuleKind.category,
           categoryId: categoryId,
-          autoAdd: trustMerchant || trusted,
+          // Confirming with the switch off never un-trusts a merchant.
+          autoAdd: trustMerchant || (rule?.autoAdd ?? false),
+          trustedSender: trustMerchant ? senderHeader(capture.sender) : null,
+          maxConfirmedPaise: max(amount, rule?.maxConfirmedPaise ?? 0),
         );
       }
       final last4 = capture.accountLast4;
@@ -324,6 +347,8 @@ class CaptureService {
     MerchantRuleKind kind, {
     int? categoryId,
     bool autoAdd = false,
+    String? trustedSender,
+    int? maxConfirmedPaise,
   }) => _db
       .into(_db.merchantRules)
       .insertOnConflictUpdate(
@@ -332,6 +357,8 @@ class CaptureService {
           kind: kind,
           categoryId: Value(categoryId),
           autoAdd: Value(autoAdd),
+          trustedSender: Value.absentIfNull(trustedSender),
+          maxConfirmedPaise: Value.absentIfNull(maxConfirmedPaise),
           updatedAt: Value(DateTime.now()),
         ),
       );

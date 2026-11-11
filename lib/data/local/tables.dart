@@ -278,6 +278,9 @@ class PendingCaptures extends Table {
     onDelete: KeyAction.setNull,
   )();
 
+  /// Why a trusted merchant's alert waits here instead of auto-adding.
+  TextColumn get heldReason => text().nullable()();
+
   DateTimeColumn get createdAt =>
       dateTime().clientDefault(() => DateTime.now())();
 }
@@ -295,6 +298,13 @@ class MerchantRules extends Table {
 
   /// Later captures from this merchant skip Pending.
   BoolColumn get autoAdd => boolean().withDefault(const Constant(false))();
+
+  /// Sender header (HDFCBK in AX-HDFCBK) seen when trust was granted; an
+  /// auto-add needs the same one.
+  TextColumn get trustedSender => text().nullable()();
+
+  /// Largest confirmed amount; auto-add stops above 10x this.
+  IntColumn get maxConfirmedPaise => integer().withDefault(const Constant(0))();
   DateTimeColumn get updatedAt =>
       dateTime().clientDefault(() => DateTime.now())();
 

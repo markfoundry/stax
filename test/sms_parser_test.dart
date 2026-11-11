@@ -72,6 +72,12 @@ void main() {
     }
   });
 
+  test('senderHeader drops the route prefix and suffix', () {
+    for (final s in ['AX-HDFCBK', 'vm-hdfcbk-s', 'HDFCBK']) {
+      expect(senderHeader(s), 'HDFCBK', reason: s);
+    }
+  });
+
   group('fingerprint', () {
     test('fnv1a32 matches the reference vectors', () {
       expect(fnv1a32(''), '811c9dc5');

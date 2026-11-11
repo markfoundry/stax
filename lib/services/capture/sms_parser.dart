@@ -65,6 +65,13 @@ class ParsedCapture {
   );
 }
 
+/// The DLT header without the 2-letter route prefix or -S/-T suffix:
+/// HDFCBK for AX-HDFCBK, VM-HDFCBK-S and HDFCBK.
+String senderHeader(String sender) {
+  final parts = sender.trim().toUpperCase().split('-');
+  return parts.length > 1 && parts.first.length == 2 ? parts[1] : parts.first;
+}
+
 /// 32-bit FNV-1a as 8 hex chars. Multiplies in 16-bit halves so results
 /// stay exact on the web, where ints are doubles.
 String fnv1a32(String input) {
