@@ -160,10 +160,10 @@ class CaptureService {
   }
 
   /// Clears raw SMS text left by older builds, which stored it on Pending
-  /// rows. Cheap: touches only rows that still have it.
+  /// rows. Cheap: touches only rows that still have it, and wakes no
+  /// watchers since nothing reads the column.
   Future<void> purgeRawText() => _db.customUpdate(
     'UPDATE pending_captures SET raw_text = NULL WHERE raw_text IS NOT NULL',
-    updates: {_db.pendingCaptures},
   );
 
   /// Inbox rows (pending and skip-suggested), newest first.
@@ -194,7 +194,7 @@ class CaptureService {
     return link?.accountId;
   }
 
-  /// Creates the transaction (source sms), clears the raw text, learns the
+  /// Creates the transaction (source sms), closes the capture, learns the
   /// merchant's category (and auto-add when [trustMerchant]) and remembers
   /// the account for the last-4. All in one transaction. Returns the new
   /// transaction id.
@@ -252,7 +252,7 @@ class CaptureService {
     });
   }
 
-  /// Drops the capture from the inbox and clears its raw text.
+  /// Drops the capture from the inbox.
   Future<void> dismiss(int id) => _close(id, CaptureStatus.dismissed);
 
   /// [dismiss], plus an ignore rule so this merchant's alerts are skipped.
@@ -307,7 +307,7 @@ class CaptureService {
     return capture;
   }
 
-  /// Leaves the inbox: the raw text goes with it.
+  /// Leaves the inbox (and nulls any legacy raw text).
   Future<void> _close(int id, CaptureStatus status, {int? transactionId}) =>
       _write(
         id,
