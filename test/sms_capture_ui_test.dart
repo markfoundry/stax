@@ -223,6 +223,32 @@ void main() {
       await teardownTree(tester);
     });
 
+    testWidgets('Edit saves and closes the capture in one confirm', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 7200);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await seed(debitSwiggy);
+      await pump(tester, const PendingScreen());
+      final id = (await rows()).single.id;
+      await tester.tap(find.byKey(ValueKey('pending-$id-more-btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('add-save-btn')));
+      await tester.pumpAndSettle();
+
+      final row = (await rows()).single;
+      expect(row.status, CaptureStatus.confirmed);
+      final tx = (await db.transactionRepository.getAll()).single;
+      expect(row.transactionId, tx.id);
+      expect(tx.source, TransactionSource.sms);
+      expect(await db.select(db.merchantRules).get(), hasLength(1));
+      await teardownTree(tester);
+    });
+
     testWidgets('Dismiss and Not a transaction clear raw text', (tester) async {
       await seed(debitSwiggy);
       await pump(tester, const PendingScreen());

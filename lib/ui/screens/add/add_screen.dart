@@ -8,6 +8,7 @@ import 'package:stax/services/receipt_scan/parsed_receipt.dart';
 import 'package:stax/services/receipt_scan/receipt_parser.dart';
 import 'package:stax/utils/money_parse.dart';
 
+import '../../../state/capture_providers.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
@@ -39,7 +40,11 @@ class AddScreen extends ConsumerStatefulWidget {
   /// [editing] is set, since editing an existing transaction always wins.
   final ParsedReceipt? prefill;
 
-  const AddScreen({super.key, this.editing, this.prefill})
+  /// The Pending capture this entry confirms: saving creates the
+  /// transaction and closes the capture in one transaction.
+  final int? captureId;
+
+  const AddScreen({super.key, this.editing, this.prefill, this.captureId})
     : assert(
         editing == null || prefill == null,
         'pass editing or prefill, not both',
@@ -276,6 +281,20 @@ class _AddScreenState extends ConsumerState<AddScreen> {
           ),
           tagIds,
         );
+      } else if (widget.captureId case final captureId?) {
+        await ref
+            .read(captureServiceProvider)
+            .confirm(
+              captureId,
+              categoryId: categoryId,
+              accountId: _selectedAccountId,
+              payee: payee,
+              note: note,
+              amountPaise: amountPaise,
+              type: _type,
+              occurredAt: _occurredAt,
+              tagIds: tagIds,
+            );
       } else {
         await repo.createWithTags(
           TransactionsCompanion.insert(

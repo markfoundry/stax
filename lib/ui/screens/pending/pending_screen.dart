@@ -205,8 +205,8 @@ class _CaptureCardState extends ConsumerState<_CaptureCard> {
     );
   }
 
-  Future<void> _edit() async {
-    final saved = await Navigator.of(context).push<bool>(
+  Future<void> _edit() => _run(() async {
+    await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (_) => AddScreen(
@@ -218,12 +218,11 @@ class _CaptureCardState extends ConsumerState<_CaptureCard> {
             type: _c.type,
             source: TransactionSource.sms,
           ),
+          captureId: _c.id,
         ),
       ),
     );
-    // Saved through Add: drop the capture (raw text cleared, fingerprint kept).
-    if (saved == true) await ref.read(captureServiceProvider).dismiss(_c.id);
-  }
+  });
 
   Future<void> _dismiss() => _run(() async {
     Haptics.selection();

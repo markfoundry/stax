@@ -205,18 +205,22 @@ class CaptureService {
     String? payee,
     String? note,
     int? amountPaise,
+    TransactionType? type,
+    DateTime? occurredAt,
+    List<int> tagIds = const [],
     bool trustMerchant = false,
   }) {
     return _db.transaction(() async {
       final capture = await _inboxRow(id);
       final txId = await _insertSmsTransaction(
         amountPaise: amountPaise ?? capture.amountPaise,
-        type: capture.type,
+        type: type ?? capture.type,
         categoryId: categoryId,
         accountId: accountId ?? await linkedAccountId(capture.accountLast4),
         payee: payee ?? capture.merchantRaw,
         note: note,
-        occurredAt: capture.occurredAt,
+        occurredAt: occurredAt ?? capture.occurredAt,
+        tagIds: tagIds,
       );
       await _close(id, CaptureStatus.confirmed, transactionId: txId);
       final key = capture.merchantKey;
@@ -322,7 +326,8 @@ class CaptureService {
     required String? payee,
     String? note,
     required DateTime occurredAt,
-  }) => _db.transactionRepository.create(
+    List<int> tagIds = const [],
+  }) => _db.transactionRepository.createWithTags(
     TransactionsCompanion.insert(
       amountPaise: amountPaise,
       type: type,
@@ -333,6 +338,7 @@ class CaptureService {
       occurredAt: occurredAt,
       source: const Value(TransactionSource.sms),
     ),
+    tagIds,
   );
 
   Future<MerchantRule?> _rule(String? key) async {
