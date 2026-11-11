@@ -23,14 +23,25 @@ import `in`.stax.stax.R
 class SmsCaptureReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
-        try {
+        val entries = try {
             if (!SmsQueue.isEnabled(context)) return
-            val entries = collect(intent)
-            if (entries.isEmpty()) return
-            SmsCaptureNotifier.post(context, SmsQueue.enqueue(context, entries))
+            collect(intent)
         } catch (e: Exception) {
             Log.w(TAG, "onReceive: dropped broadcast (${e.javaClass.simpleName})")
+            return
         }
+        if (entries.isEmpty()) return
+        // The queue rewrite can be large; keep it off the main thread.
+        val done = goAsync()
+        Thread {
+            try {
+                SmsCaptureNotifier.post(context, SmsQueue.enqueue(context, entries))
+            } catch (e: Exception) {
+                Log.w(TAG, "onReceive: dropped broadcast (${e.javaClass.simpleName})")
+            } finally {
+                done.finish()
+            }
+        }.start()
     }
 
     private fun collect(intent: Intent): List<SmsEntry> {
@@ -42,7 +53,7 @@ class SmsCaptureReceiver : BroadcastReceiver() {
                 val at = msgs.first().timestampMillis
                 SmsEntry(
                     sender,
-                    msgs.joinToString("") { it.messageBody.orEmpty() },
+                    msgs.joinToString("") { it.messageBody.orEmpty() }.take(SmsQueue.MAX_BODY),
                     if (at > 0) at else System.currentTimeMillis(),
                 )
             }
