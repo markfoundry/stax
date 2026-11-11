@@ -47,12 +47,18 @@ class AddScreen extends ConsumerStatefulWidget {
   /// With [captureId]: auto-add this merchant from now on.
   final bool trustMerchant;
 
+  /// Category and account to start from with [prefill] (the Pending card's).
+  final int? prefillCategoryId;
+  final int? prefillAccountId;
+
   const AddScreen({
     super.key,
     this.editing,
     this.prefill,
     this.captureId,
     this.trustMerchant = false,
+    this.prefillCategoryId,
+    this.prefillAccountId,
   }) : assert(
          editing == null || prefill == null,
          'pass editing or prefill, not both',
@@ -113,6 +119,11 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     _tagsSeeded = true;
     final prefill = widget.prefill;
     if (prefill != null) _seedFromDraft(prefill);
+    _selectedCategoryId = widget.prefillCategoryId;
+    if (widget.prefillAccountId case final accountId?) {
+      _selectedAccountId = accountId;
+      _accountTouched = true;
+    }
   }
 
   @override

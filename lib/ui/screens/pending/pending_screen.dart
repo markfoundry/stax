@@ -129,6 +129,9 @@ class _CaptureCardState extends ConsumerState<_CaptureCard> {
   bool get _isCredit => _c.type == TransactionType.income;
   bool get _skipSuggested => _c.status == CaptureStatus.skipSuggested;
 
+  // No permanent trust offered on a card Stax itself flagged.
+  bool get _flagged => _c.heldReason != null || _c.possibleDuplicateOf != null;
+
   Category? _category(List<Category> all, int? suggestedId) {
     for (final c in all) {
       if (c.id == suggestedId) return c;
@@ -205,7 +208,12 @@ class _CaptureCardState extends ConsumerState<_CaptureCard> {
     );
   }
 
-  Future<void> _edit() => _run(() async {
+  Future<void> _edit(Category? category) => _run(() async {
+    final last4 = _c.accountLast4;
+    final accountId = last4 == null
+        ? null
+        : await ref.read(captureServiceProvider).linkedAccountId(last4);
+    if (!mounted) return;
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -220,6 +228,8 @@ class _CaptureCardState extends ConsumerState<_CaptureCard> {
           ),
           captureId: _c.id,
           trustMerchant: _trust,
+          prefillCategoryId: category?.id,
+          prefillAccountId: accountId,
         ),
       ),
     );
@@ -369,7 +379,14 @@ class _CaptureCardState extends ConsumerState<_CaptureCard> {
                     ],
                   ),
                 ],
-                if (_c.merchantKey != null && !_skipSuggested)
+                if (_flagged && !_skipSuggested) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'Check this one before adding',
+                    key: ValueKey('pending-${_c.id}-check-caption'),
+                    style: AppType.secondary.copyWith(color: colors.ink2),
+                  ),
+                ] else if (_c.merchantKey != null && !_skipSuggested)
                   SwitchListTile(
                     key: ValueKey('pending-${_c.id}-auto-add-switch'),
                     contentPadding: EdgeInsets.zero,
@@ -378,8 +395,6 @@ class _CaptureCardState extends ConsumerState<_CaptureCard> {
                       style: AppType.secondary.copyWith(color: colors.ink),
                     ),
                     value: _trust,
-                    activeThumbColor: colors.brand,
-                    activeTrackColor: colors.brandSoft,
                     onChanged: (v) {
                       Haptics.selection();
                       setState(() => _trust = v);
@@ -424,7 +439,7 @@ class _CaptureCardState extends ConsumerState<_CaptureCard> {
                       tooltip: 'More actions',
                       icon: Icon(Icons.more_horiz_rounded, color: colors.ink2),
                       onSelected: (v) => switch (v) {
-                        'edit' => _edit(),
+                        'edit' => _edit(category),
                         'not' => _notTransaction(),
                         _ => _dismiss(),
                       },

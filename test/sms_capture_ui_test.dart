@@ -298,6 +298,56 @@ void main() {
       await teardownTree(tester);
     });
 
+    testWidgets('Edit starts from the card category and linked account', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 7200);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.reset);
+      await seed(
+        'Rs 99.00 debited from A/c XX1234 to VPA ravi@okaxis '
+        '(UPI Ref 323456789012).',
+      );
+      final account = (await db.select(db.accounts).get()).last;
+      await db
+          .into(db.captureAccountLinks)
+          .insert(
+            CaptureAccountLinksCompanion.insert(
+              last4: '1234',
+              accountId: account.id,
+            ),
+          );
+      await pump(tester, const PendingScreen());
+      final id = (await rows()).single.id;
+      await tester.tap(find.byKey(ValueKey('pending-$id-more-btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('add-save-btn')));
+      await tester.pumpAndSettle();
+
+      final tx = (await db.transactionRepository.getAll()).single;
+      final other = (await db.categoryRepository.getAll()).firstWhere(
+        (c) => c.name == 'Other',
+      );
+      expect((tx.categoryId, tx.accountId), (other.id, account.id));
+      await teardownTree(tester);
+    });
+
+    testWidgets('a flagged card offers no auto-add, only a caution', (
+      tester,
+    ) async {
+      await seed(debitSwiggy);
+      await (db.update(
+        db.pendingCaptures,
+      )).write(const PendingCapturesCompanion(heldReason: Value('New sender')));
+      await pump(tester, const PendingScreen());
+      final id = (await rows()).single.id;
+      expect(find.byKey(ValueKey('pending-$id-auto-add-switch')), findsNothing);
+      expect(find.text('Check this one before adding'), findsOneWidget);
+      await teardownTree(tester);
+    });
+
     testWidgets('Dismiss and Not a transaction clear raw text', (tester) async {
       await seed(debitSwiggy);
       await pump(tester, const PendingScreen());
