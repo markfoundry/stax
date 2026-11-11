@@ -1,5 +1,6 @@
 package `in`.stax.stax
 
+import android.content.Intent
 import `in`.stax.stax.sms.SmsCaptureChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -12,6 +13,14 @@ class MainActivity : FlutterActivity() {
         smsCapture = SmsCaptureChannel(this).also {
             it.register(flutterEngine.dartExecutor.binaryMessenger)
         }
+    }
+
+    // After a low-memory kill the task is restored with its old (launcher)
+    // intent and a notification or widget tap arrives here before Dart
+    // listens; keep it so initiallyLaunchedFromHomeWidget reads the new URI.
+    override fun onNewIntent(intent: Intent) {
+        setIntent(intent)
+        super.onNewIntent(intent)
     }
 
     override fun onRequestPermissionsResult(
