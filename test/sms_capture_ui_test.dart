@@ -223,9 +223,7 @@ void main() {
       await teardownTree(tester);
     });
 
-    testWidgets('Edit saves and closes the capture in one confirm', (
-      tester,
-    ) async {
+    testWidgets('Edit saves, closes and trusts in one confirm', (tester) async {
       tester.view.physicalSize = const Size(1080, 7200);
       tester.view.devicePixelRatio = 3.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -233,6 +231,8 @@ void main() {
       await seed(debitSwiggy);
       await pump(tester, const PendingScreen());
       final id = (await rows()).single.id;
+      await tester.tap(find.byKey(ValueKey('pending-$id-auto-add-switch')));
+      await tester.pump();
       await tester.tap(find.byKey(ValueKey('pending-$id-more-btn')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Edit'));
@@ -245,7 +245,7 @@ void main() {
       final tx = (await db.transactionRepository.getAll()).single;
       expect(row.transactionId, tx.id);
       expect(tx.source, TransactionSource.sms);
-      expect(await db.select(db.merchantRules).get(), hasLength(1));
+      expect((await db.select(db.merchantRules).getSingle()).autoAdd, isTrue);
       await teardownTree(tester);
     });
 

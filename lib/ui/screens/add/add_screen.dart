@@ -44,11 +44,19 @@ class AddScreen extends ConsumerStatefulWidget {
   /// transaction and closes the capture in one transaction.
   final int? captureId;
 
-  const AddScreen({super.key, this.editing, this.prefill, this.captureId})
-    : assert(
-        editing == null || prefill == null,
-        'pass editing or prefill, not both',
-      );
+  /// With [captureId]: auto-add this merchant from now on.
+  final bool trustMerchant;
+
+  const AddScreen({
+    super.key,
+    this.editing,
+    this.prefill,
+    this.captureId,
+    this.trustMerchant = false,
+  }) : assert(
+         editing == null || prefill == null,
+         'pass editing or prefill, not both',
+       );
 
   @override
   ConsumerState<AddScreen> createState() => _AddScreenState();
@@ -294,6 +302,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
               type: _type,
               occurredAt: _occurredAt,
               tagIds: tagIds,
+              trustMerchant: widget.trustMerchant,
             );
       } else {
         await repo.createWithTags(

@@ -219,6 +219,7 @@ class _CaptureCardState extends ConsumerState<_CaptureCard> {
             source: TransactionSource.sms,
           ),
           captureId: _c.id,
+          trustMerchant: _trust,
         ),
       ),
     );
