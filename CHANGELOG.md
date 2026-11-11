@@ -12,6 +12,10 @@ Opt-in SMS auto-capture. Schema v5 (migrates from v4 on first open).
   merchant, account last-4, suggested category, possible-duplicate and card-bill/transfer skip
   states. Add, Edit, Skip, Not a transaction, Dismiss, and Auto-add from now on per merchant.
 - Tapping the capture notification opens To review.
+- Import last 90 days (Settings > Auto-capture, only while capture is on): asks to read SMS at
+  that moment, reads only alphanumeric sender IDs, and puts every match in To review (never
+  auto-added). Re-running skips anything already captured; shows "N to review, M skipped as
+  duplicates".
 
 ### Privacy
 - Only alphanumeric bank sender IDs are read. Raw SMS text is never saved (deleted once read)

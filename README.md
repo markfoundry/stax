@@ -42,6 +42,9 @@ first and asks for the SMS permission only after you agree.
   To review. The SMS text itself is never saved (it is deleted once Stax has
   read it), so it is never in a backup or CSV export.
 - Nothing leaves the phone.
+- Optional Import last 90 days: asks to read SMS at that moment, reads only
+  bank-style sender IDs (never chats) and puts each match in To review. Running
+  it again adds nothing twice.
 - Android 13+ sideloads: if the permission is blocked, open App info > three
   dots > Allow restricted settings, then try again.
 - Emulator test: `adb emu sms send AX-HDFCBK "Rs 250.00 debited from A/c XX1234 to VPA swiggy@icici UPI Ref 123456789012"`
