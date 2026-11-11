@@ -6,6 +6,7 @@ import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/services/capture/capture_service.dart';
 import 'package:stax/services/capture/capture_sync.dart';
+import 'package:stax/services/capture/sms_parser.dart';
 import 'package:stax/services/capture_native/sms_capture_channel.dart';
 import 'package:stax/state/capture_providers.dart';
 import 'package:stax/state/database_providers.dart';
@@ -20,7 +21,8 @@ class FakeChannel extends SmsCaptureChannel {
   bool grant;
   final queue = <Map<String, Object?>>[];
   final enabledCalls = <bool>[];
-  int drains = 0;
+  int peeks = 0;
+  int acks = 0;
   int requests = 0;
 
   @override
@@ -36,12 +38,25 @@ class FakeChannel extends SmsCaptureChannel {
   }
 
   @override
-  Future<List<Map<String, Object?>>> drainQueue() async {
-    drains++;
-    final out = [...queue];
-    queue.clear();
-    return out;
+  Future<List<Map<String, Object?>>> peekQueue() async {
+    peeks++;
+    return [...queue];
   }
+
+  @override
+  Future<void> ackQueue(List<Map<String, Object?>> entries) async {
+    acks++;
+    queue.removeWhere(entries.contains);
+  }
+}
+
+/// Simulates a crash or DB error after the native queue was read.
+class FailingService extends CaptureService {
+  FailingService(super.db);
+
+  @override
+  Future<IngestResult> ingest(List<RawSms> messages) =>
+      Future.error(StateError('disk full'));
 }
 
 Map<String, Object?> sms(String body, {String sender = 'AX-HDFCBK'}) => {
@@ -98,25 +113,62 @@ void main() {
   }
 
   group('CaptureSync', () {
-    test('flag off: never drains the native queue', () async {
+    test('flag off: never reads the native queue', () async {
       channel.queue.add(sms(debitSwiggy));
       expect(await sync().sync(), isNull);
-      expect(channel.drains, 0);
+      expect(channel.peeks, 0);
       expect(await rows(), isEmpty);
     });
 
     test(
-      'flag on: drains into Pending once, concurrent calls share a run',
+      'flag on: ingests into Pending then acks, concurrent calls share a run',
       () async {
         await enable();
         channel.queue.add(sms(debitSwiggy));
         final s = sync();
         final results = await Future.wait([s.sync(), s.sync()]);
-        expect(channel.drains, 1);
+        expect((channel.peeks, channel.acks), (1, 1));
+        expect(channel.queue, isEmpty);
         expect(results.first?.pending, 1);
-        expect((await rows()).single.status, CaptureStatus.pending);
+        final row = (await rows()).single;
+        expect(row.status, CaptureStatus.pending);
+        expect(row.rawText, isNull);
       },
     );
+
+    test('a failed ingest acks nothing, so the next sync retries', () async {
+      await enable();
+      channel.queue.add(sms(debitSwiggy));
+      final failing = CaptureSync(
+        service: FailingService(db),
+        channel: channel,
+        settings: db.settingsRepository,
+      );
+      expect(await failing.sync(), isNull);
+      expect(channel.acks, 0);
+      expect(channel.queue, hasLength(1));
+
+      expect((await sync().sync())?.pending, 1);
+      expect(channel.queue, isEmpty);
+    });
+
+    test('sync wipes raw text left by older builds, even when off', () async {
+      await db
+          .into(db.pendingCaptures)
+          .insert(
+            PendingCapturesCompanion.insert(
+              fingerprint: 'legacy',
+              status: CaptureStatus.pending,
+              rawText: const Value('Rs 1 debited'),
+              sender: 'AX-HDFCBK',
+              amountPaise: 100,
+              type: TransactionType.expense,
+              occurredAt: DateTime(2026, 11, 8),
+            ),
+          );
+      await sync().sync();
+      expect((await rows()).single.rawText, isNull);
+    });
 
     test('reassertEnabled mirrors the saved flag natively', () async {
       await sync().reassertEnabled();

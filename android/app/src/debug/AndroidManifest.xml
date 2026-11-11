@@ -12,7 +12,7 @@
             <intent-filter>
                 <action android:name="in.stax.stax.debug.SMS_SET_ENABLED"/>
                 <action android:name="in.stax.stax.debug.SMS_QUEUE_SIZE"/>
-                <action android:name="in.stax.stax.debug.SMS_DRAIN"/>
+                <action android:name="in.stax.stax.debug.SMS_PEEK"/>
                 <action android:name="in.stax.stax.debug.SMS_READ_INBOX"/>
             </intent-filter>
         </receiver>

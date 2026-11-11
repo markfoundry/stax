@@ -9,7 +9,7 @@ import org.json.JSONObject
 /**
  * Debug-only adb control for the SMS capture pipeline (absent from release).
  * Calls the same SmsQueue/SmsInbox code the MethodChannel uses, e.g.
- * adb shell am broadcast -n in.stax.stax/.sms.SmsDebugReceiver -a in.stax.stax.debug.SMS_DRAIN
+ * adb shell am broadcast -n in.stax.stax/.sms.SmsDebugReceiver -a in.stax.stax.debug.SMS_PEEK
  */
 class SmsDebugReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -19,7 +19,8 @@ class SmsDebugReceiver : BroadcastReceiver() {
                 "enabled=${SmsQueue.isEnabled(context)}"
             }
             "in.stax.stax.debug.SMS_QUEUE_SIZE" -> "size=${SmsQueue.size(context)}"
-            "in.stax.stax.debug.SMS_DRAIN" -> json(SmsQueue.drain(context))
+            // Non-destructive: only the app acks entries after storing them.
+            "in.stax.stax.debug.SMS_PEEK" -> json(SmsQueue.peek(context))
             "in.stax.stax.debug.SMS_READ_INBOX" ->
                 json(SmsInbox.read(context, intent.getLongExtra("since", 0L)))
             else -> "unknown action"

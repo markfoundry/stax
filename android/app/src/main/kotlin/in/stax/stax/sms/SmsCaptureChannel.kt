@@ -31,15 +31,27 @@ class SmsCaptureChannel(private val activity: Activity) : MethodChannel.MethodCa
             "requestReceivePermission" -> request(Manifest.permission.RECEIVE_SMS, REQ_RECEIVE, result)
             "hasReadPermission" -> result.success(granted(Manifest.permission.READ_SMS))
             "requestReadPermission" -> request(Manifest.permission.READ_SMS, REQ_READ, result)
-            "drainQueue" -> {
-                val items = SmsQueue.drain(ctx).map { it.toMap() }
+            "peekQueue" -> result.success(SmsQueue.peek(ctx).map { it.toMap() })
+            "ackQueue" -> {
+                val acked = (call.arguments as? List<*>)?.mapNotNull { entry(it) }
+                    ?: return result.error("BAD_ARGS", "ackQueue expects a list", null)
+                SmsQueue.ack(ctx, acked)
                 SmsCaptureNotifier.cancel(ctx)
-                result.success(items)
+                result.success(null)
             }
             "queueSize" -> result.success(SmsQueue.size(ctx))
             "readInbox" -> readInbox(call.arguments, result)
             else -> result.notImplemented()
         }
+    }
+
+    private fun entry(raw: Any?): SmsEntry? {
+        val m = raw as? Map<*, *> ?: return null
+        return SmsEntry(
+            m["sender"] as? String ?: return null,
+            m["body"] as? String ?: return null,
+            (m["receivedAtMs"] as? Number)?.toLong() ?: return null,
+        )
     }
 
     /** Forwarded from MainActivity.onRequestPermissionsResult. */
@@ -48,6 +60,12 @@ class SmsCaptureChannel(private val activity: Activity) : MethodChannel.MethodCa
         if (code != requestCode) return
         pending = null
         result.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+    }
+
+    /** The activity is going away mid-dialog: never leave Dart awaiting. */
+    fun cancelPending() {
+        pending?.second?.error("CANCELLED", "Permission dialog closed", null)
+        pending = null
     }
 
     private fun granted(permission: String) =

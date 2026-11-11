@@ -29,8 +29,13 @@ class SmsCaptureChannel {
 
   Future<int> queueSize() async => await _call<int>('queueSize') ?? 0;
 
-  /// Returns every queued SMS and clears the native queue.
-  Future<List<Map<String, Object?>>> drainQueue() => _list('drainQueue');
+  /// Returns every queued SMS without removing any.
+  Future<List<Map<String, Object?>>> peekQueue() => _list('peekQueue');
+
+  /// Removes [entries] (as returned by [peekQueue]) from the native queue.
+  /// Call only once they are safely stored.
+  Future<void> ackQueue(List<Map<String, Object?>> entries) =>
+      _call<void>('ackQueue', entries);
 
   /// Inbox SMS received at or after [sinceMs] from alphanumeric senders with a
   /// rupee amount. Throws PlatformException(code: NO_PERMISSION) without

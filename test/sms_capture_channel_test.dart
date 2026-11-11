@@ -21,22 +21,22 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
       return switch (call.method) {
-        'drainQueue' || 'readInbox' => [entry],
+        'peekQueue' || 'readInbox' => [entry],
         'queueSize' => 3,
-        'setEnabled' => null,
+        'setEnabled' || 'ackQueue' => null,
         _ => true,
       };
     });
   });
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-  test('drainQueue and readInbox return string-keyed maps', () async {
-    expect(await sms.drainQueue(), [entry]);
+  test('peekQueue, ackQueue and readInbox pass through', () async {
+    expect(await sms.peekQueue(), [entry]);
+    await sms.ackQueue([entry]);
     expect(await sms.readInbox(1794000000000), [entry]);
-    expect(calls.map((c) => (c.method, c.arguments)), [
-      ('drainQueue', null),
-      ('readInbox', 1794000000000),
-    ]);
+    expect(calls.map((c) => c.method), ['peekQueue', 'ackQueue', 'readInbox']);
+    expect(calls[1].arguments, [entry]);
+    expect(calls[2].arguments, 1794000000000);
   });
 
   test('setEnabled, flags and queueSize pass through', () async {
@@ -67,7 +67,7 @@ void main() {
     messenger.setMockMethodCallHandler(channel, null);
     expect(await sms.isEnabled(), isFalse);
     expect(await sms.queueSize(), 0);
-    expect(await sms.drainQueue(), isEmpty);
+    expect(await sms.peekQueue(), isEmpty);
   });
 
   test(
@@ -79,7 +79,7 @@ void main() {
         await sms.setEnabled(true);
         expect(await sms.requestReceivePermission(), isFalse);
         expect(await sms.queueSize(), 0);
-        expect(await sms.drainQueue(), isEmpty);
+        expect(await sms.peekQueue(), isEmpty);
         expect(await sms.readInbox(0), isEmpty);
         expect(calls, isEmpty);
       } finally {

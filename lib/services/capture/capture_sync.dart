@@ -5,8 +5,8 @@ import '../capture_native/sms_capture_channel.dart';
 import 'capture_service.dart';
 import 'sms_parser.dart';
 
-/// Moves queued native SMS into the Pending inbox. Only ever drains while
-/// the user has opted in, so a fresh install never touches the queue.
+/// Moves queued native SMS into the Pending inbox. Only ever reads the queue
+/// while the user has opted in, so a fresh install never touches it.
 class CaptureSync {
   CaptureSync({
     required this.service,
@@ -29,18 +29,23 @@ class CaptureSync {
     }
   }
 
-  /// Drains and ingests once; concurrent callers share the same run.
+  /// Peeks, ingests, then acks once; concurrent callers share the same run.
   Future<IngestResult?> sync() => _inFlight ??= _run().whenComplete(() {
     _inFlight = null;
   });
 
   Future<IngestResult?> _run() async {
     try {
+      // Before the opt-in check, so a disabled install is cleaned too.
+      await service.purgeRawText();
       if (!(await settings.getSettings()).smsCaptureEnabled) return null;
-      final entries = await channel.drainQueue();
+      final entries = await channel.peekQueue();
       if (entries.isEmpty) return const IngestResult();
-      // drainQueue has no ack: ingest is the very next call.
-      return await service.ingest(entries.map(RawSms.fromMap).toList());
+      final result = await service.ingest(entries.map(RawSms.fromMap).toList());
+      // Only after ingest committed; a crash before this re-reads the same
+      // entries next time and fingerprints drop the repeats.
+      await channel.ackQueue(entries);
+      return result;
     } catch (e) {
       debugPrint('CaptureSync.sync: failed (${e.runtimeType})');
       return null;

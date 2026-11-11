@@ -13,11 +13,13 @@ data class SmsEntry(val sender: String, val body: String, val receivedAtMs: Long
 }
 
 /**
- * Opt-in flag plus the app-private FIFO of SMS waiting for Dart to drain.
- * Raw text lives here only until drained; disabling capture wipes it.
+ * Opt-in flag plus the app-private FIFO of SMS waiting for Dart. Dart peeks,
+ * stores the parsed fields, then acks; raw text lives here only until acked
+ * and disabling capture wipes it.
  */
 object SmsQueue {
     const val CAP = 500
+    const val MAX_BODY = 1000
     private const val FILE_NAME = "sms_capture_queue.json"
     private const val PREFS = "stax_sms_capture"
     private const val KEY_ENABLED = "enabled"
@@ -30,19 +32,33 @@ object SmsQueue {
         if (!on) file(ctx).delete()
     }
 
-    /** Appends, keeps the newest [CAP], returns the new size. */
+    /** Appends, drops exact repeats, keeps the newest [CAP], returns the new size. */
     @Synchronized
     fun enqueue(ctx: Context, items: List<SmsEntry>): Int {
-        val all = (read(ctx) + items).takeLast(CAP)
+        val all = merged(read(ctx), items)
         write(ctx, all)
         return all.size
     }
 
+    /** Every queued entry; removes nothing. */
     @Synchronized
-    fun drain(ctx: Context): List<SmsEntry> {
-        val all = read(ctx)
-        file(ctx).delete()
-        return all
+    fun peek(ctx: Context): List<SmsEntry> = read(ctx)
+
+    /** Removes [acked] (entries from [peek]); anything queued since stays. */
+    @Synchronized
+    fun ack(ctx: Context, acked: List<SmsEntry>) {
+        val left = remaining(read(ctx), acked)
+        if (left.isEmpty()) file(ctx).delete() else write(ctx, left)
+    }
+
+    /** Same sender and body in the same second is one SMS seen twice. */
+    fun merged(queue: List<SmsEntry>, items: List<SmsEntry>): List<SmsEntry> =
+        (queue + items).distinctBy { Triple(it.sender, it.body, it.receivedAtMs / 1000) }
+            .takeLast(CAP)
+
+    fun remaining(queue: List<SmsEntry>, acked: List<SmsEntry>): List<SmsEntry> {
+        val done = acked.toSet()
+        return queue.filterNot { it in done }
     }
 
     @Synchronized
