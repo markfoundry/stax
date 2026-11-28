@@ -122,6 +122,47 @@ class TransactionRepository extends DatabaseAccessor<AppDatabase>
         .toList();
   }
 
+  /// The [limit] expense categories used most often since [since],
+  /// most-used first (a tie goes to the one used most recently). Ranked by
+  /// how many times a category was logged, not by amount, and archived
+  /// categories are left out. Backs the Quick add widget's category chips.
+  Future<List<CategoryUse>> mostUsedExpenseCategories({
+    required DateTime since,
+    int limit = 3,
+  }) async {
+    final uses = transactions.id.count();
+    final lastUsed = transactions.occurredAt.max();
+
+    final query =
+        selectOnly(transactions).join([
+            innerJoin(
+              categories,
+              categories.id.equalsExp(transactions.categoryId),
+            ),
+          ])
+          ..addColumns([uses, lastUsed, categories.id, categories.name, categories.color])
+          ..where(
+            transactions.type.equalsValue(TransactionType.expense) &
+                transactions.occurredAt.isBiggerOrEqualValue(since) &
+                categories.archived.equals(false),
+          )
+          ..groupBy([categories.id])
+          ..orderBy([OrderingTerm.desc(uses), OrderingTerm.desc(lastUsed)])
+          ..limit(limit);
+
+    final rows = await query.get();
+    return rows
+        .map(
+          (row) => CategoryUse(
+            categoryId: row.read(categories.id)!,
+            categoryName: row.read(categories.name)!,
+            categoryColor: row.read(categories.color)!,
+            uses: row.read(uses) ?? 0,
+          ),
+        )
+        .toList();
+  }
+
   /// Sum of all expense transactions in [year]-[month].
   Future<int> totalSpentForMonth(int year, int month) =>
       _totalForMonth(year, month, TransactionType.expense);
