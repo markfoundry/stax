@@ -150,6 +150,54 @@ void main() {
       );
     });
 
+    test('a date-only bill is reminded at 9 AM, not at midnight', () async {
+      final notifications = RecordingNotificationService();
+      await const BillReminderService().scheduleAll(
+        rules: [_rule(1, nextRunAt: DateTime(2027, 2, 20))],
+        leadDays: 1,
+        notifications: notifications,
+      );
+      expect(
+        notifications.scheduled.single.scheduledAt,
+        DateTime(2027, 2, 19, 9),
+      );
+    });
+
+    test('a 9 AM slot that already passed schedules nothing', () async {
+      appNow = () => DateTime(2027, 2, 19, 10);
+      final notifications = RecordingNotificationService();
+      await const BillReminderService().scheduleAll(
+        rules: [_rule(1, nextRunAt: DateTime(2027, 2, 20))],
+        leadDays: 1,
+        notifications: notifications,
+      );
+      expect(notifications.scheduled, isEmpty);
+    });
+
+    test('a rule resumed past its end date gets no reminder', () async {
+      final notifications = RecordingNotificationService();
+      final ended = RecurringRule(
+        id: 1,
+        amountPaise: 50000,
+        type: TransactionType.expense,
+        categoryId: 1,
+        accountId: null,
+        payee: 'Gym',
+        note: null,
+        frequency: RecurringFrequency.monthly,
+        interval: 1,
+        nextRunAt: DateTime(2027, 3, 15),
+        endAt: DateTime(2027, 2, 15),
+        active: true,
+      );
+      await const BillReminderService().scheduleAll(
+        rules: [ended],
+        leadDays: 1,
+        notifications: notifications,
+      );
+      expect(notifications.scheduled, isEmpty);
+    });
+
     test(
       'a paid bill is rescheduled for its next date, not left on the old one',
       () async {

@@ -103,7 +103,12 @@ class BillReminderService {
   ) async {
     final id = _idFor(rule.id);
     final fireAt = _fireAt(rule.nextRunAt, leadDays);
-    final billable = rule.active && rule.type == TransactionType.expense;
+    final endAt = rule.endAt;
+    // A rule resumed past its end date stays on but will never post again.
+    final billable =
+        rule.active &&
+        rule.type == TransactionType.expense &&
+        (endAt == null || !rule.nextRunAt.isAfter(endAt));
 
     if (!billable || !fireAt.isAfter(appNow())) {
       await notifications.cancel(id);
