@@ -114,6 +114,11 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
     debit(50000, 'cafe coffee day', '5678'),
   ),
   (
+    'VM-AXISBK',
+    'Spent Card no. XX8899 INR 2,450.00 08-11-26 11:15:30 SWIGGY INSTAMART Avl Lmt INR 1,00,000.00. SMS BLOCK 8899 to 5676766 if not you',
+    debit(245000, null, '8899'),
+  ),
+  (
     'AX-AXISBK',
     'INR 62,500.00 credited to A/c no. XX5678 on 01-11-26 by NEFT-GLOBEX PAYROLL. Avl Bal INR 70,000.00',
     credit(6250000, anyMerchant, '5678'),

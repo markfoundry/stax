@@ -176,7 +176,7 @@ final _vpa = _ci(
 final _info = _ci(r'info\s*:?\s*([^\n]+?)(?:\.\s|\.$|$)');
 const _stop =
     r'(?=\s+(?:on|dated|using|via|for|txn|avl|upi|from|has|is|was|to|and|'
-    r'with|credited|debited|towards|thru|through)\b|\s+ref|\s*\(|\.\s|\.$|'
+    r'with|credited|debited|towards|thru|through|if)\b|\s+ref|\s*\(|\.\s|\.$|'
     r',|;|$)';
 const _notSelf =
     r'(?!your\b|a/c|ac\b|acct\b|account\b|card\b|vpa\b|'
