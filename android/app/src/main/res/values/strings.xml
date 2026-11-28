@@ -13,6 +13,8 @@
     <string name="widget_spend_trend_description">A sparkline of this month\'s daily spend, vs last month.</string>
     <string name="widget_spend_trend_compact_label">Stax – Spend Trend (compact)</string>
     <string name="widget_spend_trend_compact_description">A compact sparkline of this month\'s daily spend.</string>
+    <string name="widget_quick_add_label">Stax – Quick add</string>
+    <string name="widget_quick_add_description">Add an expense or income in one tap, or start from a favourite category.</string>
 
     <!-- Shared static chrome (not pushed by HomeWidgetService - never
          changes, so there's nothing to sync). -->
@@ -20,17 +22,36 @@
     <string name="widget_dot_separator">" \u00B7 "</string>
     <string name="widget_this_month_spent_label">Spent</string>
     <string name="widget_spend_trend_month_label">This month</string>
+    <string name="widget_budget_word">Budget</string>
+    <string name="widget_month_default">This month</string>
+    <string name="widget_vs_last_month">" vs last month"</string>
+    <string name="widget_add_pill">+ Add</string>
+    <string name="widget_add_description">Add a spend</string>
+    <string name="widget_over_budget">Over budget</string>
+    <string name="widget_quick_add_expense">+ Expense</string>
+    <string name="widget_quick_add_income">+ Income</string>
+    <string name="widget_quick_add_expense_plain">Expense</string>
+    <string name="widget_quick_add_income_plain">Income</string>
+    <string name="widget_quick_add_expense_description">Add an expense</string>
+    <string name="widget_quick_add_income_description">Add income</string>
+
+    <!-- Shown once the pushed numbers belong to an earlier month: no spent
+         figure, only what is still true (the budget carries forward). -->
+    <string name="widget_stale_update">Open Stax to update</string>
+    <string name="widget_stale_open">Open Stax</string>
+    <string name="widget_stale_to_update">to update</string>
+    <string name="widget_stale_budget_label">%1$s budget</string>
 
     <!-- Static defaults baked into the layouts themselves: shown in the
          widget-picker preview (android:previewLayout) and, briefly, before
          HomeWidgetService's first push ever lands. Kept in sync with the
          Kotlin AppWidgetProviders' SharedPreferences fallback defaults. -->
-    <string name="widget_this_month_default_spent">₹0</string>
-    <string name="widget_this_month_default_budget_note">No budget set</string>
-    <string name="widget_this_month_default_left">Open Stax to sync</string>
-    <string name="widget_budget_default_percent">—</string>
-    <string name="widget_budget_default_left_compact">No data</string>
-    <string name="widget_spend_trend_default_amount">₹0 spent this month</string>
-    <string name="widget_spend_trend_default_amount_short">₹0</string>
-    <string name="widget_spend_trend_default_delta">—</string>
+    <string name="widget_this_month_default_spent">₹12,480</string>
+    <string name="widget_this_month_default_budget_note">41% of ₹30,000</string>
+    <string name="widget_this_month_default_left">₹17,520 left</string>
+    <string name="widget_budget_default_percent">41%</string>
+    <string name="widget_budget_default_left_compact">₹17.5k left</string>
+    <string name="widget_spend_trend_default_amount">₹12,480 spent this month</string>
+    <string name="widget_spend_trend_default_amount_short">₹12,480</string>
+    <string name="widget_spend_trend_default_delta">↑8%</string>
 </resources>

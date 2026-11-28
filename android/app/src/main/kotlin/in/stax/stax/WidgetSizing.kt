@@ -192,12 +192,14 @@ object WidgetSizing {
         val pillPadV: Float,
         val pillPadH: Float,
         val chipText: Float,
+        val chipPadV: Float,
         val chips: Int,
         val showPlus: Boolean,
     )
 
     const val QUICK_GAP = 6f
-    private const val CHIP_MIN_WIDTH = 50f
+    private const val CHIP_MIN_WIDTH = 76f
+    private const val PILL_MIN_PAD = 4f
 
     fun quickAdd(box: Box, ratio: Float, wanted: Int, em: Em): QuickAddPlan {
         val m = Metrics(box, ratio)
@@ -205,25 +207,33 @@ object WidgetSizing {
         val room = m.h - 2 * pad
         val inner = m.w - 2 * pad
         var pillText = clamp(0.27f * room, m.abs(11f), m.abs(13f))
-        fun pillsWidth(text: Float, plus: Boolean): Float {
+        fun labelsWidth(text: Float, plus: Boolean): Float {
             val expense = if (plus) "+ Expense" else "Expense"
             val income = if (plus) "+ Income" else "Income"
-            val chrome = 2 * text * 0.8f
-            return (em.of(expense) + em.of(income)) * text * SLACK + 2 * chrome + QUICK_GAP
+            return (em.of(expense) + em.of(income)) * text * SLACK
         }
+        fun fitsTight(text: Float, plus: Boolean) =
+            labelsWidth(text, plus) + 4 * PILL_MIN_PAD + QUICK_GAP <= inner
         var showPlus = true
-        if (pillsWidth(pillText, true) > inner) {
-            pillText = max(m.abs(11f), pillText * inner / pillsWidth(pillText, true))
-            if (pillsWidth(pillText, true) > inner) showPlus = false
+        if (!fitsTight(pillText, true)) {
+            val room2 = inner - 4 * PILL_MIN_PAD - QUICK_GAP
+            pillText = max(m.abs(11f), pillText * room2 / labelsWidth(pillText, true))
+            if (!fitsTight(pillText, true)) showPlus = false
         }
-        val left = inner - pillsWidth(pillText, showPlus) - QUICK_GAP
+        val roomy = labelsWidth(pillText, showPlus) + 4 * 0.8f * pillText + QUICK_GAP
+        val left = inner - roomy
         val chips = clamp(floor(left / (m.abs(CHIP_MIN_WIDTH) + QUICK_GAP)), 0f, wanted.toFloat()).toInt()
+        val padH = if (chips > 0) 0.8f * pillText
+        else clamp((inner - QUICK_GAP - labelsWidth(pillText, showPlus)) / 4, PILL_MIN_PAD, 0.8f * pillText)
+        val pillPadV = 0.5f * pillText
+        val chipText = clamp(0.26f * room, m.abs(11f), m.abs(13f))
         return QuickAddPlan(
             pad = pad,
             pillText = pillText,
-            pillPadV = 0.5f * pillText,
-            pillPadH = 0.8f * pillText,
-            chipText = clamp(0.26f * room, m.abs(11f), m.abs(13f)),
+            pillPadV = pillPadV,
+            pillPadH = padH,
+            chipText = chipText,
+            chipPadV = max(0f, (LINE * pillText + 2 * pillPadV - LINE * chipText) / 2),
             chips = chips,
             showPlus = showPlus,
         )

@@ -64,14 +64,18 @@
             </intent-filter>
         </activity>
 
-        <!-- Home-screen widgets - see lib/services/home_widget_service.dart
+        <!-- Home-screen widgets - see lib/services/home_widget_service_io.dart
              for what pushes their data, and each *WidgetProvider.kt class
-             for how it's rendered. -->
+             for how it's rendered. TIME_SET and TIMEZONE_CHANGED are exempt
+             from the implicit-broadcast limits, so a manifest receiver gets
+             them; they re-bind the widgets against the new clock. -->
         <receiver android:name=".ThisMonthWidgetProvider"
             android:exported="true"
             android:label="@string/widget_this_month_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -82,6 +86,8 @@
             android:label="@string/widget_this_month_compact_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -92,6 +98,8 @@
             android:label="@string/widget_budget_compact_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -102,6 +110,8 @@
             android:label="@string/widget_budget_compact_square_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -112,6 +122,8 @@
             android:label="@string/widget_spend_trend_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -122,12 +134,13 @@
             android:label="@string/widget_spend_trend_compact_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/spend_trend_compact_widget_info"/>
         </receiver>
-
         <!-- SMS auto-capture: only the system (BROADCAST_SMS) can deliver here;
              inert until the opt-in flag is on. -->
         <receiver android:name=".sms.SmsCaptureReceiver"

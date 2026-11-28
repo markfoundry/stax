@@ -90,14 +90,24 @@ class WidgetSizingTest {
 
     @Test
     fun quickAddKeepsPillsAndFitsChipsByWidth() {
-        val wide = WidgetSizing.quickAdd(Box(400f, 58f), 1f, 3, em)
+        val wide = WidgetSizing.quickAdd(Box(480f, 58f), 1f, 3, em)
         assertEquals(3, wide.chips)
         assertTrue(wide.showPlus)
-        val narrow = WidgetSizing.quickAdd(Box(110f, 40f), 1f, 3, em)
-        assertEquals(0, narrow.chips)
-        assertTrue(narrow.pillText >= 11f)
-        val few = WidgetSizing.quickAdd(Box(400f, 58f), 1f, 1, em)
+        val typical = WidgetSizing.quickAdd(Box(330f, 58f), 1f, 3, em)
+        assertTrue("chips ${typical.chips}", typical.chips in 1..2)
+        val few = WidgetSizing.quickAdd(Box(480f, 58f), 1f, 1, em)
         assertEquals(1, few.chips)
+    }
+
+    @Test
+    fun quickAddPillsFitTheNarrowestStrip() {
+        val box = Box(130f, 40f)
+        val p = WidgetSizing.quickAdd(box, 1f, 3, em)
+        assertEquals(0, p.chips)
+        assertTrue(p.pillText >= 11f)
+        val labels = (em.of("Expense") + em.of("Income")) * p.pillText * WidgetSizing.SLACK
+        val inner = box.w - 2 * p.pad
+        assertTrue("need ${labels + 4 * p.pillPadH} of $inner", labels + 4 * p.pillPadH + WidgetSizing.QUICK_GAP <= inner + 0.5f)
     }
 
     @Test
