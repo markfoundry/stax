@@ -20,7 +20,7 @@ phone. No account, no cloud, minimal permissions.
 - Analytics: monthly trends, category breakdown, spending vs income
 - Recurring entries
 - CSV import / export and backup
-- Home-screen widgets (this month, budget, spend trend)
+- Home-screen widgets (this month, budget, spend trend, quick add)
 - Share a payment receipt or text into Stax to log it
 - Opt-in auto-capture of bank SMS into a To review inbox
 - Multiple currencies, dark / light theme, first-run onboarding
