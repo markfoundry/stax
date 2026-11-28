@@ -18,6 +18,7 @@ phone. No account, no cloud, minimal permissions.
 - Fast manual entry with categories, accounts, payee and notes
 - Budgets (overall and per category) with progress tracking
 - Analytics: monthly trends, category breakdown, spending vs income
+- Month by month: page Home, Insights and Budgets back to your first transaction (past months are read-only; the home-screen widgets always show this month)
 - Recurring entries
 - Full backup and restore (JSON, never includes SMS text), CSV import / export
 - Home-screen widgets (this month, budget, spend trend, quick add)

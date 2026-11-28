@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stax/data/local/enums.dart';
 import 'package:stax/ui/utils/currency.dart';
 import 'package:stax/ui/utils/formatters.dart';
 
@@ -55,6 +56,51 @@ void main() {
         formatSignedRupees(48000, isIncome: true, currency: _usd),
         '+\$480',
       );
+    });
+  });
+
+  group('formatSignedAmount', () {
+    test('an expense reads with a minus, income with a plus', () {
+      expect(formatSignedAmount(156000, TransactionType.expense), '−₹1,560');
+      expect(formatSignedAmount(9500000, TransactionType.income), '+₹95,000');
+    });
+
+    test('is exactly formatSignedRupees for the same kind', () {
+      for (final paise in [0, 5, 50, 48000, 123456789]) {
+        expect(
+          formatSignedAmount(paise, TransactionType.expense),
+          formatSignedRupees(paise, isIncome: false),
+        );
+        expect(
+          formatSignedAmount(paise, TransactionType.income),
+          formatSignedRupees(paise, isIncome: true),
+        );
+      }
+    });
+
+    test('the type decides the sign, never the stored value', () {
+      expect(formatSignedAmount(-48000, TransactionType.expense), '−₹480');
+      expect(formatSignedAmount(-48000, TransactionType.income), '+₹480');
+    });
+
+    test('keeps sub-unit amounts and follows the currency', () {
+      expect(formatSignedAmount(50, TransactionType.expense), '−₹0.50');
+      expect(
+        formatSignedAmount(123456, TransactionType.income, currency: _usd),
+        '+\$1,235',
+      );
+    });
+  });
+
+  group('formatMonthLabel', () {
+    test('drops the year inside the current year', () {
+      expect(formatMonthLabel(2026, 11, currentYear: 2026), 'November');
+      expect(formatMonthLabel(2026, 1, currentYear: 2026), 'January');
+    });
+
+    test('keeps the year for any other year', () {
+      expect(formatMonthLabel(2025, 12, currentYear: 2026), 'December 2025');
+      expect(formatMonthLabel(2024, 2, currentYear: 2026), 'February 2024');
     });
   });
 

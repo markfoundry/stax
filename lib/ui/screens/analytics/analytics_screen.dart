@@ -731,8 +731,9 @@ class _Card extends StatelessWidget {
   }
 }
 
-/// The Calendar view: a month heatmap with its own prev/next month nav,
-/// independent of the Charts view's month (which has no nav UI yet).
+/// The Calendar view: a month heatmap with its own prev/next month nav. It
+/// pages [selectedMonthProvider], so it moves the month Home, Budgets and
+/// the Charts view are showing too.
 class _CalendarSection extends ConsumerStatefulWidget {
   const _CalendarSection({super.key});
 
@@ -741,16 +742,10 @@ class _CalendarSection extends ConsumerStatefulWidget {
 }
 
 class _CalendarSectionState extends ConsumerState<_CalendarSection> {
-  /// Set once the user pages the calendar; until then it follows the
-  /// current month, rollovers included.
-  MonthKey? _picked;
+  MonthKey get _month => ref.read(selectedMonthProvider);
 
-  MonthKey get _month => _picked ?? ref.read(selectedMonthProvider);
-
-  void _shiftMonth(int delta) {
-    final shifted = DateTime(_month.year, _month.month + delta);
-    setState(() => _picked = (year: shifted.year, month: shifted.month));
-  }
+  void _shiftMonth(int delta) =>
+      ref.read(selectedMonthProvider.notifier).shift(delta);
 
   void _openDay(int day) {
     final date = DateTime(_month.year, _month.month, day);
@@ -765,20 +760,21 @@ class _CalendarSectionState extends ConsumerState<_CalendarSection> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    ref.watch(selectedMonthProvider);
-    final dailyAsync = ref.watch(dailySpendForMonthProvider(_month));
-    final now = currentMonthKey();
-    // Spend data never exists for a month that hasn't happened yet.
-    final canGoForward =
-        _month.year < now.year ||
-        (_month.year == now.year && _month.month < now.month);
+    final month = ref.watch(selectedMonthProvider);
+    final dailyAsync = ref.watch(dailySpendForMonthProvider(month));
+    final bounds = ref.watch(monthBoundsProvider);
+    // Nothing before the first transaction, and no data for a month that
+    // hasn't happened yet.
+    final canGoBack = compareMonths(month, bounds.min) > 0;
+    final canGoForward = compareMonths(month, bounds.max) < 0;
 
     return _Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _MonthNavHeader(
-            month: _month,
+            month: month,
+            canGoBack: canGoBack,
             canGoForward: canGoForward,
             onPrev: () => _shiftMonth(-1),
             onNext: () => _shiftMonth(1),
@@ -799,8 +795,8 @@ class _CalendarSectionState extends ConsumerState<_CalendarSection> {
               ),
             ),
             data: (daily) => CalendarHeatmap(
-              year: _month.year,
-              month: _month.month,
+              year: month.year,
+              month: month.month,
               dailySpendPaise: daily,
               currency: ref.watch(activeCurrencyProvider),
               onDayTap: _openDay,
@@ -814,12 +810,14 @@ class _CalendarSectionState extends ConsumerState<_CalendarSection> {
 
 class _MonthNavHeader extends StatelessWidget {
   final MonthKey month;
+  final bool canGoBack;
   final bool canGoForward;
   final VoidCallback onPrev;
   final VoidCallback onNext;
 
   const _MonthNavHeader({
     required this.month,
+    required this.canGoBack,
     required this.canGoForward,
     required this.onPrev,
     required this.onNext,
@@ -835,7 +833,7 @@ class _MonthNavHeader extends StatelessWidget {
           key: const ValueKey('heatmap-nav-prev'),
           icon: Icons.chevron_left,
           label: 'Previous month',
-          onTap: onPrev,
+          onTap: canGoBack ? onPrev : null,
         ),
         Text(
           '${monthFullName(month.month)} ${month.year}',

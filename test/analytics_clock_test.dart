@@ -124,10 +124,11 @@ void main() {
     await drain(tester);
   });
 
-  testWidgets('a month the user paged to stays put through a rollover', (
+  testWidgets('a month the user paged to resets at the rollover', (
     tester,
   ) async {
     appNow = () => DateTime(2026, 11, 30, 23, 59, 50);
+    await spend(100, DateTime(2026, 10, 2));
     await spend(100, DateTime(2026, 11, 2));
     await pump(tester);
     await tester.tap(find.text('Calendar'));
@@ -139,6 +140,32 @@ void main() {
     expect(find.text('October 2026'), findsOneWidget);
 
     appNow = () => DateTime(2026, 12, 1, 0, 0, 5);
+    ProviderScope.containerOf(
+      tester.element(find.byType(AnalyticsScreen)),
+    ).read(currentMonthProvider.notifier).syncToNow();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('December 2026'), findsOneWidget);
+    expect(find.text('October 2026'), findsNothing);
+    await drain(tester);
+  });
+
+  testWidgets('a resume inside the month keeps the month the user paged to', (
+    tester,
+  ) async {
+    appNow = () => DateTime(2026, 11, 20, 9);
+    await spend(100, DateTime(2026, 10, 2));
+    await pump(tester);
+    await tester.tap(find.text('Calendar'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const ValueKey('heatmap-nav-prev')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('October 2026'), findsOneWidget);
+
+    appNow = () => DateTime(2026, 11, 21, 8);
     ProviderScope.containerOf(
       tester.element(find.byType(AnalyticsScreen)),
     ).read(currentMonthProvider.notifier).syncToNow();

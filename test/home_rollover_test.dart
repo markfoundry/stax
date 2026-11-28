@@ -95,10 +95,10 @@ void main() {
     await budget(3000000, DateTime(2026, 11));
     await spend(1000000, DateTime(2026, 11, 3));
     final c = await pumpHome(tester);
-    expect(find.textContaining('a day for 16 days'), findsOneWidget);
+    expect(find.textContaining('/day for 16 days left'), findsOneWidget);
 
     await clockMoves(tester, c, DateTime(2026, 11, 16));
-    expect(find.textContaining('a day for 15 days'), findsOneWidget);
+    expect(find.textContaining('/day for 15 days left'), findsOneWidget);
     await drain(tester);
   });
 
@@ -108,7 +108,7 @@ void main() {
     await spend(1000000, DateTime(2026, 11, 3));
     await pumpHome(tester);
     expect(find.text(formatRupees(2000000)), findsWidgets);
-    expect(find.textContaining('a day for 1 day'), findsOneWidget);
+    expect(find.textContaining('/day for 1 day left'), findsOneWidget);
     await drain(tester);
   });
 
@@ -125,7 +125,7 @@ void main() {
     expect(find.text('December'), findsOneWidget);
     // Full cap, nothing spent yet, 31 days to spread it over.
     expect(find.text(formatRupees(3000000)), findsWidgets);
-    expect(find.textContaining('a day for 31 days'), findsOneWidget);
+    expect(find.textContaining('/day for 31 days left'), findsOneWidget);
     await drain(tester);
   });
 
@@ -148,7 +148,7 @@ void main() {
       await spend(1200000, DateTime(2026, 11, 20));
       await pumpHome(tester);
       expect(find.text('Budget used up'), findsOneWidget);
-      expect(find.textContaining('a day for'), findsNothing);
+      expect(find.textContaining('/day for'), findsNothing);
       await drain(tester);
     },
   );

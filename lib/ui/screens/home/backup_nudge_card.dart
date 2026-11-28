@@ -28,8 +28,9 @@ class BackupNudgeCard extends ConsumerWidget {
     if (!show) return const SizedBox.shrink();
 
     final colors = context.colors;
+    // Sits below the hero card, so the gap goes above it.
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(top: 12),
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 12, 10, 8),
         decoration: BoxDecoration(
