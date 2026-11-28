@@ -25,6 +25,11 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
   ),
   (
     'VM-HDFCBK',
+    'Available balance in A/c XX1234 is Rs 10,000.00. Rs 500.00 debited from A/c XX1234 at CITY CAFE on 08-11-26.',
+    debit(50000, 'city cafe', '1234'),
+  ),
+  (
+    'VM-HDFCBK',
     'Statement for your HDFC Bank Credit Card ending 4321 is generated. Total Amount Due Rs.12,345.00, Minimum Amount Due Rs.617.00. Pay by 28-11-26.',
     null,
   ),

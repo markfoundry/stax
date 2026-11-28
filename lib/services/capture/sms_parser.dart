@@ -138,9 +138,12 @@ final _amount = _ci(
   r'(?:\brs\.?|\binr|\u20b9|(?:debited|credited) by)\s*'
   r'([\d,]{0,14}\d(?!\d)(?:\.\d{1,2})?)',
 );
-final _balanceLead = _ci(
-  r'(bal|balance|avl|available|limit|lmt|outstanding)(\s+is)?\W*$',
+final _balanceWord = _ci(
+  r'\b(?:bal|balance|avl|avail\w*|limit|lmt|outstanding)\b',
 );
+
+/// A sentence end: a period after a letter or digit, then a space.
+final _sentenceEnd = RegExp(r'[A-Za-z0-9)]\.\s|;');
 
 final _account = _ci(
   r'(?:a/c|\bac\b|acct|account|card)(?:\s*no\.?)?(?:\s*ending(?:\s*with)?)?'
@@ -214,14 +217,26 @@ ParsedCapture? parseSms(RawSms sms) {
 
 int? _extractAmount(String body) {
   for (final m in _amount.allMatches(body)) {
-    final lead = body.substring(m.start < 24 ? 0 : m.start - 24, m.start);
-    if (_balanceLead.hasMatch(lead)) continue;
+    if (_isBalanceFigure(body, m.start)) continue;
     final value = double.tryParse(m.group(1)!.replaceAll(',', ''));
     // A spoofed huge amount would overflow paise or SUM(); reject the SMS.
     if (value == null || !value.isFinite || value >= _maxRupees) return null;
     return (value * 100).round();
   }
   return null;
+}
+
+/// True when a balance or limit word sits earlier in the same sentence, as
+/// in "Available balance in A/c XX1234 is Rs 10,000.00".
+bool _isBalanceFigure(String body, int amountStart) {
+  final lead = body.substring(
+    amountStart < 60 ? 0 : amountStart - 60,
+    amountStart,
+  );
+  final sentence = lead.substring(
+    _sentenceEnd.allMatches(lead).lastOrNull?.end ?? 0,
+  );
+  return _balanceWord.hasMatch(sentence);
 }
 
 const _maxRupees = 1e9;
