@@ -9,6 +9,7 @@ import 'package:stax/utils/money_parse.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
+import '../../../utils/clock.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
 import '../../theme/motion.dart';
@@ -319,7 +320,7 @@ class _OverallBudgetContent extends StatelessWidget {
     final progress = (spent / budgetAmount).clamp(0.0, 1.0);
     final isOver = overall.isOverBudget;
 
-    final now = DateTime.now();
+    final now = appNow();
     final isCurrentMonth = month.year == now.year && month.month == now.month;
     final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
     final daysLeft = isCurrentMonth ? (daysInMonth - now.day + 1) : daysInMonth;

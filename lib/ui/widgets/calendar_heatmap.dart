@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../utils/clock.dart';
 import '../theme/app_theme.dart';
 import 'pressable_scale.dart';
 
@@ -44,7 +45,7 @@ class CalendarHeatmap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final now = today ?? DateTime.now();
+    final now = today ?? appNow();
     final isCurrentMonth = now.year == year && now.month == month;
     // Monday-first, matching formatters.dart's weekday order.
     final leadingBlanks = DateTime(year, month, 1).weekday - 1;

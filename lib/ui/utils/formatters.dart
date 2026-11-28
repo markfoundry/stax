@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../utils/clock.dart';
 import 'currency.dart';
 
 const _weekdaysShort = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -158,7 +159,7 @@ String formatDayHeader(DateTime date) {
 /// Relative timestamp for Home's recent-activity row: time-of-day for
 /// today, "Yesterday" for the prior calendar day, else a short date.
 String formatRelativeTime(DateTime dt, {DateTime? now}) {
-  final today = now ?? DateTime.now();
+  final today = now ?? appNow();
   if (_isSameDay(dt, today)) return formatTimeOfDay(dt);
   return formatDayLabel(dt, now: today);
 }
@@ -167,7 +168,7 @@ String formatRelativeTime(DateTime dt, {DateTime? now}) {
 /// used by the Add screen's date row ("Today, 7:40 PM") alongside
 /// [formatTimeOfDay].
 String formatDayLabel(DateTime dt, {DateTime? now}) {
-  final today = now ?? DateTime.now();
+  final today = now ?? appNow();
   if (_isSameDay(dt, today)) return 'Today';
 
   final yesterday = today.subtract(const Duration(days: 1));
