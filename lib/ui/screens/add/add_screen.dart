@@ -78,6 +78,9 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   int? _selectedAccountId;
   DateTime _occurredAt = DateTime.now();
   bool _saving = false;
+  // Plain flag, set before the confirm dialog's await: two taps in one frame
+  // would otherwise open two dialogs, and a double confirm pops twice.
+  bool _confirmingDelete = false;
   bool _saved = false;
   bool _accountTouched = false;
   Set<int> _selectedTagIds = {};
@@ -375,13 +378,15 @@ class _AddScreenState extends ConsumerState<AddScreen> {
 
   Future<void> _delete() async {
     final editing = widget.editing;
-    if (editing == null) return;
+    if (editing == null || _confirmingDelete) return;
+    _confirmingDelete = true;
     final confirmed = await showConfirmDialog(
       context,
       title: 'Delete this entry?',
       message:
           'This transaction will be permanently removed. This cannot be undone.',
     );
+    _confirmingDelete = false;
     if (!confirmed || !mounted) return;
 
     setState(() => _saving = true);

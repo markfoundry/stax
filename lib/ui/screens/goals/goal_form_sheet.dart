@@ -36,6 +36,9 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
   late Color _color;
   bool _colorInitialized = false;
   bool _saving = false;
+  // Plain flag, set before the confirm dialog's await: two taps in one frame
+  // would otherwise open two dialogs, and a double confirm pops twice.
+  bool _confirmingDelete = false;
 
   bool get _isEditing => widget.editing != null;
 
@@ -135,13 +138,15 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
 
   Future<void> _delete() async {
     final editing = widget.editing;
-    if (editing == null) return;
+    if (editing == null || _confirmingDelete) return;
 
+    _confirmingDelete = true;
     final confirmed = await showConfirmDialog(
       context,
       title: 'Delete this goal?',
       message: 'This cannot be undone.',
     );
+    _confirmingDelete = false;
     if (!confirmed || !mounted) return;
 
     setState(() => _saving = true);

@@ -39,6 +39,9 @@ class _RecurringFormSheetState extends ConsumerState<RecurringFormSheet> {
   DateTime? _endAt;
   bool _active = true;
   bool _saving = false;
+  // Plain flag, set before the confirm dialog's await: two taps in one frame
+  // would otherwise open two dialogs, and a double confirm pops twice.
+  bool _confirmingDelete = false;
 
   bool get _isEditing => widget.editing != null;
 
@@ -172,12 +175,14 @@ class _RecurringFormSheetState extends ConsumerState<RecurringFormSheet> {
 
   Future<void> _delete() async {
     final editing = widget.editing;
-    if (editing == null) return;
+    if (editing == null || _confirmingDelete) return;
+    _confirmingDelete = true;
     final confirmed = await showConfirmDialog(
       context,
       title: recurringDeleteConfirmTitle,
       message: recurringDeleteConfirmMessage,
     );
+    _confirmingDelete = false;
     if (!confirmed || !mounted) return;
 
     setState(() => _saving = true);

@@ -7,6 +7,12 @@ import 'package:flutter/material.dart';
 /// [PopScope] vetoes. A bottom sheet's swipe-down pops directly instead, and
 /// `enableDrag` is fixed when the sheet opens, so while blocked a no-op
 /// vertical drag recognizer claims the gesture before the sheet's own.
+///
+/// Not covered: with `showDragHandle` the handle strip is drawn by the sheet
+/// itself, outside this widget, and a swipe on it (or its "dismiss" semantic
+/// action) still closes the sheet. That is safe here: each save is one
+/// atomic write that lands whole, and the callers' `mounted` checks keep the
+/// tail of the save off the closed route.
 class CloseGuard extends StatelessWidget {
   final bool blocked;
   final Widget child;
