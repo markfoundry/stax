@@ -1,10 +1,46 @@
 # Changelog
 
-## Unreleased
+## 1.3.0+4 - 2026-11-28
 
-Logic fixes from a month-rollover and money audit. No schema change.
+Backup restore, subscription suggestions, a Quick add widget, widget fixes for Samsung phones,
+a month-rollover and money audit, and the leftovers from the 08-16 audit. No schema change.
+
+### Added
+- Restore from a backup (Settings > Data > Backup & restore). The file is checked before anything changes, you
+  confirm what it holds, and your current data is saved as a safety copy first (the two newest
+  are kept). The swap is one transaction: if it fails, nothing on the phone changes. Backups now
+  carry tags, goals, settings, merchant rules and capture links, and never include SMS text.
+- Home nudges you to back up when you have not in a while.
+- Suggested subscriptions: repeating charges from the same merchant show up in Settings and as a
+  row on Home, each with Add as recurring or Not a subscription.
+- Frequent categories: the Add screen shows chips for the categories you use most.
+- Quick add widget (4x1): Expense and Income buttons plus chips for your most-used categories,
+  opening Add with the kind and category already set.
+- Home-screen widgets update after any change, in any month, and on resume and at midnight.
+
+### Changed
+- Widgets size their text from the space they really get, so the This month, Budget and Spend
+  trend widgets read properly on Samsung One UI and with a small system font. A widget whose
+  data is from an earlier month says so ("Open Stax to update") instead of showing a stale
+  amount. The 2x2 widgets show over-budget in the alert colour.
+- Category, tag and account names are unique ignoring case. Money under one unit shows its
+  paise (₹0.50, not ₹1).
+- Release build: R8 keep rules for notifications, home widgets and SMS capture.
 
 ### Fixed
+- SMS capture: a bank message that says only "debited by 250" (no Rs or rupee sign) was dropped
+  before it was read.
+- Receipt text pasted or shared in bulk no longer freezes the parser; huge digit runs no longer
+  throw.
+- Savings goals cannot go below zero. Deleting a transaction by swipe says so and puts the row
+  back if the delete fails. Save and delete buttons ignore a second tap.
+- The temporary "shared text" snackbar that showed in release builds is gone.
+- Small things: 48dp tap targets on colour and icon pickers and the Insights month buttons,
+  spoken labels on the calendar heatmap, long profile names, the AED symbol in the currency
+  picker, the nearest swatch shown when a saved colour left the palette, and web no longer
+  offers notification switches it cannot honour.
+
+#### Month-rollover and money audit
 - Recurring entries: two triggers landing together (open, resume, midnight) no longer post the
   same occurrence twice. Switching a paused rule back on skips the paused months instead of
   back-posting them. Editing a rule on a short month no longer drops its "31st" anchor.
