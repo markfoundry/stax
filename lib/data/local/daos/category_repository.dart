@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../app_database.dart';
+import '../enums.dart';
 import '../models/query_results.dart';
 import '../tables.dart';
 
@@ -24,6 +25,61 @@ class CategoryRepository extends DatabaseAccessor<AppDatabase>
   Stream<List<Category>> watchAll() =>
       (select(categories)..orderBy([(c) => OrderingTerm.asc(c.sortOrder)]))
           .watch();
+
+  /// Window the Add screen's "Frequent" row counts transactions over.
+  static const frequentWindow = Duration(days: 30);
+
+  /// Up to [limit] live categories usable for [type], most used first.
+  ///
+  /// "Used" is the number of [type] transactions in the [frequentWindow]
+  /// before [now]; ties go to the most recent use, then the name. Archived
+  /// categories and ones of the wrong kind never appear. Empty when there is
+  /// no history. Read-only.
+  Stream<List<Category>> watchFrequentCategories(
+    TransactionType type, {
+    required DateTime now,
+    int limit = 3,
+  }) {
+    final uses = transactions.id.count();
+    final lastUsed = transactions.occurredAt.max();
+    final kindForType = type == TransactionType.expense
+        ? CategoryKind.expense
+        : CategoryKind.income;
+
+    final query = select(categories).join([
+      innerJoin(transactions, transactions.categoryId.equalsExp(categories.id)),
+    ])
+      ..addColumns([uses, lastUsed])
+      ..where(
+        categories.archived.equals(false) &
+            categories.kind.isInValues([kindForType, CategoryKind.both]) &
+            transactions.type.equalsValue(type) &
+            transactions.occurredAt.isBiggerOrEqualValue(
+              now.subtract(frequentWindow),
+            ),
+      )
+      ..groupBy([categories.id]);
+
+    return query.watch().map((rows) {
+      final ranked = [
+        for (final row in rows)
+          (
+            category: row.readTable(categories),
+            uses: row.read(uses) ?? 0,
+            lastUsed: row.read(lastUsed),
+          ),
+      ]..sort((a, b) {
+          if (a.uses != b.uses) return b.uses.compareTo(a.uses);
+          final byRecency = (b.lastUsed ?? DateTime.fromMillisecondsSinceEpoch(0))
+              .compareTo(a.lastUsed ?? DateTime.fromMillisecondsSinceEpoch(0));
+          if (byRecency != 0) return byRecency;
+          return a.category.name.toLowerCase().compareTo(
+            b.category.name.toLowerCase(),
+          );
+        });
+      return [for (final entry in ranked.take(limit)) entry.category];
+    });
+  }
 
   Future<int> updateCategory(int id, CategoriesCompanion entry) =>
       (update(categories)..where((c) => c.id.equals(id))).write(entry);

@@ -12,6 +12,7 @@ import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/pressable_scale.dart';
 import 'recurring_form_sheet.dart';
+import 'suggested_subscriptions_section.dart';
 
 /// Recurring entries: browse, add, edit and delete [RecurringRule]
 /// templates, reached from Settings. Add/edit both go through
@@ -86,6 +87,7 @@ class _RecurringEntriesScreenState
             return ListView(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
               children: [
+                const SuggestedSubscriptionsSection(),
                 if (rules.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 32),
