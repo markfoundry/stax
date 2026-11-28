@@ -106,9 +106,10 @@ void main() {
         (w.key! as ValueKey<String>).value.startsWith('add-payee-suggestion-'),
   );
 
-  /// Scrolls the form until [finder] shows, and lets the scroll finish: a
-  /// list ignores taps while it is still moving.
+  /// Scrolls the form until [finder] shows, if it does not already, and lets
+  /// the scroll finish: a list ignores taps while it is still moving.
   Future<void> reveal(WidgetTester tester, Finder finder) async {
+    if (finder.hitTestable().evaluate().isNotEmpty) return;
     await tester.ensureVisible(finder);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -327,7 +328,10 @@ void main() {
       // The keyboard stays: still typing in the payee field.
       expect(find.byKey(const ValueKey('add-save-btn')), findsOneWidget);
 
-      await tester.enterText(find.byType(TextField).first, '250');
+      await tester.enterText(
+        find.byKey(const ValueKey('add-amount-field')),
+        '250',
+      );
       await tester.tap(find.byKey(const ValueKey('add-save-btn')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -478,7 +482,10 @@ void main() {
       await seedHistory();
       await pumpAdd(tester);
       await pickCategoryChip(tester, 'Shopping');
-      await tester.enterText(find.byType(TextField).first, '99');
+      await tester.enterText(
+        find.byKey(const ValueKey('add-amount-field')),
+        '99',
+      );
       await tester.tap(
         find.byKey(const ValueKey('add-save-and-add-another-btn')),
       );

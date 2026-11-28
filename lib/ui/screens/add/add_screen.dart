@@ -674,6 +674,17 @@ class _AddScreenState extends ConsumerState<AddScreen> {
               ),
               child: Column(
                 children: [
+                  // First, so it stays in reach above the pad and the payee
+                  // suggestions fill the category and account in view below.
+                  _InlineField(
+                    icon: Icons.person_outline,
+                    label: 'Paid to',
+                    controller: _payeeController,
+                    focusNode: _payeeFocus,
+                    fieldKey: const ValueKey('add-payee-field'),
+                    hint: 'Add a name or place',
+                  ),
+                  Divider(height: 1, color: colors.line2),
                   _SettingsRow(
                     icon: Icons.calendar_today_outlined,
                     label: 'Date & time',
@@ -698,15 +709,6 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                         onTap: () => _pickAccount(accounts),
                       );
                     },
-                  ),
-                  Divider(height: 1, color: colors.line2),
-                  _InlineField(
-                    icon: Icons.person_outline,
-                    label: 'Paid to',
-                    controller: _payeeController,
-                    focusNode: _payeeFocus,
-                    fieldKey: const ValueKey('add-payee-field'),
-                    hint: 'Add a name or place',
                   ),
                   Divider(height: 1, color: colors.line2),
                   _InlineField(
@@ -979,6 +981,7 @@ class _AmountField extends StatelessWidget {
                       ),
                       child: IntrinsicWidth(
                         child: TextField(
+                          key: const ValueKey('add-amount-field'),
                           controller: controller,
                           focusNode: focusNode,
                           autofocus: autofocus,

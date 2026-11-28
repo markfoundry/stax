@@ -211,7 +211,10 @@ void main() {
     await seedHistory();
     await pumpAdd(tester);
 
-    await tester.enterText(find.byType(TextField).first, '120');
+    await tester.enterText(
+      find.byKey(const ValueKey('add-amount-field')),
+      '120',
+    );
     await tapChip(tester, chip('Food & Dining'));
     await tester.tap(find.byKey(const ValueKey('add-save-btn')));
     await tester.pump();
@@ -258,7 +261,10 @@ void main() {
     expect(checkOn('Bills'), findsNothing);
     expect(chipOrder(tester).first, 'Shopping');
 
-    await tester.enterText(find.byType(TextField).first, '10');
+    await tester.enterText(
+      find.byKey(const ValueKey('add-amount-field')),
+      '10',
+    );
     await tester.tap(find.byKey(const ValueKey('add-save-btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -274,7 +280,10 @@ void main() {
     await seedHistory();
     await pumpAdd(tester);
 
-    await tester.enterText(find.byType(TextField).first, '75');
+    await tester.enterText(
+      find.byKey(const ValueKey('add-amount-field')),
+      '75',
+    );
     await tapChip(tester, chip('Food & Dining'));
     await tester.tap(
       find.byKey(const ValueKey('add-save-and-add-another-btn')),
@@ -289,7 +298,10 @@ void main() {
     expect(checkOn('Food & Dining'), findsOneWidget);
     expect(chipOrder(tester).first, 'Food & Dining');
 
-    await tester.enterText(find.byType(TextField).first, '80');
+    await tester.enterText(
+      find.byKey(const ValueKey('add-amount-field')),
+      '80',
+    );
     await tester.tap(find.byKey(const ValueKey('add-save-btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

@@ -77,7 +77,7 @@ void main() {
 
   Finder key(String name) => find.byKey(ValueKey('add-pad-key-$name'));
   Finder saveKey() => find.byKey(const ValueKey('add-save-btn'));
-  Finder amountField() => find.byType(TextField).first;
+  Finder amountField() => find.byKey(const ValueKey('add-amount-field'));
   Finder payeeField() => find.byKey(const ValueKey('add-payee-field'));
   Finder caption() => find.byKey(const ValueKey('add-amount-caption'));
 
@@ -94,14 +94,16 @@ void main() {
     }
   }
 
-  /// The pad takes the lower part of a phone screen, so a field further down
-  /// the form is reached by scrolling the form, as a user would.
+  /// The pad takes the lower part of a phone screen, so a field that does not
+  /// show is reached by scrolling the form, as a user would.
   Future<void> tapScrolled(WidgetTester tester, Finder field) async {
-    await tester.ensureVisible(field);
-    await tester.pump();
-    await tester.pump(
-      const Duration(milliseconds: 300),
-    ); // a moving list ignores taps
+    if (field.hitTestable().evaluate().isEmpty) {
+      await tester.ensureVisible(field);
+      await tester.pump();
+      await tester.pump(
+        const Duration(milliseconds: 300),
+      ); // a moving list ignores taps
+    }
     await tester.tap(field);
     await tester.pump();
   }
@@ -469,7 +471,11 @@ void main() {
 
         expect(key('7'), findsNothing);
         expect(find.text('Save changes'), findsOneWidget);
+        await tester.drag(find.byType(ListView), const Offset(0, -1000));
+        await tester.pump();
         expect(find.text('Delete transaction'), findsOneWidget);
+        await tester.drag(find.byType(ListView), const Offset(0, 1000));
+        await tester.pump();
 
         await tester.tap(amountField());
         await tester.pump();

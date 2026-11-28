@@ -113,7 +113,10 @@ void main() {
   }
 
   Future<void> save(WidgetTester tester, String amount) async {
-    await tester.enterText(find.byType(TextField).first, amount);
+    await tester.enterText(
+      find.byKey(const ValueKey('add-amount-field')),
+      amount,
+    );
     await tester.tap(find.byKey(const ValueKey('add-save-btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
