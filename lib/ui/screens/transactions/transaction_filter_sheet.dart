@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:stax/data/local/app_database.dart';
+import 'package:stax/utils/money_parse.dart';
 
 import '../../theme/app_theme.dart';
+import '../../utils/formatters.dart';
 import 'transaction_filters.dart';
 
 /// Opens the advanced-filter bottom sheet seeded with [current], and returns
@@ -24,6 +27,20 @@ Future<TransactionFilters?> showTransactionFilterSheet(
       tags: tags,
     ),
   );
+}
+
+/// One amount field of the filter sheet, in paise. A blank field is valid and
+/// means no constraint; text that isn't an amount is invalid, so Apply can
+/// refuse it instead of silently dropping it. A zero minimum constrains
+/// nothing, so it reads as no minimum.
+({int? paise, bool valid}) parseFilterAmount(
+  String text, {
+  bool isMin = false,
+}) {
+  if (text.trim().isEmpty) return (paise: null, valid: true);
+  final paise = parseMoneyToMinorUnits(text);
+  if (paise == null) return (paise: null, valid: false);
+  return (paise: isMin && paise == 0 ? null : paise, valid: true);
 }
 
 class _FilterSheet extends StatefulWidget {
@@ -55,13 +72,11 @@ class _FilterSheetState extends State<_FilterSheet> {
     text: _rupeesText(widget.initial.maxAmountPaise),
   );
 
-  static String _rupeesText(int? paise) =>
-      paise == null ? '' : (paise ~/ 100).toString();
+  String? _minError;
+  String? _maxError;
 
-  static int? _paiseFrom(String text) {
-    final rupees = int.tryParse(text.trim());
-    return rupees == null ? null : rupees * 100;
-  }
+  static String _rupeesText(int? paise) =>
+      paise == null ? '' : formatAmountInput(paise);
 
   @override
   void dispose() {
@@ -78,6 +93,8 @@ class _FilterSheetState extends State<_FilterSheet> {
       _dateRange = null;
       _minController.clear();
       _maxController.clear();
+      _minError = null;
+      _maxError = null;
     });
   }
 
@@ -89,10 +106,25 @@ class _FilterSheetState extends State<_FilterSheet> {
       lastDate: DateTime(now.year + 1),
       initialDateRange: _dateRange,
     );
-    if (picked != null) setState(() => _dateRange = picked);
+    if (picked != null && mounted) setState(() => _dateRange = picked);
   }
 
   void _apply() {
+    final min = parseFilterAmount(_minController.text, isMin: true);
+    final max = parseFilterAmount(_maxController.text);
+    final minError = min.valid ? null : 'Enter an amount';
+    final maxError = max.valid
+        ? (min.paise != null && max.paise != null && max.paise! < min.paise!
+              ? 'Max is below min'
+              : null)
+        : 'Enter an amount';
+    if (minError != null || maxError != null) {
+      setState(() {
+        _minError = minError;
+        _maxError = maxError;
+      });
+      return;
+    }
     Navigator.of(context).pop(
       TransactionFilters(
         categoryIds: _categoryIds,
@@ -100,8 +132,8 @@ class _FilterSheetState extends State<_FilterSheet> {
         tagIds: _tagIds,
         type: widget.initial.type,
         dateRange: _dateRange,
-        minAmountPaise: _paiseFrom(_minController.text),
-        maxAmountPaise: _paiseFrom(_maxController.text),
+        minAmountPaise: min.paise,
+        maxAmountPaise: max.paise,
       ),
     );
   }
@@ -168,10 +200,18 @@ class _FilterSheetState extends State<_FilterSheet> {
                 children: [
                   Expanded(
                     child: TextField(
+                      key: const ValueKey('filter-min-field'),
                       controller: _minController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
+                      onChanged: (_) => setState(() => _minError = null),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(amountInputPattern),
+                      ],
+                      decoration: InputDecoration(
                         hintText: 'Min',
+                        errorText: _minError,
                         isDense: true,
                       ),
                     ),
@@ -179,10 +219,18 @@ class _FilterSheetState extends State<_FilterSheet> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: TextField(
+                      key: const ValueKey('filter-max-field'),
                       controller: _maxController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
+                      onChanged: (_) => setState(() => _maxError = null),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(amountInputPattern),
+                      ],
+                      decoration: InputDecoration(
                         hintText: 'Max',
+                        errorText: _maxError,
                         isDense: true,
                       ),
                     ),
@@ -193,6 +241,7 @@ class _FilterSheetState extends State<_FilterSheet> {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
+                  key: const ValueKey('filter-apply-btn'),
                   onPressed: _apply,
                   child: const Text('Apply filters'),
                 ),

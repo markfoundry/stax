@@ -825,6 +825,7 @@ class _CalendarSectionState extends ConsumerState<_CalendarSection> {
               year: _month.year,
               month: _month.month,
               dailySpendPaise: daily,
+              currency: ref.watch(activeCurrencyProvider),
               onDayTap: _openDay,
             ),
           ),
@@ -856,6 +857,7 @@ class _MonthNavHeader extends StatelessWidget {
         _NavButton(
           key: const ValueKey('heatmap-nav-prev'),
           icon: Icons.chevron_left,
+          label: 'Previous month',
           onTap: onPrev,
         ),
         Text(
@@ -869,6 +871,7 @@ class _MonthNavHeader extends StatelessWidget {
         _NavButton(
           key: const ValueKey('heatmap-nav-next'),
           icon: Icons.chevron_right,
+          label: 'Next month',
           onTap: canGoForward ? onNext : null,
         ),
       ],
@@ -878,27 +881,53 @@ class _MonthNavHeader extends StatelessWidget {
 
 class _NavButton extends StatelessWidget {
   final IconData icon;
+  final String label;
   final VoidCallback? onTap;
 
-  const _NavButton({super.key, required this.icon, required this.onTap});
+  const _NavButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final enabled = onTap != null;
-    return PressableScale(
-      child: Material(
-        color: colors.card2,
-        shape: const CircleBorder(),
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const CircleBorder(),
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: Icon(
-              icon,
-              size: 20,
-              color: enabled ? colors.ink2 : colors.ink3.withValues(alpha: 0.4),
+    // The drawn button stays 32dp; the outer 48dp box is its tap target.
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: PressableScale(
+              child: Material(
+                color: colors.card2,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  onTap: onTap,
+                  customBorder: const CircleBorder(),
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Icon(
+                      icon,
+                      size: 20,
+                      color: enabled
+                          ? colors.ink2
+                          : colors.ink3.withValues(alpha: 0.4),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/daos/unique_name.dart';
 
 import '../../../state/database_providers.dart';
 import '../../../state/transaction_providers.dart';
@@ -193,15 +194,18 @@ class _TagFormSheetState extends ConsumerState<TagFormSheet> {
       final repo = ref.read(tagRepositoryProvider);
       if (_isEditing) {
         savedId = widget.editing!.id;
-        await repo.updateTag(
+        await repo.updateTagUnique(
           savedId,
           TagsCompanion(name: Value(name), color: Value(colorToHex(_color))),
         );
       } else {
-        savedId = await repo.create(
+        savedId = await repo.createUnique(
           TagsCompanion.insert(name: name, color: colorToHex(_color)),
         );
       }
+    } on DuplicateNameException catch (e) {
+      _showMessage(e.message);
+      return;
     } finally {
       if (mounted) setState(() => _saving = false);
     }

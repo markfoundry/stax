@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../state/settings_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/currency.dart';
+import '../../utils/formatters.dart';
 import '../../widgets/currency_picker_sheet.dart';
 import '../../widgets/pressable_scale.dart';
 
@@ -171,7 +172,7 @@ class _NameStep extends StatelessWidget {
         animation: controller,
         builder: (context, _) {
           final name = controller.text.trim();
-          final initial = name.isEmpty ? null : name[0].toUpperCase();
+          final initial = avatarInitial(name);
           return Column(
             children: [
               const SizedBox(height: 12),
@@ -213,7 +214,11 @@ class _NameStep extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                   color: colors.ink,
                 ),
-                decoration: const InputDecoration(hintText: 'Your name'),
+                maxLength: displayNameMaxLength,
+                decoration: const InputDecoration(
+                  hintText: 'Your name',
+                  counterText: '',
+                ),
                 onSubmitted: (_) => onContinue(),
               ),
               const SizedBox(height: 12),

@@ -48,17 +48,21 @@ class _AmountMatch {
 }
 
 // Matches both western (1,234,567) and Indian (1,23,45,67) digit grouping -
-// the repeated group only needs 2-3 digits, not exactly 3.
+// the repeated group only needs 2-3 digits, not exactly 3. Every repeat is
+// bounded so no start position can scan far: shared text is untrusted, and an
+// unbounded repeat retried from each of n start positions is O(n^2).
 const _numberPattern =
-    r'(?:\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)';
+    r'(?:\d{1,3}(?:,\d{2,3}){1,4}(?:\.\d{1,2})?|\d{1,12}(?:\.\d{1,2})?)';
 const _currencyMarker = r'(₹|Rs\.?|INR|\$|USD|€|EUR|£|GBP)';
 
 final _leadingCurrency = RegExp(
   '$_currencyMarker\\s?($_numberPattern)',
   caseSensitive: false,
 );
+// The (?:^|\D) guard stops a match starting mid-number, which is what made
+// this quadratic on a long digit run.
 final _trailingCurrency = RegExp(
-  '($_numberPattern)\\s?$_currencyMarker\\b',
+  '(?:^|\\D)($_numberPattern)\\s?$_currencyMarker\\b',
   caseSensitive: false,
 );
 final _bareNumber = RegExp(_numberPattern);
@@ -98,7 +102,12 @@ _AmountMatch? _extractAmount(String text) {
   // apostrophe-year date bits (10th, '26), and long transaction ids. Then
   // take the largest plausible bare number that survives.
   final denoised = text
-      .replaceAll(RegExp(r'[X*x]{2,}\s*\d+'), ' ')
+      .replaceAllMapped(
+        // Consumes every mask run whole (digits or not) so a run that isn't
+        // followed by digits is never retried from each of its characters.
+        RegExp(r'[X*x]{2,}(\s*\d+)?'),
+        (m) => m.group(1) == null ? m.group(0)! : ' ',
+      )
       .replaceAll(RegExp(r'\b\d{1,2}:\d{2}\b'), ' ')
       .replaceAll(
         RegExp(r'\b\d{1,2}(?:st|nd|rd|th)\b', caseSensitive: false),
@@ -241,7 +250,10 @@ final _payeePatterns = [
   // instantly" footer - a specific, reliable signal, so it wins over the
   // generic "from ..." pattern below (which would otherwise grab "from your
   // BANK OF INDIA account").
-  RegExp(r'\bsend money to\s+([^\n]+?)\s+instantly', caseSensitive: false),
+  RegExp(
+    r'\bsend money to\s+([^\n]{1,100}?)\s+instantly',
+    caseSensitive: false,
+  ),
   // Explicit destination phrasing ("paid to Swiggy"). The \n alternative is
   // required: bare $ anchors end-of-*string*, not end-of-line, and [^\n]
   // can never consume the newline itself to reach it.
@@ -261,7 +273,7 @@ final _payeePatterns = [
     caseSensitive: false,
   ),
   RegExp(
-    r'(?:^|\n)\s*(?:bill to|paid to|merchant|payee)\s*[:\-]\s*([^\n]+)',
+    r'(?:^|\n)[^\S\n]*(?:bill to|paid to|merchant|payee)\s*[:\-]\s*([^\n]+)',
     caseSensitive: false,
   ),
 ];
@@ -289,7 +301,12 @@ String? _extractPayee(String text) {
 
 String _cleanPayee(String value) {
   var cleaned = value.replaceAll(RegExp(r'\s+'), ' ').trim();
-  cleaned = cleaned.replaceAll(RegExp(r'[.,;:\-]+$'), '').trim();
+  // Manual trim: `[.,;:-]+$` retried from every punctuation char is O(n^2).
+  var end = cleaned.length;
+  while (end > 0 && '.,;:-'.contains(cleaned[end - 1])) {
+    end--;
+  }
+  cleaned = cleaned.substring(0, end).trim();
   return cleaned.length > 60 ? cleaned.substring(0, 60).trim() : cleaned;
 }
 

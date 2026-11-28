@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/state/database_providers.dart';
+import 'package:stax/state/platform_support.dart';
 import 'package:stax/ui/screens/settings/settings_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 
@@ -18,7 +19,10 @@ void main() {
 
   tearDown(() => db.close());
 
-  Future<void> pumpSettingsScreen(WidgetTester tester) async {
+  Future<void> pumpSettingsScreen(
+    WidgetTester tester, {
+    bool notificationsSupported = true,
+  }) async {
     // The Preferences group (Profile/Currency/Theme/Categories/
     // Recurring) plus Data now runs past the default 800x600 test surface,
     // pushing "Erase all data" below the fold - taller viewport so it's
@@ -30,7 +34,12 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          notificationsSupportedProvider.overrideWithValue(
+            notificationsSupported,
+          ),
+        ],
         child: MaterialApp(theme: AppTheme.dark, home: const SettingsScreen()),
       ),
     );
@@ -117,6 +126,31 @@ void main() {
 
     expect(find.text('Theme'), findsOneWidget);
     expect(find.text('Month start'), findsNothing);
+
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('budget alert and bill reminder switches show where notifications work', (
+    tester,
+  ) async {
+    db = openTestDatabase(seed: true);
+    await pumpSettingsScreen(tester);
+
+    expect(find.byKey(const ValueKey('settings-budget-alerts-switch')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-bill-reminders-switch')), findsOneWidget);
+
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('web hides switches for notifications that can never fire', (
+    tester,
+  ) async {
+    db = openTestDatabase(seed: true);
+    await pumpSettingsScreen(tester, notificationsSupported: false);
+
+    expect(find.byKey(const ValueKey('settings-budget-alerts-switch')), findsNothing);
+    expect(find.byKey(const ValueKey('settings-bill-reminders-switch')), findsNothing);
+    expect(find.byKey(const ValueKey('settings-bill-reminder-lead-days')), findsNothing);
 
     await drainPendingTimers(tester);
   });

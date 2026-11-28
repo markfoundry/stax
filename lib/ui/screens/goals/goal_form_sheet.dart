@@ -10,6 +10,7 @@ import '../../../state/settings_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/goal_visuals.dart';
 import '../../utils/formatters.dart';
+import '../../widgets/close_guard.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/primary_pill_button.dart';
 import '../../widgets/swatch_icon_pickers.dart';
@@ -35,6 +36,9 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
   late Color _color;
   bool _colorInitialized = false;
   bool _saving = false;
+  // Plain flag, set before the confirm dialog's await: two taps in one frame
+  // would otherwise open two dialogs, and a double confirm pops twice.
+  bool _confirmingDelete = false;
 
   bool get _isEditing => widget.editing != null;
 
@@ -89,6 +93,7 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       _showMessage('Enter a goal name');
@@ -133,13 +138,15 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
 
   Future<void> _delete() async {
     final editing = widget.editing;
-    if (editing == null) return;
+    if (editing == null || _confirmingDelete) return;
 
+    _confirmingDelete = true;
     final confirmed = await showConfirmDialog(
       context,
       title: 'Delete this goal?',
       message: 'This cannot be undone.',
     );
+    _confirmingDelete = false;
     if (!confirmed || !mounted) return;
 
     setState(() => _saving = true);
@@ -152,7 +159,10 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      CloseGuard(blocked: _saving, child: _buildSheet(context));
+
+  Widget _buildSheet(BuildContext context) {
     final colors = context.colors;
     final currency = ref.watch(activeCurrencyProvider);
     final title = _isEditing ? 'Edit goal' : 'Add goal';

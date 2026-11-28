@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../state/settings_providers.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/formatters.dart';
 import '../../widgets/currency_picker_sheet.dart';
 import '../../widgets/pressable_scale.dart';
 import '../settings/settings_screen.dart';
@@ -19,7 +20,7 @@ class ProfileScreen extends ConsumerWidget {
     final settings = ref.watch(settingsProvider).value;
     final currency = ref.watch(activeCurrencyProvider);
     final name = settings?.displayName?.trim() ?? '';
-    final initial = name.isEmpty ? null : name[0].toUpperCase();
+    final initial = avatarInitial(name);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
@@ -160,12 +161,16 @@ class _ProfileCard extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      name.isEmpty ? 'Add your name' : name,
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                        color: colors.ink,
+                    Flexible(
+                      child: Text(
+                        name.isEmpty ? 'Add your name' : name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: colors.ink,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 7),
@@ -252,12 +257,19 @@ class _ProfileTile extends StatelessWidget {
                 ),
               ),
               if (value.isNotEmpty) ...[
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: colors.ink3,
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * 0.45,
+                  ),
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: colors.ink3,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 4),
@@ -330,7 +342,11 @@ class _NameEditSheetState extends State<_NameEditSheet> {
                   fontWeight: FontWeight.w700,
                   color: colors.ink,
                 ),
-                decoration: const InputDecoration(hintText: 'e.g. Aarav'),
+                maxLength: displayNameMaxLength,
+                decoration: const InputDecoration(
+                  hintText: 'e.g. Aarav',
+                  counterText: '',
+                ),
                 onSubmitted: (_) => _submit(),
               ),
               const SizedBox(height: 18),

@@ -260,4 +260,17 @@ void main() {
 
     await drainPendingTimers(tester);
   });
+
+  testWidgets('a rule row follows the currency setting', (tester) async {
+    await createRentRule();
+    await db.settingsRepository.updateSettings(
+      const SettingsCompanion(currencyCode: Value('USD')),
+    );
+    await pumpRecurringScreen(tester);
+
+    expect(find.text('\$1,500'), findsOneWidget);
+    expect(find.text('₹1,500'), findsNothing);
+
+    await drainPendingTimers(tester);
+  });
 }

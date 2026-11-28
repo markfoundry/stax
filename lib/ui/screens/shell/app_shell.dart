@@ -14,6 +14,7 @@ import '../../../state/settle_signal.dart';
 import '../../../state/widget_launch.dart';
 import '../../theme/motion.dart';
 import '../../widgets/app_bottom_nav.dart';
+import '../../widgets/storage_warning_banner.dart';
 import '../add/add_screen.dart';
 import '../analytics/analytics_screen.dart';
 import '../budgets/budgets_screen.dart';
@@ -231,6 +232,7 @@ class _AppShellState extends State<AppShell>
         bottomNavigationBar: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            const StorageWarningBanner(),
             if (_showInstallNudge)
               _IosInstallBanner(onDismiss: _dismissInstallNudge),
             AppBottomNav(

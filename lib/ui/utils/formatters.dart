@@ -52,7 +52,15 @@ String monthShortName(int month) => _monthsShort[month - 1];
 /// indistinguishable from a genuine credit. Nothing prevents a negative
 /// reaching here (an over-withdrawal from a savings goal, a bad import), so
 /// the display has to show it rather than hide it.
+/// A non-zero amount under one whole unit keeps its decimals ("₹0.05",
+/// "−₹0.50") instead of rounding to "₹0" - or up to "₹1" - while still
+/// counting in full toward totals. Everything from one unit up is unchanged.
 String formatRupees(int minorUnits, {Currency currency = defaultCurrency}) {
+  if (minorUnits != 0 && minorUnits.abs() < 100) {
+    final sign = minorUnits < 0 ? '−' : ''; // U+2212 minus sign.
+    final fraction = minorUnits.abs().toString().padLeft(2, '0');
+    return '$sign${currency.symbol}0.$fraction';
+  }
   final rounded = (minorUnits / 100).round();
   final units = rounded.abs();
   final grouped = switch (currency.grouping) {
@@ -102,6 +110,19 @@ String formatRupeesCompact(
 String _trimTrailingZero(double value) {
   final fixed = value.toStringAsFixed(1);
   return fixed.endsWith('.0') ? fixed.substring(0, fixed.length - 2) : fixed;
+}
+
+/// Longest display name the name fields (onboarding, Profile) accept.
+const displayNameMaxLength = 30;
+
+/// The avatar letter for [name]: its first user-perceived character,
+/// upper-cased, or null when [name] is blank. Walks grapheme clusters, not
+/// UTF-16 code units, so an emoji or a letter with combining marks is never
+/// cut in half (`name[0]` turned "👩‍💻 Dev" into a lone surrogate).
+String? avatarInitial(String? name) {
+  final trimmed = name?.trim() ?? '';
+  if (trimmed.isEmpty) return null;
+  return trimmed.characters.first.toUpperCase();
 }
 
 /// Rounds [part] as a percentage of [whole], 0 if [whole] isn't positive

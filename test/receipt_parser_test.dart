@@ -6,6 +6,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
+import 'package:stax/services/receipt_scan/receipt_draft_builder.dart';
 import 'package:stax/services/receipt_scan/receipt_parser.dart';
 
 Category _category(int id, String name) => Category(
@@ -197,17 +198,20 @@ Total ₹480.00
       expect(parsed.occurredAt?.hour, 16);
     });
 
-    test('picks the amount over a masked account number when the ₹ is dropped', () {
-      const text =
-          "Staples Enterprises\n"
-          "80\n"
-          "04:48pm, 10th jul'26\n"
-          "XXXXXXXXXXX3847 UPI\n"
-          "send money to Staples Enterprises instantly\n";
-      final parsed = parseReceipt(text, source: TransactionSource.share);
-      expect(parsed.amountPaise, 8000);
-      expect(parsed.payee, 'Staples Enterprises');
-    });
+    test(
+      'picks the amount over a masked account number when the ₹ is dropped',
+      () {
+        const text =
+            "Staples Enterprises\n"
+            "80\n"
+            "04:48pm, 10th jul'26\n"
+            "XXXXXXXXXXX3847 UPI\n"
+            "send money to Staples Enterprises instantly\n";
+        final parsed = parseReceipt(text, source: TransactionSource.share);
+        expect(parsed.amountPaise, 8000);
+        expect(parsed.payee, 'Staples Enterprises');
+      },
+    );
 
     test('parses a Google Pay share filename for amount and payer', () {
       // GPay names the shared image with the details in the file name itself,
@@ -217,6 +221,57 @@ Total ₹480.00
       final parsed = parseReceipt(name, source: TransactionSource.share);
       expect(parsed.amountPaise, 30000);
       expect(parsed.payee, 'Manali garge');
+    });
+  });
+
+  group('parseReceipt: adversarial input stays fast', () {
+    final shapes = <String, String>{
+      'one long digit run': '1' * 16000,
+      'digit run then total': 'total ${'1' * 16000}',
+      'comma groups': '1,${'11,' * 5300}',
+      'blank lines': '\n' * 16000,
+      'mask chars': 'x' * 16000,
+      'send money repeats': 'send money to x ' * 1000,
+      'trailing punctuation payee': 'paid to ${'.,' * 8000}x',
+      'currency markers': 'Rs ' * 5000,
+    };
+
+    for (final entry in shapes.entries) {
+      test('16k chars of ${entry.key} parses in well under 200 ms', () {
+        final watch = Stopwatch()..start();
+        parseReceipt(entry.value, source: TransactionSource.share);
+        expect(watch.elapsedMilliseconds, lessThan(200));
+      });
+    }
+
+    test('a huge digit run no longer overflows to infinity and throws', () {
+      expect(
+        () => parseReceipt(
+          '${'1,11' * 3000} INR',
+          source: TransactionSource.share,
+        ),
+        returnsNormally,
+      );
+      expect(
+        () => parseReceipt('Rs ${'9' * 400}', source: TransactionSource.share),
+        returnsNormally,
+      );
+    });
+
+    test('shared text is capped before parsing', () {
+      final draft = buildDraftFromText(
+        '${'a' * maxSharedTextLength}\nTotal Rs. 99',
+        source: TransactionSource.share,
+      );
+      expect(draft.amountPaise, isNull);
+    });
+
+    test('shared text under the cap is parsed whole', () {
+      final draft = buildDraftFromText(
+        'Total Rs. 99',
+        source: TransactionSource.share,
+      );
+      expect(draft.amountPaise, 9900);
     });
   });
 

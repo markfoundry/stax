@@ -167,7 +167,7 @@ class _Header extends ConsumerWidget {
                           backgroundColor: colors.brand,
                           child: hasName
                               ? Text(
-                                  name[0].toUpperCase(),
+                                  avatarInitial(name)!,
                                   style: TextStyle(
                                     color: colors.brandOn,
                                     fontWeight: FontWeight.w800,

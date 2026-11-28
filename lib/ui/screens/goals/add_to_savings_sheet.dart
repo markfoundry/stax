@@ -11,6 +11,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/goal_visuals.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/category_icon_bubble.dart';
+import '../../widgets/close_guard.dart';
 import '../../widgets/primary_pill_button.dart';
 
 enum _AmountMode { add, setTotal }
@@ -63,6 +64,7 @@ class _AddToSavingsSheetState extends ConsumerState<AddToSavingsSheet> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final amountPaise = parseMoneyToMinorUnits(_amountController.text);
     final valid =
         amountPaise != null &&
@@ -94,7 +96,10 @@ class _AddToSavingsSheetState extends ConsumerState<AddToSavingsSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      CloseGuard(blocked: _saving, child: _buildSheet(context));
+
+  Widget _buildSheet(BuildContext context) {
     final colors = context.colors;
     final currency = ref.watch(activeCurrencyProvider);
     final goal = widget.goal;

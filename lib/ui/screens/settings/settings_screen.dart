@@ -10,6 +10,7 @@ import '../../../services/csv_export_service.dart';
 import '../../../services/csv_import_service.dart';
 import '../../../state/capture_providers.dart';
 import '../../../state/database_providers.dart';
+import '../../../state/platform_support.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../../utils/app_info.dart';
@@ -169,6 +170,7 @@ class SettingsScreen extends ConsumerWidget {
                     if (context.mounted) ref.invalidate(smsPermissionProvider);
                   },
                 ),
+                if (ref.watch(notificationsSupportedProvider)) ...[
                 _SettingsSwitchTile(
                   key: const ValueKey('settings-budget-alerts-switch'),
                   icon: Icons.donut_large_outlined,
@@ -196,6 +198,7 @@ class SettingsScreen extends ConsumerWidget {
                     onTap: () =>
                         _showLeadDaysSheet(context, ref, billReminderLeadDays),
                   ),
+                ],
               ],
             ),
             const SizedBox(height: 22),

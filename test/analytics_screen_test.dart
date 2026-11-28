@@ -154,4 +154,31 @@ void main() {
 
     await drainPendingTimers(tester);
   });
+
+  testWidgets('month nav buttons have 48dp targets and spoken labels', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    db = openTestDatabase(seed: true);
+    await seedBaselineTransaction(await seedFoodCategory());
+    await pumpAnalyticsScreen(tester);
+    await openCalendarView(tester);
+
+    for (final key in const ['heatmap-nav-prev', 'heatmap-nav-next']) {
+      final size = tester.getSize(find.byKey(ValueKey(key)));
+      expect(size.width, greaterThanOrEqualTo(48), reason: key);
+      expect(size.height, greaterThanOrEqualTo(48), reason: key);
+    }
+    expect(
+      tester.getSemantics(find.byKey(const ValueKey('heatmap-nav-prev'))).label,
+      'Previous month',
+    );
+    expect(
+      tester.getSemantics(find.byKey(const ValueKey('heatmap-nav-next'))).label,
+      'Next month',
+    );
+
+    handle.dispose();
+    await drainPendingTimers(tester);
+  });
 }

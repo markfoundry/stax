@@ -104,4 +104,29 @@ void main() {
       expect(rowsAffected, 0);
     },
   );
+
+  test(
+    'addToSaved clamps at zero when withdrawing more than is saved',
+    () async {
+      db = openTestDatabase();
+      final id = await db.savingsGoalRepository.create(
+        SavingsGoalsCompanion.insert(
+          name: 'Trip',
+          targetPaise: 500000,
+          color: '#42A5F5',
+          icon: 'flight',
+          savedPaise: const Value(15000),
+        ),
+      );
+
+      await db.savingsGoalRepository.addToSaved(id, -20000);
+      expect((await db.savingsGoalRepository.getById(id))!.savedPaise, 0);
+
+      await db.savingsGoalRepository.addToSaved(id, -1);
+      expect((await db.savingsGoalRepository.getById(id))!.savedPaise, 0);
+
+      await db.savingsGoalRepository.addToSaved(id, 700);
+      expect((await db.savingsGoalRepository.getById(id))!.savedPaise, 700);
+    },
+  );
 }
