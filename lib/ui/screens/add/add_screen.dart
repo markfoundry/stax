@@ -6,7 +6,7 @@ import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/services/receipt_scan/parsed_receipt.dart';
 import 'package:stax/services/receipt_scan/receipt_parser.dart';
-import 'package:stax/utils/money_parse.dart';
+import 'package:stax/utils/amount_expression.dart';
 
 import '../../../state/capture_providers.dart';
 import '../../../state/database_providers.dart';
@@ -17,10 +17,12 @@ import '../../theme/category_visuals.dart';
 import '../../theme/motion.dart';
 import '../../theme/type.dart';
 import '../../utils/currency.dart';
+import '../../utils/exact_money.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable_scale.dart';
 import '../settings/tags_screen.dart';
+import 'amount_pad.dart';
 import 'frequent_category_chips.dart';
 
 /// Full-screen "New entry" / "Edit" route (pushed from the bottom nav's Add
@@ -79,6 +81,16 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   final _amountController = TextEditingController();
   final _payeeController = TextEditingController();
   final _noteController = TextEditingController();
+  final _amountFocus = FocusNode();
+  final _payeeFocus = FocusNode();
+  final _noteFocus = FocusNode();
+
+  /// Whether the in-app amount pad is up in place of the system keyboard.
+  /// It follows which field the user last chose, not raw focus: a menu or a
+  /// picker taking focus for a moment must not swap the bottom bar under the
+  /// user's thumb. A new entry starts on the amount; an edit starts on the
+  /// plain Save bar, so the form and Delete are not buried under the pad.
+  bool _amountMode = false;
 
   TransactionType _type = TransactionType.expense;
   int? _selectedCategoryId;
@@ -111,9 +123,13 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   @override
   void initState() {
     super.initState();
+    _amountMode = !_isEditing;
+    _amountFocus.addListener(_onAmountFocusChange);
+    _payeeFocus.addListener(_onTextFieldFocusChange);
+    _noteFocus.addListener(_onTextFieldFocusChange);
     final editing = widget.editing;
     if (editing != null) {
-      _amountController.text = _formatAmountInput(editing.amountPaise);
+      _amountController.text = formatPaiseAsInput(editing.amountPaise);
       _payeeController.text = editing.payee ?? '';
       _noteController.text = editing.note ?? '';
       _type = editing.type;
@@ -139,6 +155,9 @@ class _AddScreenState extends ConsumerState<AddScreen> {
 
   @override
   void dispose() {
+    _amountFocus.dispose();
+    _payeeFocus.dispose();
+    _noteFocus.dispose();
     _amountController.dispose();
     _payeeController.dispose();
     _noteController.dispose();
@@ -156,7 +175,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final isInrOrUnknown =
         draft.currencyCode == null || draft.currencyCode == 'INR';
     if (draft.amountPaise != null && isInrOrUnknown) {
-      _amountController.text = _formatAmountInput(draft.amountPaise!);
+      _amountController.text = formatPaiseAsInput(draft.amountPaise!);
     } else if (!isInrOrUnknown) {
       _noteController.text =
           'Receipt shows ${draft.currencyCode} - enter the amount manually';
@@ -179,6 +198,44 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       _categoriesForType(categories),
     );
     return guessed ?? _firstValidCategory(categories);
+  }
+
+  /// The amount took focus: show the pad and make sure the system keyboard
+  /// from a payee or note field is gone (a field with no keyboard type does
+  /// not always close one that was already up).
+  void _onAmountFocusChange() {
+    if (!_amountFocus.hasFocus) return;
+    if (!_amountMode) setState(() => _amountMode = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_amountFocus.hasFocus) return;
+      SystemChannels.textInput.invokeMethod<void>('TextInput.hide').ignore();
+    });
+  }
+
+  /// Payee or note took focus: the system keyboard comes up, so the pad goes.
+  void _onTextFieldFocusChange() {
+    if (!(_payeeFocus.hasFocus || _noteFocus.hasFocus)) return;
+    if (_amountMode) setState(() => _amountMode = false);
+  }
+
+  void _setAmountText(String text) {
+    _amountController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  void _onPadKey(String key) {
+    if (key == amountEqualsKey) {
+      final settled = settleAmountText(_amountController.text);
+      if (settled == null) {
+        Haptics.warning();
+        return;
+      }
+      _setAmountText(settled);
+      return;
+    }
+    _setAmountText(applyAmountKey(_amountController.text, key));
   }
 
   Future<void> _pickDateTime() async {
@@ -268,9 +325,12 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     // same frame both saw the old value and both wrote.
     if (_saving) return;
 
-    final amountPaise = parseMoneyToMinorUnits(_amountController.text);
-    if (amountPaise == null || amountPaise <= 0) {
-      _showMessage('Enter a valid amount');
+    // A sum left unevaluated ("120+45") is worked out here, so Save never
+    // needs an "=" first.
+    final amount = evaluateAmountExpression(_amountController.text);
+    final amountPaise = amount.paise;
+    if (amountPaise == null) {
+      _showMessage(amountErrorMessage(amount.error!));
       return;
     }
 
@@ -365,7 +425,9 @@ class _AddScreenState extends ConsumerState<AddScreen> {
         _receiptPath = null;
         _categoryGuess = null;
         _selectedTagIds = {};
+        _amountMode = true;
       });
+      _amountFocus.requestFocus();
       _showMessage('Saved');
     } else {
       // The shell plays The Settle on a `true` pop; the label shows a
@@ -443,6 +505,9 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final tagsAsync = ref.watch(tagsProvider);
     final currency = ref.watch(activeCurrencyProvider);
     final isExpense = _type == TransactionType.expense;
+    // An SMS review edit saves exactly one entry, then drops the capture.
+    final showAddAnother =
+        !_isEditing && widget.prefill?.source != TransactionSource.sms;
 
     // One-time seed of the tag selection once the edited transaction's tags
     // load - see _tagsSeeded's doc comment. A plain field write (no
@@ -486,6 +551,8 @@ class _AddScreenState extends ConsumerState<AddScreen> {
             const SizedBox(height: 14),
             _AmountField(
               controller: _amountController,
+              focusNode: _amountFocus,
+              autofocus: !_isEditing,
               isExpense: isExpense,
               currency: currency,
             ),
@@ -562,6 +629,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                     icon: Icons.person_outline,
                     label: 'Paid to',
                     controller: _payeeController,
+                    focusNode: _payeeFocus,
                     hint: 'Add a name or place',
                   ),
                   Divider(height: 1, color: colors.line2),
@@ -569,6 +637,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                     icon: Icons.notes_outlined,
                     label: 'Note',
                     controller: _noteController,
+                    focusNode: _noteFocus,
                     hint: 'Add a note (optional)',
                   ),
                 ],
@@ -606,17 +675,54 @@ class _AddScreenState extends ConsumerState<AddScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: _BottomActionBar(
-        saveLabel: _isEditing
-            ? 'Save changes'
-            : (isExpense ? 'Save expense' : 'Save income'),
-        saving: _saving,
-        saved: _saved,
-        // An SMS review edit saves exactly one entry, then drops the capture.
-        showAddAnother:
-            !_isEditing && widget.prefill?.source != TransactionSource.sms,
-        onSave: () => _save(addAnother: false),
-        onSaveAndAddAnother: () => _save(addAnother: true),
+      bottomNavigationBar: _KeyboardLift(
+        child: TextFieldTapRegion(
+          // A tap on the pad or the bar is not a tap "outside" the amount or
+          // payee field, so it never drops that field's focus (web does).
+          child: _amountMode
+              ? _AmountPadPanel(
+                  saveLabel: _isEditing ? 'Save changes' : 'Save',
+                  saving: _saving,
+                  saved: _saved,
+                  showAddAnother: showAddAnother,
+                  onKey: _onPadKey,
+                  onClear: () => _setAmountText(''),
+                  onSave: () => _save(addAnother: false),
+                  onSaveAndAddAnother: () => _save(addAnother: true),
+                )
+              : _BottomActionBar(
+                  saveLabel: _isEditing
+                      ? 'Save changes'
+                      : (isExpense ? 'Save expense' : 'Save income'),
+                  saving: _saving,
+                  saved: _saved,
+                  showAddAnother: showAddAnother,
+                  onSave: () => _save(addAnother: false),
+                  onSaveAndAddAnother: () => _save(addAnother: true),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Keeps the bottom panel above the system keyboard. A Scaffold leaves its
+/// bottomNavigationBar where it is and lets the keyboard cover it, which is
+/// how Save used to vanish when a field was tapped. Its own widget so only
+/// this small subtree rebuilds on each frame of the keyboard's slide.
+class _KeyboardLift extends StatelessWidget {
+  final Widget child;
+
+  const _KeyboardLift({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: MediaQuery.removeViewInsets(
+        context: context,
+        removeBottom: true,
+        child: child,
       ),
     );
   }
@@ -704,13 +810,147 @@ class _Segment extends StatelessWidget {
   }
 }
 
+/// The amount the user is typing: a big centred field that takes the pad's
+/// keys (no system keyboard), with a live "= ₹165" under it when the text is
+/// a sum. Still a plain [TextField], so a test or a hardware keyboard can
+/// type into it too.
 class _AmountField extends StatelessWidget {
   final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool autofocus;
   final bool isExpense;
   final Currency currency;
 
   const _AmountField({
     required this.controller,
+    required this.focusNode,
+    required this.autofocus,
+    required this.isExpense,
+    required this.currency,
+  });
+
+  /// Shrinks the figures as a long sum grows, so more of it stays on screen.
+  static double _fontSizeFor(int length) {
+    if (length <= 8) return 44;
+    if (length <= 11) return 36;
+    if (length <= 15) return 30;
+    return 24;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (context, value, _) {
+          final heroStyle = tabularFigures(
+            TextStyle(
+              fontSize: _fontSizeFor(value.text.length),
+              height: 48 / 44,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -1,
+              color: colors.ink,
+            ),
+          );
+          return Column(
+            children: [
+              LayoutBuilder(
+                builder: (context, constraints) => Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 2),
+                      child: Text(
+                        currency.symbol,
+                        style: TextStyle(
+                          fontSize: 20,
+                          height: 26 / 20,
+                          fontWeight: FontWeight.w700,
+                          color: colors.ink3,
+                        ),
+                      ),
+                    ),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: (constraints.maxWidth - 48).clamp(
+                          120.0,
+                          double.infinity,
+                        ),
+                      ),
+                      child: IntrinsicWidth(
+                        child: TextField(
+                          controller: controller,
+                          focusNode: focusNode,
+                          autofocus: autofocus,
+                          textAlign: TextAlign.center,
+                          cursorColor: colors.ink2,
+                          // The in-app pad is the keyboard. `none` keeps the
+                          // system one down; the caret still blinks. Taps
+                          // cannot park the caret mid-sum, because the pad
+                          // always edits at the end.
+                          keyboardType: TextInputType.none,
+                          showCursor: true,
+                          enableInteractiveSelection: false,
+                          inputFormatters: [_amountExpressionFilter],
+                          style: heroStyle,
+                          // border/enabledBorder/focusedBorder all set to
+                          // none: the app theme's focusedBorder is a lime
+                          // outline (see AppTheme's inputDecorationTheme),
+                          // which otherwise still shows through here since
+                          // `border` alone only sets the fallback, not the
+                          // focused/enabled states themselves. hintStyle
+                          // matches the hero so the empty '0' is not the
+                          // theme's small hint under a hero-height cursor.
+                          decoration: InputDecoration(
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            filled: false,
+                            isDense: true,
+                            contentPadding: EdgeInsets.zero,
+                            hintText: '0',
+                            hintStyle: heroStyle.copyWith(color: colors.ink3),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _AmountCaption(
+                text: value.text,
+                isExpense: isExpense,
+                currency: currency,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// What the amount field accepts: digits, the decimal marks, and every
+/// operator [evaluateAmountExpression] reads (a hardware keyboard types
+/// ASCII `- * /`).
+final _amountExpressionFilter = FilteringTextInputFormatter.allow(
+  RegExp(r'[0-9.,+\-−–×÷*/]'),
+);
+
+/// The line under the amount: "Amount spent" until the text is a sum, then
+/// its result ("= ₹165") or, when it cannot be one, why.
+class _AmountCaption extends StatelessWidget {
+  final String text;
+  final bool isExpense;
+  final Currency currency;
+
+  const _AmountCaption({
+    required this.text,
     required this.isExpense,
     required this.currency,
   });
@@ -718,79 +958,41 @@ class _AmountField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final heroStyle = tabularFigures(
-      TextStyle(
-        fontSize: 44,
-        height: 48 / 44,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -1,
-        color: colors.ink,
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 2),
-                child: Text(
-                  currency.symbol,
-                  style: TextStyle(
-                    fontSize: 20,
-                    height: 26 / 20,
-                    fontWeight: FontWeight.w700,
-                    color: colors.ink3,
-                  ),
-                ),
-              ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 220),
-                child: IntrinsicWidth(
-                  child: TextField(
-                    controller: controller,
-                    autofocus: true,
-                    textAlign: TextAlign.center,
-                    cursorColor: colors.ink2,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(amountInputPattern),
-                    ],
-                    style: heroStyle,
-                    // border/enabledBorder/focusedBorder all set to none:
-                    // the app theme's focusedBorder is a lime outline (see
-                    // AppTheme's inputDecorationTheme), which otherwise still
-                    // shows through here since `border` alone only sets the
-                    // fallback, not the focused/enabled states themselves.
-                    // hintStyle matches the hero so the empty '0' is not
-                    // the theme's small hint under a hero-height cursor.
-                    decoration: InputDecoration(
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      disabledBorder: InputBorder.none,
-                      filled: false,
-                      isDense: true,
-                      contentPadding: EdgeInsets.zero,
-                      hintText: '0',
-                      hintStyle: heroStyle.copyWith(color: colors.ink3),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          Text(
-            isExpense ? 'Amount spent' : 'Amount received',
-            style: AppType.caption.copyWith(color: colors.ink3),
-          ),
-        ],
+    var line = isExpense ? 'Amount spent' : 'Amount received';
+    var style = AppType.caption.copyWith(color: colors.ink3);
+    var live = false;
+
+    if (isAmountExpression(text)) {
+      final result = evaluateAmountExpression(text);
+      final paise = result.paise;
+      if (paise != null) {
+        line = '= ${formatRupeesExact(paise, currency: currency)}';
+        style = AppType.secondary.copyWith(
+          color: colors.ink,
+          fontWeight: FontWeight.w800,
+        );
+        live = true;
+      } else if (result.error case final error?
+          when error != AmountError.incomplete &&
+              error != AmountError.invalid &&
+              error != AmountError.empty) {
+        line = amountErrorMessage(error);
+        style = AppType.caption.copyWith(color: colors.crit);
+        live = true;
+      }
+    }
+
+    return Semantics(
+      liveRegion: live,
+      child: SizedBox(
+        height: 20,
+        child: Text(
+          line,
+          key: const ValueKey('add-amount-caption'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+        ),
       ),
     );
   }
@@ -1065,12 +1267,14 @@ class _InlineField extends StatelessWidget {
   final IconData icon;
   final String label;
   final TextEditingController controller;
+  final FocusNode focusNode;
   final String hint;
 
   const _InlineField({
     required this.icon,
     required this.label,
     required this.controller,
+    required this.focusNode,
     required this.hint,
   });
 
@@ -1094,6 +1298,7 @@ class _InlineField extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
+              focusNode: focusNode,
               textAlign: TextAlign.right,
               cursorColor: colors.ink2,
               style: TextStyle(
@@ -1229,12 +1434,81 @@ class _TagChip extends StatelessWidget {
   }
 }
 
+/// The bottom of the screen while the amount is being typed: the in-app pad
+/// with its Save key, and "Save & add another" above it. It replaces
+/// [_BottomActionBar] rather than stacking on it, so there is one Save at a
+/// time and the pad never competes with the system keyboard for the space.
+class _AmountPadPanel extends StatelessWidget {
+  final String saveLabel;
+  final bool saving;
+  final bool saved;
+  final bool showAddAnother;
+  final ValueChanged<String> onKey;
+  final VoidCallback onClear;
+  final VoidCallback onSave;
+  final VoidCallback onSaveAndAddAnother;
+
+  const _AmountPadPanel({
+    required this.saveLabel,
+    required this.saving,
+    required this.saved,
+    required this.showAddAnother,
+    required this.onKey,
+    required this.onClear,
+    required this.onSave,
+    required this.onSaveAndAddAnother,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.bg,
+        border: Border(top: BorderSide(color: colors.line)),
+      ),
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+        // Large system text must not outgrow the keys.
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.2,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showAddAnother) ...[
+                _SaveAndAddAnotherButton(
+                  saving: saving,
+                  onTap: onSaveAndAddAnother,
+                ),
+                const SizedBox(height: 8),
+              ],
+              AmountPad(
+                onKey: onKey,
+                onClear: onClear,
+                onSave: onSave,
+                onSaveAndAddAnother: showAddAnother
+                    ? onSaveAndAddAnother
+                    : null,
+                saving: saving,
+                saved: saved,
+                saveLabel: saveLabel,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Pinned action bar (button option D from design/transaction-patterns.html):
 /// a full-width primary Save pill, with a full-width brand-soft tonal
 /// "Save & add another" pill beneath it in create mode. Living in the
 /// Scaffold's bottomNavigationBar slot rather than the ListView keeps Save
-/// reachable in one tap no matter how long the form gets - Scaffold already
-/// moves this slot above the keyboard the same way it resizes body.
+/// reachable in one tap no matter how long the form gets. Shown while a
+/// payee or note is being typed (and while editing), lifted above the system
+/// keyboard by [_KeyboardLift]; the amount has [_AmountPadPanel] instead.
 class _BottomActionBar extends StatelessWidget {
   final String saveLabel;
   final bool saving;
@@ -1455,14 +1729,4 @@ class _DeleteButton extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Inverse of the `(amount * 100).round()` parse in [_AddScreenState._save]:
-/// renders stored paise back into the same plain-decimal text the amount
-/// field expects, e.g. 48000 -> "480", 1234 -> "12.34".
-String _formatAmountInput(int amountPaise) {
-  final rupees = amountPaise / 100;
-  return rupees == rupees.truncateToDouble()
-      ? rupees.truncate().toString()
-      : rupees.toString();
 }

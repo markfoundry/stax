@@ -150,7 +150,9 @@ void main() {
     await pumpEditingAddScreen(tester, tx);
 
     await tester.enterText(find.text('480'), '600');
-    await tester.tap(find.text('Save changes'));
+    // Typing in the amount brings up the pad, whose Save key takes over
+    // from the bar's "Save changes".
+    await tester.tap(find.byKey(const ValueKey('add-save-btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
