@@ -13,6 +13,10 @@ import '../ui/utils/currency.dart';
 import '../ui/utils/formatters.dart';
 import 'home_widget_sparkline.dart';
 
+/// "2026-11": the `widget_month` stamp Kotlin's WidgetMonth checks.
+String widgetMonthStamp(({int year, int month}) m) =>
+    '${m.year.toString().padLeft(4, '0')}-${m.month.toString().padLeft(2, '0')}';
+
 /// Pushes this month's numbers to Stax's Android home-screen widgets via the
 /// home_widget plugin's SharedPreferences bridge:
 ///
@@ -64,7 +68,7 @@ class HomeWidgetService {
     HomeWidget.widgetClicked.listen(handle);
   }
 
-  /// Recomputes this month's spend/income/budget state directly from the
+  /// Recomputes this month's spend/budget state directly from the
   /// repos (not from any cached Riverpod provider - this is called both
   /// before `runApp` in main() and from a provider listener, so it can't
   /// assume a [WidgetRef] is available) and pushes it to every widget.
@@ -83,17 +87,15 @@ class HomeWidgetService {
     final month = currentMonthKey();
 
     // Independent reads (none depends on another's result) - run together
-    // rather than as four sequential round-trips to the local database.
+    // rather than as three sequential round-trips to the local database.
     final results = await Future.wait([
       transactionRepository.totalSpentForMonth(month.year, month.month),
-      transactionRepository.totalIncomeForMonth(month.year, month.month),
       budgetRepository.budgetVsSpentForMonth(month.year, month.month),
       transactionRepository.spendByCategoryForMonth(month.year, month.month),
     ]);
     final spentPaise = results[0] as int;
-    final incomePaise = results[1] as int;
-    final budgets = results[2] as List<BudgetVsSpent>;
-    final topCategories = (results[3] as List<CategorySpend>).take(3).toList();
+    final budgets = results[1] as List<BudgetVsSpent>;
+    final topCategories = (results[2] as List<CategorySpend>).take(3).toList();
 
     BudgetVsSpent? overall;
     for (final b in budgets) {
@@ -124,12 +126,19 @@ class HomeWidgetService {
           'spent_this_month_text',
           formatRupees(spentPaise, currency: currency),
         ),
-        // Not shown by any widget today, but computed and pushed for
-        // parity with the repos this service is built on (totalIncomeForMonth)
-        // in case a future widget wants it.
+        // Which calendar month this push describes. Every provider compares
+        // it with the clock at bind time and never shows these numbers as
+        // another month's (see WidgetMonth / StaxWidgetProvider).
+        HomeWidget.saveWidgetData<String>('widget_month', widgetMonthStamp(month)),
         HomeWidget.saveWidgetData<String>(
-          'income_this_month_text',
-          formatRupees(incomePaise, currency: currency),
+          'widget_month_label',
+          monthFullName(month.month),
+        ),
+        // The budget carries forward, so it is still right on the 1st; the
+        // widgets show it on their "Open Stax to update" state.
+        HomeWidget.saveWidgetData<String>(
+          'budget_total_text',
+          hasBudget ? formatRupees(budgetPaise, currency: currency) : '',
         ),
         HomeWidget.saveWidgetData<int>('budget_progress_pct', progressPct),
         HomeWidget.saveWidgetData<bool>('over_budget', isOverBudget),
