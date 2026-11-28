@@ -225,4 +225,24 @@ void main() {
 
     await drainPendingTimers(tester);
   });
+
+  testWidgets('a case variant of an existing category is refused with a message', (tester) async {
+    db = openTestDatabase(seed: true);
+    final before = (await db.categoryRepository.getAll()).length;
+    await pumpCategoriesScreen(tester);
+
+    await tester.tap(find.text('+ Add category'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(find.byKey(const ValueKey('category-name-field')), 'health');
+    await tester.tap(find.byKey(const ValueKey('category-save-btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('A category named "health" already exists'), findsOneWidget);
+    expect(find.byKey(const ValueKey('category-name-field')), findsOneWidget);
+    expect(await db.categoryRepository.getAll(), hasLength(before));
+
+    await drainPendingTimers(tester);
+  });
 }

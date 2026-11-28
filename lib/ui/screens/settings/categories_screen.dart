@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/daos/unique_name.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/data/local/models/query_results.dart';
 
@@ -249,7 +250,7 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
     try {
       final repo = ref.read(categoryRepositoryProvider);
       if (_isEditing) {
-        await repo.updateCategory(
+        await repo.updateCategoryUnique(
           widget.editing!.id,
           CategoriesCompanion(
             name: Value(name),
@@ -259,7 +260,7 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
           ),
         );
       } else {
-        await repo.create(
+        await repo.createUnique(
           CategoriesCompanion.insert(
             name: name,
             color: colorToHex(_color),
@@ -269,6 +270,9 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
           ),
         );
       }
+    } on DuplicateNameException catch (e) {
+      _showMessage(e.message);
+      return;
     } finally {
       if (mounted) setState(() => _saving = false);
     }

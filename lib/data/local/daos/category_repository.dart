@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../app_database.dart';
 import '../models/query_results.dart';
 import '../tables.dart';
+import 'unique_name.dart';
 
 part 'category_repository.g.dart';
 
@@ -27,6 +28,36 @@ class CategoryRepository extends DatabaseAccessor<AppDatabase>
 
   Future<int> updateCategory(int id, CategoriesCompanion entry) =>
       (update(categories)..where((c) => c.id.equals(id))).write(entry);
+
+  /// [create] that refuses a name another category already uses. The plain
+  /// [create] stays unchecked for seeding, CSV import and restore, which must
+  /// cope with whatever is already stored.
+  Future<int> createUnique(CategoriesCompanion entry) => transaction(() async {
+    await _requireFreeName(entry.name.value);
+    return create(entry);
+  });
+
+  /// [updateCategory] that refuses a *changed* name another category already
+  /// uses. Only a real rename is checked, so a legacy duplicate can still be
+  /// edited (recoloured, re-iconed) without being forced to rename it first.
+  Future<int> updateCategoryUnique(int id, CategoriesCompanion entry) =>
+      transaction(() async {
+        if (entry.name.present) {
+          final current = await getById(id);
+          if (current != null &&
+              nameKey(entry.name.value) != nameKey(current.name)) {
+            await _requireFreeName(entry.name.value);
+          }
+        }
+        return updateCategory(id, entry);
+      });
+
+  Future<void> _requireFreeName(String name) async {
+    final key = nameKey(name);
+    if ((await getAll()).any((c) => nameKey(c.name) == key)) {
+      throw DuplicateNameException('category', name.trim());
+    }
+  }
 
   /// Low-level delete with no guard - transactions/recurring_rules hold a
   /// restrict-on-delete FK to categories (tables.dart), so this throws if

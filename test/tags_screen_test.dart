@@ -202,4 +202,25 @@ void main() {
 
     await drainPendingTimers(tester);
   });
+
+  testWidgets('a case variant of an existing tag is refused with a message', (tester) async {
+    db = openTestDatabase();
+    await db.tagRepository.create(TagsCompanion.insert(name: 'Work', color: '#42A5F5'));
+    await pumpTagsScreen(tester);
+
+    await tester.tap(find.text('+ Add tag'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(find.byKey(const ValueKey('tag-name-field')), ' work ');
+    await tester.tap(find.byKey(const ValueKey('tag-save-btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('A tag named "work" already exists'), findsOneWidget);
+    // Sheet is still open and nothing was written.
+    expect(find.byKey(const ValueKey('tag-name-field')), findsOneWidget);
+    expect(await db.tagRepository.getAll(), hasLength(1));
+
+    await drainPendingTimers(tester);
+  });
 }
