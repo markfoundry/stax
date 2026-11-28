@@ -99,28 +99,29 @@ void main() {
     await drainPendingTimers(tester);
   });
 
-  testWidgets('Delete transaction asks for confirmation, then removes the row', (
-    tester,
-  ) async {
-    final tx = (await db.transactionRepository.getById(txId))!;
-    await pumpEditingAddScreen(tester, tx);
+  testWidgets(
+    'Delete transaction asks for confirmation, then removes the row',
+    (tester) async {
+      final tx = (await db.transactionRepository.getById(txId))!;
+      await pumpEditingAddScreen(tester, tx);
 
-    await tester.tap(find.text('Delete transaction'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Delete transaction'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Delete this entry?'), findsOneWidget);
-    // Still present - confirmation hasn't happened yet.
-    expect(await db.transactionRepository.getById(txId), isNotNull);
+      expect(find.text('Delete this entry?'), findsOneWidget);
+      // Still present - confirmation hasn't happened yet.
+      expect(await db.transactionRepository.getById(txId), isNotNull);
 
-    await tester.tap(find.text('Delete'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Delete'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
-    expect(await db.transactionRepository.getById(txId), isNull);
+      expect(await db.transactionRepository.getById(txId), isNull);
 
-    await drainPendingTimers(tester);
-  });
+      await drainPendingTimers(tester);
+    },
+  );
 
   testWidgets('Cancelling the delete confirmation keeps the transaction', (
     tester,
