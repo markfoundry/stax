@@ -7,6 +7,7 @@ import 'package:stax/data/local/models/query_results.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/settle_signal.dart';
 import '../../../state/transaction_providers.dart';
+import '../../../utils/clock.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
 import '../../theme/motion.dart';
@@ -264,6 +265,7 @@ class _HeroCard extends ConsumerWidget {
     final incomeAsync = ref.watch(totalIncomeForMonthProvider(month));
     final budgetsAsync = ref.watch(budgetVsSpentForMonthProvider(month));
     final currency = ref.watch(activeCurrencyProvider);
+    ref.watch(todayProvider); // re-runs the pace line at midnight
 
     final firstLoad =
         (spentAsync.isLoading && !spentAsync.hasValue) ||
@@ -497,7 +499,7 @@ class _HeroCardContentState extends State<_HeroCardContent>
             budget: budget,
             year: month.year,
             month: month.month,
-            now: DateTime.now(),
+            now: appNow(),
           )
         : null;
     final shownLeft = budget - shownSpent;

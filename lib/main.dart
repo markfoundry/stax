@@ -20,6 +20,7 @@ import 'package:stax/ui/screens/onboarding/onboarding_screen.dart';
 import 'package:stax/ui/screens/shell/app_shell.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 import 'package:stax/ui/utils/currency.dart';
+import 'package:stax/utils/clock.dart';
 
 /// Shared with [ShareIntentService] so it can push a prefilled Add screen
 /// on a share intent without needing a BuildContext of its own.
@@ -129,12 +130,13 @@ Future<void> _initNotifications(AppDatabase db) async {
 /// for beyond the transaction-change listener in StaxApp.build.
 Future<void> _checkBudgetsNow(
   AppDatabase db,
-  NotificationService notifications,
-) async {
+  NotificationService notifications, {
+  MonthKey? month,
+}) async {
   final settings = await db.settingsRepository.getSettings();
   if (!settings.budgetAlertsEnabled) return;
 
-  final month = currentMonthKey();
+  month ??= currentMonthKey();
   final budgets = await db.budgetRepository.budgetVsSpentForMonth(
     month.year,
     month.month,
@@ -203,7 +205,7 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
   /// shift doesn't land it an hour early or late.
   void _scheduleMidnightTick() {
     _midnightTimer?.cancel();
-    final now = DateTime.now();
+    final now = appNow();
     final nextMidnight = DateTime(now.year, now.month, now.day + 1);
     final untilMidnight =
         nextMidnight.difference(now) + const Duration(seconds: 1);
@@ -219,6 +221,7 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
   void _onClockMoved() {
     if (!mounted) return;
     ref.read(currentMonthProvider.notifier).syncToNow();
+    ref.read(todayProvider.notifier).syncToNow();
     // Post rent/salary/subscription rows that came due while the process
     // was alive. Previously this only ran at cold start or on a visit to
     // Settings > Recurring entries, so a warm app silently under-reported.
@@ -229,7 +232,11 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
     // just posted above, for one), so re-run the budget check on the real
     // current month rather than trusting the listener below.
     unawaited(
-      _checkBudgetsNow(ref.read(databaseProvider), const NotificationService()),
+      _checkBudgetsNow(
+        ref.read(databaseProvider),
+        const NotificationService(),
+        month: ref.read(currentMonthProvider),
+      ),
     );
   }
 
