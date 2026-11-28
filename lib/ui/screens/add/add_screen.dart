@@ -505,6 +505,12 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       Navigator.of(context).pop();
       return;
     }
+    // Saved while browsing another month: follow the entry, so Home and
+    // Budgets show where it landed instead of looking like nothing happened.
+    ref.read(selectedMonthProvider.notifier).select((
+      year: _occurredAt.year,
+      month: _occurredAt.month,
+    ));
 
     if (addAnother) {
       _amountController.clear();
