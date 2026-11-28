@@ -112,6 +112,11 @@ final _infoSplit = RegExp(r'[-/:*]');
 
 RegExp _ci(String pattern) => RegExp(pattern, caseSensitive: false);
 
+final _securityWarning = _ci(
+  r"(?:do not|don'?t|never|not to)\s+(?:share|disclose|reveal|give|tell|"
+  r'provide)\b[^.]*',
+);
+
 final _reject = [
   _ci(r'\botp\b|one[\s-]time password|verification code|\bcode is\b'),
   _ci(
@@ -210,7 +215,9 @@ ParsedCapture? parseSms(RawSms sms) {
       .replaceAll(_lineBreak, '. ')
       .replaceAll(_spaces, ' ')
       .trim();
-  if (_reject.any((r) => r.hasMatch(body))) return null;
+  // A "do not share your OTP" footer on a real alert is not an OTP message.
+  final screened = body.replaceAll(_securityWarning, ' ');
+  if (_reject.any((r) => r.hasMatch(screened))) return null;
 
   final amountPaise = _extractAmount(body);
   if (amountPaise == null || amountPaise <= 0) return null;

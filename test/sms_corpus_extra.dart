@@ -54,6 +54,11 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
     debit(25000, 'shop@ybl', '1234'),
   ),
   (
+    'VM-HDFCBK',
+    'Rs 320.00 spent on HDFC Bank Card x4321 at DOMINOS on 08-11-26. Do not share OTP/CVV with anyone.',
+    debit(32000, 'dominos', '4321'),
+  ),
+  (
     'VM-SBIINB',
     'Dear Customer, A/c X4567 is debited by Rs.12,500.00 on 05Nov26 for EMI of Loan A/c 5566. Bal Rs.30,000',
     debit(1250000, null, '4567'),
