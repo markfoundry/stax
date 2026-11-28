@@ -24,6 +24,7 @@ import '../goals/goals_screen.dart';
 import '../pending/pending_screen.dart';
 import '../profile/profile_screen.dart';
 import '../settings/settings_screen.dart';
+import 'backup_nudge_card.dart';
 
 /// Stack on Home (M4). False falls back to the donut card.
 const kHomeStack = true;
@@ -61,6 +62,7 @@ class HomeScreen extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                 children: [
                   const PendingReviewCard(),
+                  const BackupNudgeCard(),
                   _HeroCard(
                     month: month,
                     onSetBudget: onOpenBudgets,

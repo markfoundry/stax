@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../services/backup/backup_format.dart';
 import '../../../services/backup/backup_restore_service.dart';
-import '../../../services/backup_service.dart';
 import '../../../state/backup_providers.dart';
 import '../../../state/database_providers.dart';
 import '../../utils/formatters.dart';
@@ -14,12 +13,15 @@ void _toast(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 }
 
-/// Shares a full JSON backup through the system share sheet.
+/// Shares a full JSON backup through the system share sheet and remembers
+/// the time when the user picked a destination, which is what hides the Home
+/// nudge. Closing the sheet without choosing records nothing.
 Future<void> runBackupNow(BuildContext context, WidgetRef ref) async {
   try {
-    await const BackupService().shareBackup(
-      database: ref.read(databaseProvider),
+    final shared = await ref.read(backupSharerProvider)(
+      ref.read(databaseProvider),
     );
+    if (shared) await ref.read(backupStatusProvider.notifier).markBackedUp();
   } catch (e) {
     if (context.mounted) _toast(context, 'Backup failed: $e');
   }
