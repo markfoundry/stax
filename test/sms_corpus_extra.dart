@@ -234,6 +234,11 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
     debit(25000, 'city cafe', '1414'),
   ),
   (
+    'VM-HDFCBK',
+    'INR 4,500.00 spent on HDFC Bank Card x4321 @ AMAZON on 2026-11-08:10:15:20',
+    debit(450000, 'amazon', '4321'),
+  ),
+  (
     'VM-AXISBK',
     'Flat Rs 500 off on your first order with Swiggy. Use code SAVE500. T&C apply.',
     null,

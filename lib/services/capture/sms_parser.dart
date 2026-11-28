@@ -190,7 +190,7 @@ const _notSelf =
     r'(?!your\b|a/c|ac\b|acct\b|account\b|card\b|vpa\b|'
     r'rs\.?\s*\d|rs\b|inr|self\b)';
 const _name = r"([a-z0-9&'._* -]+?)";
-final _at = _ci('\\bat\\s+$_name$_stop');
+final _at = _ci('(?:\\bat|@)\\s+$_name$_stop');
 final _to = _ci('\\bto\\s+$_notSelf$_name$_stop');
 final _towards = _ci('\\btowards\\s+$_notSelf$_name$_stop');
 final _from = _ci('\\b(?:from|by)\\s+$_notSelf$_name$_stop');
