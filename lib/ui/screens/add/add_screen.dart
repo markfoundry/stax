@@ -4,24 +4,30 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
+import 'package:stax/data/local/models/query_results.dart';
 import 'package:stax/services/receipt_scan/parsed_receipt.dart';
 import 'package:stax/services/receipt_scan/receipt_parser.dart';
-import 'package:stax/utils/money_parse.dart';
+import 'package:stax/utils/amount_expression.dart';
 
+import '../../../state/add_suggestion_providers.dart';
 import '../../../state/capture_providers.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
+import '../../../utils/clock.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/category_visuals.dart';
 import '../../theme/motion.dart';
 import '../../theme/type.dart';
 import '../../utils/currency.dart';
+import '../../utils/exact_money.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable_scale.dart';
 import '../settings/tags_screen.dart';
-import 'frequent_category_chips.dart';
+import 'amount_pad.dart';
+import 'category_chip_row.dart';
+import 'date_time_chips.dart';
+import 'payee_suggestion_strip.dart';
 
 /// Full-screen "New entry" / "Edit" route (pushed from the bottom nav's Add
 /// button, or by tapping a transaction row on the Transactions screen - not
@@ -79,17 +85,34 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   final _amountController = TextEditingController();
   final _payeeController = TextEditingController();
   final _noteController = TextEditingController();
+  final _amountFocus = FocusNode();
+  final _payeeFocus = FocusNode();
+  final _noteFocus = FocusNode();
+
+  /// Whether the in-app amount pad is up in place of the system keyboard.
+  /// It follows which field the user last chose, not raw focus: a menu or a
+  /// picker taking focus for a moment must not swap the bottom bar under the
+  /// user's thumb. A new entry starts on the amount; an edit starts on the
+  /// plain Save bar, so the form and Delete are not buried under the pad.
+  bool _amountMode = false;
 
   TransactionType _type = TransactionType.expense;
   int? _selectedCategoryId;
   int? _selectedAccountId;
-  DateTime _occurredAt = DateTime.now();
+  DateTime _occurredAt = appNow();
   bool _saving = false;
   // Plain flag, set before the confirm dialog's await: two taps in one frame
   // would otherwise open two dialogs, and a double confirm pops twice.
   bool _confirmingDelete = false;
   bool _saved = false;
   bool _accountTouched = false;
+
+  /// Whether the category / account on screen is the user's own say for this
+  /// entry (a pick, a prefill or the entry being edited) rather than a
+  /// default, a receipt guess, something carried over from the entry before
+  /// or a payee suggestion's. Payee suggestions only fill what is not.
+  bool _categoryExplicit = false;
+  bool _accountExplicit = false;
   Set<int> _selectedTagIds = {};
 
   /// Whether [_selectedTagIds] has been seeded from the transaction being
@@ -111,14 +134,20 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   @override
   void initState() {
     super.initState();
+    _amountMode = !_isEditing;
+    _amountFocus.addListener(_onAmountFocusChange);
+    _payeeFocus.addListener(_onTextFieldFocusChange);
+    _noteFocus.addListener(_onTextFieldFocusChange);
     final editing = widget.editing;
     if (editing != null) {
-      _amountController.text = _formatAmountInput(editing.amountPaise);
+      _amountController.text = formatPaiseAsInput(editing.amountPaise);
       _payeeController.text = editing.payee ?? '';
       _noteController.text = editing.note ?? '';
       _type = editing.type;
       _selectedCategoryId = editing.categoryId;
       _selectedAccountId = editing.accountId;
+      _categoryExplicit = true;
+      _accountExplicit = true;
       // A real prior choice (even "no account") - not the untouched
       // default, which would otherwise show "Add an account" instead of
       // "None".
@@ -131,14 +160,19 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final prefill = widget.prefill;
     if (prefill != null) _seedFromDraft(prefill);
     _selectedCategoryId = widget.prefillCategoryId;
+    _categoryExplicit = widget.prefillCategoryId != null;
     if (widget.prefillAccountId case final accountId?) {
       _selectedAccountId = accountId;
       _accountTouched = true;
+      _accountExplicit = true;
     }
   }
 
   @override
   void dispose() {
+    _amountFocus.dispose();
+    _payeeFocus.dispose();
+    _noteFocus.dispose();
     _amountController.dispose();
     _payeeController.dispose();
     _noteController.dispose();
@@ -156,7 +190,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final isInrOrUnknown =
         draft.currencyCode == null || draft.currencyCode == 'INR';
     if (draft.amountPaise != null && isInrOrUnknown) {
-      _amountController.text = _formatAmountInput(draft.amountPaise!);
+      _amountController.text = formatPaiseAsInput(draft.amountPaise!);
     } else if (!isInrOrUnknown) {
       _noteController.text =
           'Receipt shows ${draft.currencyCode} - enter the amount manually';
@@ -168,39 +202,144 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     _receiptPath = draft.receiptPath;
   }
 
-  /// Resolves the effective category: an explicit user pick always wins,
-  /// then the scan/share guess (if it matches a real category for [_type]),
-  /// then the generic default.
+  /// Resolves the effective category, strongest first: an explicit user pick
+  /// (or a prefilled one), then the scan/share guess if it matches a real
+  /// category for [_type], then the category the newest entry of this kind
+  /// used, and only with no history the first one in the list.
   int? _resolvedCategoryId(List<Category> categories) {
     final selected = _selectedCategoryId;
     if (selected != null) return selected;
-    final guessed = resolveCategoryId(
-      _categoryGuess,
-      _categoriesForType(categories),
-    );
-    return guessed ?? _firstValidCategory(categories);
+    final forType = _categoriesForType(categories);
+    final guessed = resolveCategoryId(_categoryGuess, forType);
+    if (guessed != null) return guessed;
+    final lastUsed = ref.read(lastUsedCategoryIdsProvider).value?[_type];
+    if (lastUsed != null && forType.any((c) => c.id == lastUsed)) {
+      return lastUsed;
+    }
+    return _firstValidCategory(categories);
   }
 
-  Future<void> _pickDateTime() async {
+  /// The amount took focus: show the pad and make sure the system keyboard
+  /// from a payee or note field is gone (a field with no keyboard type does
+  /// not always close one that was already up).
+  void _onAmountFocusChange() {
+    if (!_amountFocus.hasFocus) return;
+    if (!_amountMode) setState(() => _amountMode = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_amountFocus.hasFocus) return;
+      SystemChannels.textInput.invokeMethod<void>('TextInput.hide').ignore();
+    });
+  }
+
+  /// Payee or note took focus: the system keyboard comes up, so the pad goes.
+  void _onTextFieldFocusChange() {
+    if (!(_payeeFocus.hasFocus || _noteFocus.hasFocus)) return;
+    if (_amountMode) setState(() => _amountMode = false);
+  }
+
+  void _setAmountText(String text) {
+    _amountController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  void _onPadKey(String key) {
+    if (key == amountEqualsKey) {
+      final settled = settleAmountText(_amountController.text);
+      if (settled == null) {
+        Haptics.warning();
+        return;
+      }
+      _setAmountText(settled);
+      return;
+    }
+    _setAmountText(applyAmountKey(_amountController.text, key));
+  }
+
+  /// A suggested payee was tapped: write it, then fill the category and
+  /// account from that payee's newest entry, but only the ones the user has
+  /// not chosen for this entry, and only if they still exist and fit.
+  void _pickPayee(PayeeUse use) {
+    final text = use.payee;
+    _payeeController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    final categories = ref.read(categoriesProvider).value ?? const [];
+    final accounts = ref.read(accountsProvider).value ?? const [];
+    setState(() {
+      final fits = _categoriesForType(
+        categories,
+      ).any((c) => c.id == use.categoryId && !c.archived);
+      if (!_categoryExplicit && fits) _selectedCategoryId = use.categoryId;
+
+      final accountId = use.accountId;
+      final exists =
+          accountId != null &&
+          accounts.any((a) => a.id == accountId && !a.archived);
+      if (!_accountExplicit && exists) _selectedAccountId = accountId;
+    });
+  }
+
+  /// Today or Yesterday: that calendar day, at the time of day it is now.
+  /// A chip that is already selected leaves the entry as it is, so a time set
+  /// by hand is not thrown away by tapping the day it is already on.
+  void _setDay(DateTime day) {
+    if (isSameCalendarDay(_occurredAt, day)) return;
+    final now = appNow();
+    setState(() {
+      _occurredAt = DateTime(
+        day.year,
+        day.month,
+        day.day,
+        now.hour,
+        now.minute,
+      );
+    });
+  }
+
+  /// Opens the date picker only; the time of day stays as it is.
+  Future<void> _pickDate() async {
+    final first = DateTime(2020);
+    final last = appNow().add(const Duration(days: 1));
+    final initial = _occurredAt.isBefore(first)
+        ? first
+        : _occurredAt.isAfter(last)
+        ? last
+        : _occurredAt;
     final date = await showDatePicker(
       context: context,
-      initialDate: _occurredAt,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(const Duration(days: 1)),
+      initialDate: initial,
+      firstDate: first,
+      lastDate: last,
     );
     if (date == null || !mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(_occurredAt),
-    );
-    if (!mounted) return;
     setState(() {
       _occurredAt = DateTime(
         date.year,
         date.month,
         date.day,
-        time?.hour ?? _occurredAt.hour,
-        time?.minute ?? _occurredAt.minute,
+        _occurredAt.hour,
+        _occurredAt.minute,
+      );
+    });
+  }
+
+  /// Opens the time picker only; the date stays as it is.
+  Future<void> _pickTime() async {
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_occurredAt),
+    );
+    if (time == null || !mounted) return;
+    setState(() {
+      _occurredAt = DateTime(
+        _occurredAt.year,
+        _occurredAt.month,
+        _occurredAt.day,
+        time.hour,
+        time.minute,
       );
     });
   }
@@ -253,6 +392,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     setState(() {
       _selectedAccountId = selected;
       _accountTouched = true;
+      _accountExplicit = true;
     });
   }
 
@@ -268,9 +408,12 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     // same frame both saw the old value and both wrote.
     if (_saving) return;
 
-    final amountPaise = parseMoneyToMinorUnits(_amountController.text);
-    if (amountPaise == null || amountPaise <= 0) {
-      _showMessage('Enter a valid amount');
+    // A sum left unevaluated ("120+45") is worked out here, so Save never
+    // needs an "=" first.
+    final amount = evaluateAmountExpression(_amountController.text);
+    final amountPaise = amount.paise;
+    if (amountPaise == null) {
+      _showMessage(amountErrorMessage(amount.error!));
       return;
     }
 
@@ -282,6 +425,16 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       return;
     }
 
+    // The default category is read once when Add opens; a very quick Save
+    // must not slip past it and land on the first category in the list.
+    if (_selectedCategoryId == null) {
+      try {
+        await ref.read(lastUsedCategoryIdsProvider.future);
+      } catch (_) {
+        // No history to learn from; the fallback below still applies.
+      }
+      if (!mounted) return;
+    }
     final categories = ref.read(categoriesProvider).value ?? const [];
     final categoryId = _resolvedCategoryId(categories);
     if (categoryId == null) {
@@ -358,14 +511,21 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       _payeeController.clear();
       _noteController.clear();
       setState(() {
-        _occurredAt = DateTime.now();
+        _occurredAt = appNow();
         // Don't let a scan/share-originated entry's source/receipt leak
         // into the next, unrelated entry typed right after it.
         _source = TransactionSource.manual;
         _receiptPath = null;
         _categoryGuess = null;
         _selectedTagIds = {};
+        _amountMode = true;
+        // The next entry starts on the category just used, whether it was
+        // picked, guessed from a receipt or the default.
+        _selectedCategoryId = categoryId;
+        _categoryExplicit = false;
+        _accountExplicit = false;
       });
+      _amountFocus.requestFocus();
       _showMessage('Saved');
     } else {
       // The shell plays The Settle on a `true` pop; the label shows a
@@ -410,8 +570,8 @@ class _AddScreenState extends ConsumerState<AddScreen> {
 
   /// Categories usable for [_type]: kind-agnostic ("both") categories plus
   /// ones matching the current Spend/Income toggle exactly. Backs both the
-  /// category grid (so an off-kind category can't be selected) and
-  /// [_firstValidCategory]'s default pick.
+  /// category row and menu (so an off-kind category can't be selected) and
+  /// [_firstValidCategory]'s fallback pick.
   List<Category> _categoriesForType(List<Category> categories) {
     final wantedKind = _type == TransactionType.expense
         ? CategoryKind.expense
@@ -424,7 +584,10 @@ class _AddScreenState extends ConsumerState<AddScreen> {
 
   int? _firstValidCategory(List<Category> categories) {
     final matching = _categoriesForType(categories);
-    return matching.isEmpty ? null : matching.first.id;
+    if (matching.isEmpty) return null;
+    return matching
+        .firstWhere((c) => !c.archived, orElse: () => matching.first)
+        .id;
   }
 
   String? _nullIfBlank(String value) {
@@ -432,9 +595,25 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     return trimmed.isEmpty ? null : trimmed;
   }
 
+  /// The close icon leaves at once (not while a save is running), with or
+  /// without the pad up; only the system Back is held back for the pad.
+  void _close() {
+    if (_saving) return;
+    Navigator.of(context).pop();
+  }
+
   @override
-  Widget build(BuildContext context) =>
-      PopScope(canPop: !_saving, child: _buildScaffold(context));
+  Widget build(BuildContext context) => PopScope(
+    // The pad stands in for the keyboard, so the first Back puts it away, as
+    // it would a system keyboard, and the next one leaves.
+    canPop: !_saving && !_amountMode,
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop || _saving || !_amountMode) return;
+      _amountFocus.unfocus();
+      setState(() => _amountMode = false);
+    },
+    child: _buildScaffold(context),
+  );
 
   Widget _buildScaffold(BuildContext context) {
     final colors = context.colors;
@@ -443,6 +622,17 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final tagsAsync = ref.watch(tagsProvider);
     final currency = ref.watch(activeCurrencyProvider);
     final isExpense = _type == TransactionType.expense;
+    final lastUsedAsync = ref.watch(lastUsedCategoryIdsProvider);
+    // Read ahead so the payee suggestions are there the moment the field is.
+    ref.watch(payeeHistoryProvider(_type));
+    final awaitingDefault =
+        !_isEditing &&
+        _selectedCategoryId == null &&
+        _categoryGuess == null &&
+        lastUsedAsync.isLoading;
+    // An SMS review edit saves exactly one entry, then drops the capture.
+    final showAddAnother =
+        !_isEditing && widget.prefill?.source != TransactionSource.sms;
 
     // One-time seed of the tag selection once the edited transaction's tags
     // load - see _tagsSeeded's doc comment. A plain field write (no
@@ -460,10 +650,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
+        leading: IconButton(icon: const Icon(Icons.close), onPressed: _close),
         title: Text(_isEditing ? 'Edit' : 'New entry'),
       ),
       body: SafeArea(
@@ -481,11 +668,14 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                 // grid at all (see _categoriesForType below) - reset it
                 // rather than silently saving to a hidden, off-kind category.
                 _selectedCategoryId = null;
+                _categoryExplicit = false;
               }),
             ),
             const SizedBox(height: 14),
             _AmountField(
               controller: _amountController,
+              focusNode: _amountFocus,
+              autofocus: !_isEditing,
               isExpense: isExpense,
               currency: currency,
             ),
@@ -503,26 +693,31 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                 style: TextStyle(color: colors.crit),
               ),
               data: (categories) {
+                // Wait for the default (a fraction of a second) rather than
+                // showing the first category and then switching it.
+                if (awaitingDefault) {
+                  return const SizedBox(
+                    height: 48,
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
                 final categoriesForType = _categoriesForType(categories);
                 final resolvedId = _resolvedCategoryId(categories);
                 final matches = categoriesForType.where(
                   (c) => c.id == resolvedId,
                 );
-                return _CategoryField(
+                return CategoryChipRow(
+                  type: _type,
                   categories: categoriesForType,
                   selected: matches.isEmpty ? null : matches.first,
-                  onSelect: (id) => setState(() => _selectedCategoryId = id),
+                  offerFrequent: !_isEditing,
+                  onSelect: (id) => setState(() {
+                    _selectedCategoryId = id;
+                    _categoryExplicit = true;
+                  }),
                 );
               },
             ),
-            if (!_isEditing)
-              FrequentCategoryChips(
-                type: _type,
-                selectedId: _resolvedCategoryId(
-                  categoriesAsync.value ?? const [],
-                ),
-                onSelect: (id) => setState(() => _selectedCategoryId = id),
-              ),
             const SizedBox(height: 12),
             Container(
               decoration: BoxDecoration(
@@ -532,12 +727,23 @@ class _AddScreenState extends ConsumerState<AddScreen> {
               ),
               child: Column(
                 children: [
-                  _SettingsRow(
-                    icon: Icons.calendar_today_outlined,
-                    label: 'Date & time',
-                    value:
-                        '${formatDayLabel(_occurredAt)}, ${formatTimeOfDay(_occurredAt)}',
-                    onTap: _pickDateTime,
+                  // First, so it stays in reach above the pad and the payee
+                  // suggestions fill the category and account in view below.
+                  _InlineField(
+                    icon: Icons.person_outline,
+                    label: 'Paid to',
+                    controller: _payeeController,
+                    focusNode: _payeeFocus,
+                    fieldKey: const ValueKey('add-payee-field'),
+                    hint: 'Add a name or place',
+                  ),
+                  Divider(height: 1, color: colors.line2),
+                  _DateRow(
+                    value: _occurredAt,
+                    onToday: () => _setDay(appNow()),
+                    onYesterday: () => _setDay(dayBefore(appNow())),
+                    onPickDate: _pickDate,
+                    onPickTime: _pickTime,
                   ),
                   Divider(height: 1, color: colors.line2),
                   accountsAsync.when(
@@ -559,16 +765,11 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                   ),
                   Divider(height: 1, color: colors.line2),
                   _InlineField(
-                    icon: Icons.person_outline,
-                    label: 'Paid to',
-                    controller: _payeeController,
-                    hint: 'Add a name or place',
-                  ),
-                  Divider(height: 1, color: colors.line2),
-                  _InlineField(
                     icon: Icons.notes_outlined,
                     label: 'Note',
                     controller: _noteController,
+                    focusNode: _noteFocus,
+                    fieldKey: const ValueKey('add-note-field'),
                     hint: 'Add a note (optional)',
                   ),
                 ],
@@ -606,17 +807,73 @@ class _AddScreenState extends ConsumerState<AddScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: _BottomActionBar(
-        saveLabel: _isEditing
-            ? 'Save changes'
-            : (isExpense ? 'Save expense' : 'Save income'),
-        saving: _saving,
-        saved: _saved,
-        // An SMS review edit saves exactly one entry, then drops the capture.
-        showAddAnother:
-            !_isEditing && widget.prefill?.source != TransactionSource.sms,
-        onSave: () => _save(addAnother: false),
-        onSaveAndAddAnother: () => _save(addAnother: true),
+      bottomNavigationBar: _KeyboardLift(
+        child: TextFieldTapRegion(
+          // A tap on the pad or the bar is not a tap "outside" the amount or
+          // payee field, so it never drops that field's focus (web does).
+          child: _amountMode
+              ? _AmountPadPanel(
+                  saveLabel: _isEditing ? 'Save changes' : 'Save',
+                  saving: _saving,
+                  saved: _saved,
+                  showAddAnother: showAddAnother,
+                  onKey: _onPadKey,
+                  onClear: () => _setAmountText(''),
+                  onSave: () => _save(addAnother: false),
+                  onSaveAndAddAnother: () => _save(addAnother: true),
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Only while the payee itself is being typed in.
+                    ListenableBuilder(
+                      listenable: Listenable.merge([
+                        _payeeFocus,
+                        _payeeController,
+                      ]),
+                      builder: (context, _) => _payeeFocus.hasFocus
+                          ? PayeeSuggestionStrip(
+                              type: _type,
+                              typed: _payeeController.text,
+                              onPick: _pickPayee,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                    _BottomActionBar(
+                      saveLabel: _isEditing
+                          ? 'Save changes'
+                          : (isExpense ? 'Save expense' : 'Save income'),
+                      saving: _saving,
+                      saved: _saved,
+                      showAddAnother: showAddAnother,
+                      onSave: () => _save(addAnother: false),
+                      onSaveAndAddAnother: () => _save(addAnother: true),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Keeps the bottom panel above the system keyboard. A Scaffold leaves its
+/// bottomNavigationBar where it is and lets the keyboard cover it, which is
+/// how Save used to vanish when a field was tapped. Its own widget so only
+/// this small subtree rebuilds on each frame of the keyboard's slide.
+class _KeyboardLift extends StatelessWidget {
+  final Widget child;
+
+  const _KeyboardLift({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: MediaQuery.removeViewInsets(
+        context: context,
+        removeBottom: true,
+        child: child,
       ),
     );
   }
@@ -704,13 +961,148 @@ class _Segment extends StatelessWidget {
   }
 }
 
+/// The amount the user is typing: a big centred field that takes the pad's
+/// keys (no system keyboard), with a live "= ₹165" under it when the text is
+/// a sum. Still a plain [TextField], so a test or a hardware keyboard can
+/// type into it too.
 class _AmountField extends StatelessWidget {
   final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool autofocus;
   final bool isExpense;
   final Currency currency;
 
   const _AmountField({
     required this.controller,
+    required this.focusNode,
+    required this.autofocus,
+    required this.isExpense,
+    required this.currency,
+  });
+
+  /// Shrinks the figures as a long sum grows, so more of it stays on screen.
+  static double _fontSizeFor(int length) {
+    if (length <= 8) return 44;
+    if (length <= 11) return 36;
+    if (length <= 15) return 30;
+    return 24;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (context, value, _) {
+          final heroStyle = tabularFigures(
+            TextStyle(
+              fontSize: _fontSizeFor(value.text.length),
+              height: 48 / 44,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -1,
+              color: colors.ink,
+            ),
+          );
+          return Column(
+            children: [
+              LayoutBuilder(
+                builder: (context, constraints) => Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 2),
+                      child: Text(
+                        currency.symbol,
+                        style: TextStyle(
+                          fontSize: 20,
+                          height: 26 / 20,
+                          fontWeight: FontWeight.w700,
+                          color: colors.ink3,
+                        ),
+                      ),
+                    ),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: (constraints.maxWidth - 48).clamp(
+                          120.0,
+                          double.infinity,
+                        ),
+                      ),
+                      child: IntrinsicWidth(
+                        child: TextField(
+                          key: const ValueKey('add-amount-field'),
+                          controller: controller,
+                          focusNode: focusNode,
+                          autofocus: autofocus,
+                          textAlign: TextAlign.center,
+                          cursorColor: colors.ink2,
+                          // The in-app pad is the keyboard. `none` keeps the
+                          // system one down; the caret still blinks. Taps
+                          // cannot park the caret mid-sum, because the pad
+                          // always edits at the end.
+                          keyboardType: TextInputType.none,
+                          showCursor: true,
+                          enableInteractiveSelection: false,
+                          inputFormatters: [_amountExpressionFilter],
+                          style: heroStyle,
+                          // border/enabledBorder/focusedBorder all set to
+                          // none: the app theme's focusedBorder is a lime
+                          // outline (see AppTheme's inputDecorationTheme),
+                          // which otherwise still shows through here since
+                          // `border` alone only sets the fallback, not the
+                          // focused/enabled states themselves. hintStyle
+                          // matches the hero so the empty '0' is not the
+                          // theme's small hint under a hero-height cursor.
+                          decoration: InputDecoration(
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            filled: false,
+                            isDense: true,
+                            contentPadding: EdgeInsets.zero,
+                            hintText: '0',
+                            hintStyle: heroStyle.copyWith(color: colors.ink3),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _AmountCaption(
+                text: value.text,
+                isExpense: isExpense,
+                currency: currency,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// What the amount field accepts: digits, the decimal marks, and every
+/// operator [evaluateAmountExpression] reads (a hardware keyboard types
+/// ASCII `- * /`).
+final _amountExpressionFilter = FilteringTextInputFormatter.allow(
+  RegExp(r'[0-9.,+\-−–×÷*/]'),
+);
+
+/// The line under the amount: "Amount spent" until the text is a sum, then
+/// its result ("= ₹165") or, when it cannot be one, why.
+class _AmountCaption extends StatelessWidget {
+  final String text;
+  final bool isExpense;
+  final Currency currency;
+
+  const _AmountCaption({
+    required this.text,
     required this.isExpense,
     required this.currency,
   });
@@ -718,273 +1110,100 @@ class _AmountField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final heroStyle = tabularFigures(
-      TextStyle(
-        fontSize: 44,
-        height: 48 / 44,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -1,
-        color: colors.ink,
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 2),
-                child: Text(
-                  currency.symbol,
-                  style: TextStyle(
-                    fontSize: 20,
-                    height: 26 / 20,
-                    fontWeight: FontWeight.w700,
-                    color: colors.ink3,
-                  ),
-                ),
-              ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 220),
-                child: IntrinsicWidth(
-                  child: TextField(
-                    controller: controller,
-                    autofocus: true,
-                    textAlign: TextAlign.center,
-                    cursorColor: colors.ink2,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(amountInputPattern),
-                    ],
-                    style: heroStyle,
-                    // border/enabledBorder/focusedBorder all set to none:
-                    // the app theme's focusedBorder is a lime outline (see
-                    // AppTheme's inputDecorationTheme), which otherwise still
-                    // shows through here since `border` alone only sets the
-                    // fallback, not the focused/enabled states themselves.
-                    // hintStyle matches the hero so the empty '0' is not
-                    // the theme's small hint under a hero-height cursor.
-                    decoration: InputDecoration(
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      disabledBorder: InputBorder.none,
-                      filled: false,
-                      isDense: true,
-                      contentPadding: EdgeInsets.zero,
-                      hintText: '0',
-                      hintStyle: heroStyle.copyWith(color: colors.ink3),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          Text(
-            isExpense ? 'Amount spent' : 'Amount received',
-            style: AppType.caption.copyWith(color: colors.ink3),
-          ),
-        ],
-      ),
-    );
-  }
-}
+    var line = isExpense ? 'Amount spent' : 'Amount received';
+    var style = AppType.caption.copyWith(color: colors.ink3);
+    var live = false;
 
-/// The category select field: a tappable closed row (tinted-circle icon +
-/// name + chevron) that opens a floating [MenuAnchor] listing every category
-/// for the current type - a native "form select" instead of the old
-/// always-visible grid, freeing up space above the fold.
-class _CategoryField extends StatelessWidget {
-  final List<Category> categories;
-  final Category? selected;
-  final ValueChanged<int> onSelect;
-
-  const _CategoryField({
-    required this.categories,
-    required this.selected,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (categories.isEmpty) return const SizedBox.shrink();
-    final colors = context.colors;
-    const panelPadding = 6.0;
-
-    // A LayoutBuilder rather than a fixed width - the menu panel otherwise
-    // sizes to its widest row instead of matching the field it hangs off.
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return MenuAnchor(
-          alignmentOffset: const Offset(0, 8),
-          style: MenuStyle(
-            backgroundColor: WidgetStatePropertyAll(colors.card),
-            surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-            shape: WidgetStatePropertyAll(
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-            ),
-            padding: const WidgetStatePropertyAll(EdgeInsets.all(panelPadding)),
-          ),
-          menuChildren: [
-            for (final category in categories)
-              SizedBox(
-                width: constraints.maxWidth - panelPadding * 2,
-                child: _CategoryMenuItem(
-                  category: category,
-                  selected: category.id == selected?.id,
-                  colors: colors,
-                  onSelect: () => onSelect(category.id),
-                ),
-              ),
-          ],
-          builder: (context, controller, _) {
-            final isOpen = controller.isOpen;
-            return PressableScale(
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  key: const ValueKey('add-category-field'),
-                  onTap: () => isOpen ? controller.close() : controller.open(),
-                  borderRadius: BorderRadius.circular(16),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 15,
-                      vertical: 13,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.card,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: isOpen ? colors.brand : colors.line2,
-                        width: isOpen ? 2 : 1,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        _CategoryIcon(category: selected, colors: colors),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            selected?.name ?? 'Select category',
-                            style: TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
-                              color: selected == null
-                                  ? colors.ink3
-                                  : colors.ink,
-                            ),
-                          ),
-                        ),
-                        AnimatedRotation(
-                          turns: isOpen ? 0.5 : 0,
-                          duration: const Duration(milliseconds: 200),
-                          child: Icon(
-                            Icons.keyboard_arrow_down,
-                            color: isOpen ? colors.brand : colors.ink3,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
+    if (isAmountExpression(text)) {
+      final result = evaluateAmountExpression(text);
+      final paise = result.paise;
+      if (paise != null) {
+        line = '= ${formatRupeesExact(paise, currency: currency)}';
+        style = AppType.secondary.copyWith(
+          color: colors.ink,
+          fontWeight: FontWeight.w800,
         );
-      },
+        live = true;
+      } else if (result.error case final error?
+          when error != AmountError.incomplete &&
+              error != AmountError.invalid &&
+              error != AmountError.empty) {
+        line = amountErrorMessage(error);
+        style = AppType.caption.copyWith(color: colors.crit);
+        live = true;
+      }
+    }
+
+    return Semantics(
+      liveRegion: live,
+      child: SizedBox(
+        height: 20,
+        child: Text(
+          line,
+          key: const ValueKey('add-amount-caption'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+        ),
+      ),
     );
   }
 }
 
-/// One row in the open category menu: tinted-circle icon + name, with a
-/// checkmark and brand-soft highlight on whichever category is selected.
-class _CategoryMenuItem extends StatelessWidget {
-  final Category category;
-  final bool selected;
-  final StaxColors colors;
-  final VoidCallback onSelect;
+/// The card's first row: the calendar glyph the other rows have, then the
+/// date and time chips.
+class _DateRow extends StatelessWidget {
+  final DateTime value;
+  final VoidCallback onToday;
+  final VoidCallback onYesterday;
+  final VoidCallback onPickDate;
+  final VoidCallback onPickTime;
 
-  const _CategoryMenuItem({
-    required this.category,
-    required this.selected,
-    required this.colors,
-    required this.onSelect,
+  const _DateRow({
+    required this.value,
+    required this.onToday,
+    required this.onYesterday,
+    required this.onPickDate,
+    required this.onPickTime,
   });
 
   @override
   Widget build(BuildContext context) {
-    return MenuItemButton(
-      onPressed: onSelect,
-      style: ButtonStyle(
-        backgroundColor: WidgetStatePropertyAll(
-          selected ? colors.brandSoft : Colors.transparent,
-        ),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-        padding: const WidgetStatePropertyAll(
-          EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        ),
-        alignment: Alignment.centerLeft,
-      ),
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _CategoryIcon(category: category, colors: colors),
+          Padding(
+            padding: const EdgeInsets.only(top: 9),
+            child: Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: colors.card2,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(
+                Icons.calendar_today_outlined,
+                size: 16,
+                color: colors.ink2,
+              ),
+            ),
+          ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              category.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: selected ? colors.brand : colors.ink,
-              ),
+            child: DateTimeChips(
+              value: value,
+              now: appNow(),
+              onToday: onToday,
+              onYesterday: onYesterday,
+              onPickDate: onPickDate,
+              onPickTime: onPickTime,
             ),
           ),
-          if (selected) Icon(Icons.check, size: 18, color: colors.brand),
         ],
       ),
-    );
-  }
-}
-
-/// The tinted-circle category glyph shared by the closed field and every
-/// menu row - a neutral card2 circle when [category] is null (nothing
-/// resolved yet, e.g. no categories exist for the current type).
-class _CategoryIcon extends StatelessWidget {
-  final Category? category;
-  final StaxColors colors;
-
-  const _CategoryIcon({required this.category, required this.colors});
-
-  @override
-  Widget build(BuildContext context) {
-    final category = this.category;
-    if (category == null) {
-      return Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(color: colors.card2, shape: BoxShape.circle),
-        child: Icon(Icons.category_outlined, size: 18, color: colors.ink3),
-      );
-    }
-    final visual = categoryVisual(category, colors);
-    return Container(
-      width: 36,
-      height: 36,
-      decoration: BoxDecoration(
-        color: tintOnCard(visual.color, colors.card),
-        shape: BoxShape.circle,
-      ),
-      child: Icon(visual.icon, size: 18, color: visual.color),
     );
   }
 }
@@ -1032,12 +1251,16 @@ class _SettingsRow extends StatelessWidget {
                   ),
                 ),
               ),
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: colors.ink3,
+              Flexible(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: colors.ink3,
+                  ),
                 ),
               ),
               Icon(Icons.chevron_right, size: 16, color: colors.ink3),
@@ -1065,13 +1288,17 @@ class _InlineField extends StatelessWidget {
   final IconData icon;
   final String label;
   final TextEditingController controller;
+  final FocusNode focusNode;
   final String hint;
+  final Key fieldKey;
 
   const _InlineField({
     required this.icon,
     required this.label,
     required this.controller,
+    required this.focusNode,
     required this.hint,
+    required this.fieldKey,
   });
 
   @override
@@ -1093,7 +1320,9 @@ class _InlineField extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: TextField(
+              key: fieldKey,
               controller: controller,
+              focusNode: focusNode,
               textAlign: TextAlign.right,
               cursorColor: colors.ink2,
               style: TextStyle(
@@ -1229,12 +1458,81 @@ class _TagChip extends StatelessWidget {
   }
 }
 
+/// The bottom of the screen while the amount is being typed: the in-app pad
+/// with its Save key, and "Save & add another" above it. It replaces
+/// [_BottomActionBar] rather than stacking on it, so there is one Save at a
+/// time and the pad never competes with the system keyboard for the space.
+class _AmountPadPanel extends StatelessWidget {
+  final String saveLabel;
+  final bool saving;
+  final bool saved;
+  final bool showAddAnother;
+  final ValueChanged<String> onKey;
+  final VoidCallback onClear;
+  final VoidCallback onSave;
+  final VoidCallback onSaveAndAddAnother;
+
+  const _AmountPadPanel({
+    required this.saveLabel,
+    required this.saving,
+    required this.saved,
+    required this.showAddAnother,
+    required this.onKey,
+    required this.onClear,
+    required this.onSave,
+    required this.onSaveAndAddAnother,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.bg,
+        border: Border(top: BorderSide(color: colors.line)),
+      ),
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+        // Large system text must not outgrow the keys.
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.2,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showAddAnother) ...[
+                _SaveAndAddAnotherButton(
+                  saving: saving,
+                  onTap: onSaveAndAddAnother,
+                ),
+                const SizedBox(height: 8),
+              ],
+              AmountPad(
+                onKey: onKey,
+                onClear: onClear,
+                onSave: onSave,
+                onSaveAndAddAnother: showAddAnother
+                    ? onSaveAndAddAnother
+                    : null,
+                saving: saving,
+                saved: saved,
+                saveLabel: saveLabel,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Pinned action bar (button option D from design/transaction-patterns.html):
 /// a full-width primary Save pill, with a full-width brand-soft tonal
 /// "Save & add another" pill beneath it in create mode. Living in the
 /// Scaffold's bottomNavigationBar slot rather than the ListView keeps Save
-/// reachable in one tap no matter how long the form gets - Scaffold already
-/// moves this slot above the keyboard the same way it resizes body.
+/// reachable in one tap no matter how long the form gets. Shown while a
+/// payee or note is being typed (and while editing), lifted above the system
+/// keyboard by [_KeyboardLift]; the amount has [_AmountPadPanel] instead.
 class _BottomActionBar extends StatelessWidget {
   final String saveLabel;
   final bool saving;
@@ -1455,14 +1753,4 @@ class _DeleteButton extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Inverse of the `(amount * 100).round()` parse in [_AddScreenState._save]:
-/// renders stored paise back into the same plain-decimal text the amount
-/// field expects, e.g. 48000 -> "480", 1234 -> "12.34".
-String _formatAmountInput(int amountPaise) {
-  final rupees = amountPaise / 100;
-  return rupees == rupees.truncateToDouble()
-      ? rupees.truncate().toString()
-      : rupees.toString();
 }

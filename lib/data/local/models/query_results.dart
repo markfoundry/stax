@@ -117,3 +117,33 @@ class BudgetVsSpent {
       'BudgetVsSpent(budgetId: $budgetId, categoryId: $categoryId, '
       'budgetedPaise: $budgetedPaise, spentPaise: $spentPaise)';
 }
+
+/// One distinct payee from the transaction history, with what its newest
+/// transaction used. Backs the Add screen's payee suggestions.
+class PayeeUse {
+  /// The payee as last written, trimmed.
+  final String payee;
+
+  /// How many scanned transactions carry this payee (ignoring case).
+  final int uses;
+
+  /// When its newest transaction happened.
+  final DateTime lastUsedAt;
+
+  /// Category and account of that newest transaction.
+  final int categoryId;
+  final int? accountId;
+
+  const PayeeUse({
+    required this.payee,
+    required this.uses,
+    required this.lastUsedAt,
+    required this.categoryId,
+    required this.accountId,
+  });
+
+  @override
+  String toString() =>
+      'PayeeUse(payee: $payee, uses: $uses, categoryId: $categoryId, '
+      'accountId: $accountId)';
+}
