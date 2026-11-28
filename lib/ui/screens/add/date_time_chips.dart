@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
-import '../../theme/motion.dart';
 import '../../theme/type.dart';
 import '../../utils/formatters.dart';
-import '../../widgets/pressable_scale.dart';
+import '../../widgets/choice_pill.dart';
 
 /// When the entry happened, as chips: Today, Yesterday and Pick date (which
 /// shows the date once one is picked), plus the time of day as a chip of its
@@ -104,61 +103,27 @@ class _DateChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final shape = StadiumBorder(
-      side: BorderSide(
-        color: selected ? colors.brand : colors.line,
-        width: selected ? 1.5 : 1,
-      ),
-    );
-    void press() {
-      Haptics.selection();
-      onTap();
-    }
-
-    return Semantics(
-      button: true,
+    // A chosen chip with no glyph of its own gets the tick.
+    final glyph = icon ?? (selected ? Icons.check : null);
+    return ChoicePill(
       selected: selected,
-      label: semanticLabel ?? label,
-      onTap: press,
-      excludeSemantics: true,
-      child: PressableScale(
-        child: Material(
-          color: selected ? colors.brandSoft : colors.card,
-          shape: shape,
-          child: InkWell(
-            customBorder: shape,
-            onTap: press,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (icon != null) ...[
-                      Icon(
-                        icon,
-                        size: 16,
-                        color: selected ? colors.brand : colors.ink3,
-                      ),
-                      const SizedBox(width: 6),
-                    ] else if (selected) ...[
-                      Icon(Icons.check, size: 16, color: colors.brand),
-                      const SizedBox(width: 6),
-                    ],
-                    Text(
-                      label,
-                      style: AppType.secondary.copyWith(
-                        color: selected ? colors.brand : colors.ink,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+      semanticLabel: semanticLabel ?? label,
+      onTap: onTap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (glyph != null) ...[
+            Icon(glyph, size: 16, color: selected ? colors.brand : colors.ink3),
+            const SizedBox(width: 6),
+          ],
+          Text(
+            label,
+            style: AppType.secondary.copyWith(
+              color: selected ? colors.brand : colors.ink,
+              fontWeight: FontWeight.w700,
             ),
           ),
-        ),
+        ],
       ),
     );
   }

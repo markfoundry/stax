@@ -9,6 +9,7 @@ import '../../theme/category_visuals.dart';
 import '../../theme/motion.dart';
 import '../../theme/type.dart';
 import '../../widgets/category_icon_bubble.dart';
+import '../../widgets/choice_pill.dart';
 import '../../widgets/pressable_scale.dart';
 
 /// The Add screen's one category control: a single row of chips with the
@@ -130,66 +131,35 @@ class _CategoryChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final visual = categoryVisual(category, colors);
-    final shape = StadiumBorder(
-      side: BorderSide(
-        color: selected ? colors.brand : colors.line,
-        width: selected ? 1.5 : 1,
-      ),
-    );
-    void press() {
-      if (!selected) Haptics.selection();
-      onTap();
-    }
 
-    return Semantics(
-      button: true,
+    return ChoicePill(
       selected: selected,
-      label: frequent
+      semanticLabel: frequent
           ? 'Frequent category, ${category.name}'
           : 'Category, ${category.name}',
-      onTap: press,
-      excludeSemantics: true,
-      child: PressableScale(
-        child: Material(
-          color: selected ? colors.brandSoft : colors.card,
-          shape: shape,
-          child: InkWell(
-            customBorder: shape,
-            onTap: press,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 4, 14, 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CategoryIconBubble(
-                      icon: visual.icon,
-                      color: visual.color,
-                      size: 30,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        category.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.secondary.copyWith(
-                          color: selected ? colors.brand : colors.ink,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    if (selected) ...[
-                      const SizedBox(width: 6),
-                      Icon(Icons.check, size: 16, color: colors.brand),
-                    ],
-                  ],
-                ),
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(8, 4, 14, 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CategoryIconBubble(icon: visual.icon, color: visual.color, size: 30),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              category.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.secondary.copyWith(
+                color: selected ? colors.brand : colors.ink,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
-        ),
+          if (selected) ...[
+            const SizedBox(width: 6),
+            Icon(Icons.check, size: 16, color: colors.brand),
+          ],
+        ],
       ),
     );
   }

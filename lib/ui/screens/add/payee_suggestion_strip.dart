@@ -5,9 +5,8 @@ import 'package:stax/data/local/models/query_results.dart';
 
 import '../../../state/add_suggestion_providers.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/motion.dart';
 import '../../theme/type.dart';
-import '../../widgets/pressable_scale.dart';
+import '../../widgets/choice_pill.dart';
 
 /// A sideways row of payees from the user's own history, shown above the
 /// keyboard while the payee field is being typed in: the most recent and the
@@ -79,53 +78,29 @@ class _PayeeChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final shape = StadiumBorder(side: BorderSide(color: colors.line));
-    void press() {
-      Haptics.selection();
-      onTap();
-    }
-
-    return Semantics(
-      button: true,
-      label: 'Use payee, $payee',
-      onTap: press,
-      excludeSemantics: true,
-      child: PressableScale(
-        child: Material(
-          color: colors.card,
-          shape: shape,
-          child: InkWell(
-            customBorder: shape,
-            onTap: press,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                minHeight: 48,
-                minWidth: 48,
-                maxWidth: 220,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.history, size: 16, color: colors.ink3),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        payee,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppType.secondary.copyWith(
-                          color: colors.ink,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 220),
+      child: ChoicePill(
+        selected: false,
+        semanticLabel: 'Use payee, $payee',
+        onTap: onTap,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.history, size: 16, color: colors.ink3),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                payee,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.secondary.copyWith(
+                  color: colors.ink,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
