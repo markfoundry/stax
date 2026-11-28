@@ -24,6 +24,7 @@ void main() {
     bool withAddAnother = true,
     double width = 360,
     double height = 800,
+    ThemeData? theme,
   }) async {
     tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1.0;
@@ -31,7 +32,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.dark,
+        theme: theme ?? AppTheme.dark,
         home: Scaffold(
           bottomNavigationBar: Padding(
             padding: const EdgeInsets.all(12),
@@ -185,6 +186,70 @@ void main() {
       expect(pad.inflate(0.5).contains(rect.bottomRight), isTrue);
     }
   });
+
+  for (final (themeName, theme) in [
+    ('dark', AppTheme.dark),
+    ('light', AppTheme.light),
+  ]) {
+    testWidgets('$themeName theme: every key label is readable on its key', (
+      tester,
+    ) async {
+      await pumpPad(tester, theme: theme);
+
+      double contrast(Color a, Color b) {
+        final la = a.computeLuminance();
+        final lb = b.computeLuminance();
+        return ((la > lb ? la : lb) + 0.05) / ((la > lb ? lb : la) + 0.05);
+      }
+
+      Color keyColor(Finder key) => tester
+          .widget<Material>(
+            find.descendant(of: key, matching: find.byType(Material)).first,
+          )
+          .color!;
+
+      for (final name in everyKey) {
+        final k = key(name);
+        final background = keyColor(k);
+        final text = find.descendant(of: k, matching: find.byType(Text));
+        final icon = find.descendant(of: k, matching: find.byType(Icon));
+        if (text.evaluate().isNotEmpty) {
+          expect(
+            contrast(tester.widget<Text>(text).style!.color!, background),
+            greaterThanOrEqualTo(4.5),
+            reason: '$themeName $name',
+          );
+        } else {
+          // A glyph with no text needs 3:1.
+          expect(
+            contrast(tester.widget<Icon>(icon).color!, background),
+            greaterThanOrEqualTo(3.0),
+            reason: '$themeName $name',
+          );
+        }
+      }
+
+      final save = find.byKey(const ValueKey('add-save-btn'));
+      final saveBackground = tester
+          .widget<Material>(
+            find.ancestor(of: save, matching: find.byType(Material)).first,
+          )
+          .color!;
+      expect(
+        contrast(
+          tester
+              .widget<Text>(
+                find.descendant(of: save, matching: find.byType(Text)),
+              )
+              .style!
+              .color!,
+          saveBackground,
+        ),
+        greaterThanOrEqualTo(4.5),
+        reason: '$themeName Save',
+      );
+    });
+  }
 
   testWidgets('keys have spoken labels', (tester) async {
     final handle = tester.ensureSemantics();

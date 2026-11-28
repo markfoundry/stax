@@ -99,7 +99,6 @@ class AmountPad extends StatelessWidget {
 
     Widget keyFor(String id) {
       final isOperator = _isOperator(id);
-      final isEquals = id == amountEqualsKey;
       return _PadKey(
         key: ValueKey('add-pad-key-${_names[id] ?? id}'),
         label: _spoken[id] ?? id,
@@ -107,9 +106,11 @@ class AmountPad extends StatelessWidget {
         onTap: () => onKey(id),
         child: Text(
           id,
+          // Ink on every key: lime text on the tinted operator keys falls
+          // short of 4.5:1 in the light theme. The tint sets operators apart.
           style: AppType.section.copyWith(
             fontSize: isOperator ? 24 : 22,
-            color: isOperator || isEquals ? colors.brand : colors.ink,
+            color: colors.ink,
           ),
         ),
       );
