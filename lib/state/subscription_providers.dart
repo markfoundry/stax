@@ -20,6 +20,14 @@ class SubscriptionPrefs {
   /// How long the Home row stays hidden once dismissed.
   static const homeRowHideDays = 14;
 
+  SubscriptionPrefs copyWith({
+    Set<String>? dismissed,
+    DateTime? homeRowDismissedAt,
+  }) => SubscriptionPrefs(
+    dismissed: dismissed ?? this.dismissed,
+    homeRowDismissedAt: homeRowDismissedAt ?? this.homeRowDismissedAt,
+  );
+
   bool homeRowHiddenAt(DateTime now) {
     final at = homeRowDismissedAt;
     return at != null && now.difference(at).inDays < homeRowHideDays;
@@ -52,34 +60,23 @@ class SubscriptionPrefsNotifier extends AsyncNotifier<SubscriptionPrefs> {
 
   Future<void> dismiss(String key) async {
     final current = await _current;
-    final next = {...current.dismissed, key};
-    state = AsyncData(
-      SubscriptionPrefs(
-        dismissed: next,
-        homeRowDismissedAt: current.homeRowDismissedAt,
-      ),
-    );
-    await _write((p) => p.setStringList(dismissedKey, next.toList()..sort()));
+    await _saveDismissed(current, {...current.dismissed, key});
   }
 
   Future<void> restore(String key) async {
     final current = await _current;
-    final next = {...current.dismissed}..remove(key);
-    state = AsyncData(
-      SubscriptionPrefs(
-        dismissed: next,
-        homeRowDismissedAt: current.homeRowDismissedAt,
-      ),
-    );
-    await _write((p) => p.setStringList(dismissedKey, next.toList()..sort()));
+    await _saveDismissed(current, {...current.dismissed}..remove(key));
   }
 
   Future<void> hideHomeRow(DateTime now) async {
     final current = await _current;
-    state = AsyncData(
-      SubscriptionPrefs(dismissed: current.dismissed, homeRowDismissedAt: now),
-    );
+    state = AsyncData(current.copyWith(homeRowDismissedAt: now));
     await _write((p) => p.setInt(homeRowKey, now.millisecondsSinceEpoch));
+  }
+
+  Future<void> _saveDismissed(SubscriptionPrefs current, Set<String> next) {
+    state = AsyncData(current.copyWith(dismissed: next));
+    return _write((p) => p.setStringList(dismissedKey, next.toList()..sort()));
   }
 
   Future<void> _write(Future<bool> Function(SharedPreferences) write) async {
