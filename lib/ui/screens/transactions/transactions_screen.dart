@@ -305,7 +305,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       received: receivedTotal,
                       currency: currency,
                     ),
-                    const SizedBox(height: 14),
+                    // Each day group brings its own top gap.
                     // Keyed by filter only (not the search query) so tapping
                     // All/Expense/Income eases the re-sort in, but typing in
                     // the search box still updates every keystroke instantly.
