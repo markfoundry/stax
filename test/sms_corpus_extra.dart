@@ -19,6 +19,11 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
     debit(12345678, 'builder.pay@okicici', '1234'),
   ),
   (
+    'JD-HDFCBK',
+    'Update! INR 85,000.00 credited to your A/c XX1234 on 01-11-26\nInfo: NEFT-ACME CORP-SALARY NOV\nAvl bal: INR 1,05,000.00',
+    credit(8500000, 'salary nov', '1234'),
+  ),
+  (
     'AX-HDFCBK',
     'Rs.10,000.00 withdrawn from ATM using HDFC Bank Card x4321 on 08-11-26 at ATM HDFC BLR 002. Avl Bal Rs.45,000.00',
     debit(1000000, 'atm hdfc blr 002', '4321'),

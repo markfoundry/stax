@@ -105,6 +105,9 @@ final _senderShape = RegExp(r'^[A-Za-z0-9-]{3,20}$');
 final _letter = RegExp('[A-Za-z]');
 final _word = RegExp('[A-Za-z]{2,}');
 final _spaces = RegExp(r'\s+');
+
+/// Line breaks end a sentence, so Info: and balance lines stay separate.
+final _lineBreak = RegExp(r'\s*[\r\n]+\s*');
 final _infoSplit = RegExp(r'[-/:*]');
 
 RegExp _ci(String pattern) => RegExp(pattern, caseSensitive: false);
@@ -189,7 +192,10 @@ const _months = [
 /// that is not a completed INR debit or credit.
 ParsedCapture? parseSms(RawSms sms) {
   if (!_isServiceSender(sms.sender)) return null;
-  final body = sms.body.replaceAll(_spaces, ' ').trim();
+  final body = sms.body
+      .replaceAll(_lineBreak, '. ')
+      .replaceAll(_spaces, ' ')
+      .trim();
   if (_reject.any((r) => r.hasMatch(body))) return null;
 
   final amountPaise = _extractAmount(body);
