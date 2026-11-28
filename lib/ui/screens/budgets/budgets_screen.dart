@@ -16,7 +16,9 @@ import '../../theme/motion.dart';
 import '../../theme/type.dart';
 import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
+import '../../utils/month_summary.dart';
 import '../../widgets/budget_ring.dart';
+import '../../widgets/month_switcher.dart';
 import '../../widgets/pressable_scale.dart';
 import '../../widgets/progress_bar.dart';
 
@@ -30,6 +32,7 @@ class BudgetsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final month = ref.watch(selectedMonthProvider);
+    final isPast = ref.watch(selectedMonthIsPastProvider);
     final budgetsAsync = ref.watch(budgetVsSpentForMonthProvider(month));
     final categoriesAsync = ref.watch(categoriesProvider);
     final currency = ref.watch(activeCurrencyProvider);
@@ -45,21 +48,29 @@ class BudgetsScreen extends ConsumerWidget {
         title: const Text('Budgets'),
       ),
       body: SafeArea(
-        child: firstLoad
-            ? const Center(child: CircularProgressIndicator())
-            : budgetsAsync.hasError
-            ? Center(
-                child: Text(
-                  'Could not load budgets',
-                  style: TextStyle(color: colors.crit),
-                ),
-              )
-            : _BudgetsBody(
-                month: month,
-                budgets: budgetsAsync.value ?? const <BudgetVsSpent>[],
-                categories: categoriesAsync.value ?? const <Category>[],
-                currency: currency,
-              ),
+        child: Column(
+          children: [
+            const MonthSwitcher(padding: EdgeInsets.symmetric(horizontal: 8)),
+            Expanded(
+              child: firstLoad
+                  ? const Center(child: CircularProgressIndicator())
+                  : budgetsAsync.hasError
+                  ? Center(
+                      child: Text(
+                        'Could not load budgets',
+                        style: TextStyle(color: colors.crit),
+                      ),
+                    )
+                  : _BudgetsBody(
+                      month: month,
+                      isPast: isPast,
+                      budgets: budgetsAsync.value ?? const <BudgetVsSpent>[],
+                      categories: categoriesAsync.value ?? const <Category>[],
+                      currency: currency,
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -67,12 +78,18 @@ class BudgetsScreen extends ConsumerWidget {
 
 class _BudgetsBody extends StatelessWidget {
   final MonthKey month;
+
+  /// A finished month: shown as a summary, and read-only, because a budget
+  /// is set "from this month on" and would also change every later month
+  /// that carries it.
+  final bool isPast;
   final List<BudgetVsSpent> budgets;
   final List<Category> categories;
   final Currency currency;
 
   const _BudgetsBody({
     required this.month,
+    required this.isPast,
     required this.budgets,
     required this.categories,
     required this.currency,
@@ -119,14 +136,17 @@ class _BudgetsBody extends StatelessWidget {
       children: [
         _OverallBudgetCard(
           month: month,
+          isPast: isPast,
           overall: overall,
           currency: currency,
-          onTap: () => _openBudgetSheet(
-            context,
-            month: month,
-            editing: overall,
-            lockToOverall: true,
-          ),
+          onTap: isPast
+              ? null
+              : () => _openBudgetSheet(
+                  context,
+                  month: month,
+                  editing: overall,
+                  lockToOverall: true,
+                ),
         ),
         const _SectionHeader(title: 'By category'),
         if (perCategory.isEmpty)
@@ -155,31 +175,45 @@ class _BudgetsBody extends StatelessWidget {
                       budget: perCategory[i],
                       category: categoriesById[perCategory[i].categoryId],
                       currency: currency,
-                      onTap: () => _openBudgetSheet(
-                        context,
-                        month: month,
-                        editing: perCategory[i],
-                        pickableCategories: pickableCategories,
-                        overallPickable: overallPickable,
-                      ),
+                      isPast: isPast,
+                      onTap: isPast
+                          ? null
+                          : () => _openBudgetSheet(
+                              context,
+                              month: month,
+                              editing: perCategory[i],
+                              pickableCategories: pickableCategories,
+                              overallPickable: overallPickable,
+                            ),
                     ),
                   ),
               ],
             ),
           ),
         const SizedBox(height: 12),
-        _AddBudgetButton(
-          enabled: canAddMore,
-          onTap: canAddMore
-              ? () => _openBudgetSheet(
-                  context,
-                  month: month,
-                  editing: null,
-                  pickableCategories: pickableCategories,
-                  overallPickable: overallPickable,
-                )
-              : null,
-        ),
+        if (isPast)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Text(
+              '${monthFullName(month.month)} is over, so its budgets are '
+              'read-only. Go to this month to change them.',
+              textAlign: TextAlign.center,
+              style: AppType.caption.copyWith(color: colors.ink3),
+            ),
+          )
+        else
+          _AddBudgetButton(
+            enabled: canAddMore,
+            onTap: canAddMore
+                ? () => _openBudgetSheet(
+                    context,
+                    month: month,
+                    editing: null,
+                    pickableCategories: pickableCategories,
+                    overallPickable: overallPickable,
+                  )
+                : null,
+          ),
       ],
     );
   }
@@ -193,6 +227,10 @@ void _openBudgetSheet(
   bool overallPickable = false,
   bool lockToOverall = false,
 }) {
+  // Budgets apply from the chosen month onward, so a closed month's budget
+  // can't be edited without also changing the months after it.
+  final container = ProviderScope.containerOf(context, listen: false);
+  if (isPastMonth(month, container.read(currentMonthProvider))) return;
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -209,12 +247,14 @@ void _openBudgetSheet(
 
 class _OverallBudgetCard extends StatelessWidget {
   final MonthKey month;
+  final bool isPast;
   final BudgetVsSpent? overall;
   final Currency currency;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const _OverallBudgetCard({
     required this.month,
+    required this.isPast,
     required this.overall,
     required this.currency,
     required this.onTap,
@@ -236,10 +276,11 @@ class _OverallBudgetCard extends StatelessWidget {
             child: hasBudget
                 ? _OverallBudgetContent(
                     month: month,
+                    isPast: isPast,
                     overall: overall!,
                     currency: currency,
                   )
-                : const _NoOverallBudget(),
+                : _NoOverallBudget(isPast: isPast, month: month),
           ),
         ),
       ),
@@ -248,7 +289,10 @@ class _OverallBudgetCard extends StatelessWidget {
 }
 
 class _NoOverallBudget extends StatelessWidget {
-  const _NoOverallBudget();
+  final bool isPast;
+  final MonthKey month;
+
+  const _NoOverallBudget({required this.isPast, required this.month});
 
   @override
   Widget build(BuildContext context) {
@@ -276,7 +320,9 @@ class _NoOverallBudget extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'No overall budget yet',
+                  isPast
+                      ? 'No overall budget in ${monthFullName(month.month)}'
+                      : 'No overall budget yet',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
@@ -285,7 +331,9 @@ class _NoOverallBudget extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Set a monthly cap to track total spend',
+                  isPast
+                      ? 'Past months are read-only'
+                      : 'Set a monthly cap to track total spend',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -295,7 +343,7 @@ class _NoOverallBudget extends StatelessWidget {
               ],
             ),
           ),
-          Icon(Icons.chevron_right, color: colors.ink3),
+          if (!isPast) Icon(Icons.chevron_right, color: colors.ink3),
         ],
       ),
     );
@@ -304,11 +352,13 @@ class _NoOverallBudget extends StatelessWidget {
 
 class _OverallBudgetContent extends StatelessWidget {
   final MonthKey month;
+  final bool isPast;
   final BudgetVsSpent overall;
   final Currency currency;
 
   const _OverallBudgetContent({
     required this.month,
+    required this.isPast,
     required this.overall,
     required this.currency,
   });
@@ -320,6 +370,14 @@ class _OverallBudgetContent extends StatelessWidget {
     final spent = overall.spentPaise;
     final progress = (spent / budgetAmount).clamp(0.0, 1.0);
     final isOver = overall.isOverBudget;
+
+    if (isPast) {
+      return _PastOverallContent(
+        month: month,
+        overall: overall,
+        currency: currency,
+      );
+    }
 
     final now = appNow();
     final isCurrentMonth = month.year == now.year && month.month == now.month;
@@ -433,6 +491,121 @@ class _OverallBudgetContent extends StatelessWidget {
   }
 }
 
+/// The overall card for a finished month: what was spent against the budget
+/// and how it ended, with no "left", "days to go" or pace wording.
+class _PastOverallContent extends StatelessWidget {
+  final MonthKey month;
+  final BudgetVsSpent overall;
+  final Currency currency;
+
+  const _PastOverallContent({
+    required this.month,
+    required this.overall,
+    required this.currency,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final summary = PastMonthSummary(
+      spent: overall.spentPaise,
+      budget: overall.budgetedPaise,
+    );
+    final progress = summary.used.clamp(0.0, 1.0);
+    final isOver = summary.outcome == MonthOutcome.over;
+    final ringColor = isOver ? colors.crit : colors.data;
+    final (
+      IconData stateIcon,
+      String stateText,
+      Color stateColor,
+    ) = switch (summary.outcome) {
+      MonthOutcome.over => (
+        Icons.error_outline_rounded,
+        'Over by ${formatRupees(summary.margin, currency: currency)}',
+        colors.crit,
+      ),
+      MonthOutcome.onBudget => (
+        Icons.check_circle_outline_rounded,
+        'On budget',
+        colors.goodInk,
+      ),
+      _ => (
+        Icons.check_circle_outline_rounded,
+        'Under by ${formatRupees(summary.margin, currency: currency)}',
+        colors.goodInk,
+      ),
+    };
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: progress),
+          duration: Motion.of(context, Motion.sweep),
+          curve: Motion.sweepCurve,
+          builder: (context, shown, center) => RepaintBoundary(
+            child: BudgetRing(
+              size: 112,
+              strokeWidth: 12,
+              progress: shown,
+              trackColor: colors.dataTrack,
+              progressColor: ringColor,
+              dotColor: colors.brand,
+              haloColor: colors.card,
+              center: center!,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${(summary.used * 100).round()}%',
+                style: tabularFigures(
+                  AppType.section.copyWith(
+                    color: isOver ? colors.crit : colors.ink,
+                  ),
+                ),
+              ),
+              Text('used', style: AppType.caption.copyWith(color: colors.ink3)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 18),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Spent in ${monthFullName(month.month)}',
+                style: AppType.secondary.copyWith(color: colors.ink2),
+              ),
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  formatRupees(summary.spent, currency: currency),
+                  maxLines: 1,
+                  style: tabularFigures(
+                    AppType.section.copyWith(color: colors.ink),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                'of ${formatRupees(summary.budget, currency: currency)} budget',
+                style: AppType.secondary.copyWith(color: colors.ink2),
+              ),
+              const SizedBox(height: 8),
+              _StateLine(icon: stateIcon, text: stateText, color: stateColor),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// A state is always an icon plus words, never color alone.
 class _StateLine extends StatelessWidget {
   final IconData icon;
@@ -463,12 +636,17 @@ class _CategoryBudgetRow extends StatelessWidget {
   final BudgetVsSpent budget;
   final Category? category;
   final Currency currency;
-  final VoidCallback onTap;
+
+  /// A finished month: "left" and "watch it" only make sense while the
+  /// month is still being spent.
+  final bool isPast;
+  final VoidCallback? onTap;
 
   const _CategoryBudgetRow({
     required this.budget,
     required this.category,
     required this.currency,
+    this.isPast = false,
     required this.onTap,
   });
 
@@ -500,12 +678,15 @@ class _CategoryBudgetRow extends StatelessWidget {
         : isWarn
         ? (
             Icons.trending_up_rounded,
-            '${(fraction * 100).round()}% used, watch it',
+            isPast
+                ? '${(fraction * 100).round()}% used'
+                : '${(fraction * 100).round()}% used, watch it',
             colors.warn,
           )
         : (
             null,
-            '${formatRupees(budget.remainingPaise, currency: currency)} left',
+            '${formatRupees(budget.remainingPaise, currency: currency)} '
+                '${isPast ? 'under' : 'left'}',
             colors.ink3,
           );
 
