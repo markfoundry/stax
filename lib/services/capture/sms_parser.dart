@@ -308,12 +308,23 @@ String? _extractMerchant(String body, TransactionType type) {
   return null;
 }
 
-/// The first VPA in [body]. A UPI mandate number (`UMN: abc@bank`) is a
+/// A support email (care@hdfcbank.com), not a UPI handle.
+final _webAddress = _ci(r'@[^@]*\.(?:com|net|org|in|co|io)$');
+
+/// "credited to your VPA me@bank": the user's own handle, not the payer.
+final _ownVpaLead = _ci(r'\b(?:your|ur|my)\s+$');
+
+/// The first counterparty VPA in [body]. A UPI mandate number (`UMN: abc@bank`) is a
 /// reference, not a counterparty.
 String? _extractVpa(String body) {
   for (final m in _vpa.allMatches(body)) {
-    if (m.group(1)?.toLowerCase() == 'umn') continue;
-    return m.group(2);
+    final handle = m.group(2)!;
+    if (m.group(1)?.toLowerCase() == 'umn' || _webAddress.hasMatch(handle)) {
+      continue;
+    }
+    final before = body.substring(m.start < 8 ? 0 : m.start - 8, m.start);
+    if (_ownVpaLead.hasMatch(before)) continue;
+    return handle;
   }
   return null;
 }

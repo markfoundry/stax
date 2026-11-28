@@ -59,6 +59,11 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
     debit(32000, 'dominos', '4321'),
   ),
   (
+    'AD-HDFCBK',
+    'Rs 250.00 debited from A/c XX1234 at SWIGGY on 08-11-26. For help email care@hdfcbank.com or call the bank.',
+    debit(25000, 'swiggy', '1234'),
+  ),
+  (
     'VM-SBIINB',
     'Dear Customer, A/c X4567 is debited by Rs.12,500.00 on 05Nov26 for EMI of Loan A/c 5566. Bal Rs.30,000',
     debit(1250000, null, '4567'),
@@ -187,6 +192,11 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
     'AD-GPAYIN',
     'Rs 150.50 received from PRIYA SHAH on Google Pay. UPI Ref 600012340009',
     credit(15050, 'priya shah', null),
+  ),
+  (
+    'VM-KOTAKB',
+    'Rs 500.00 credited to your VPA me.k@okhdfc from VPA friend.p@ybl on 08-11-26 (UPI Ref 600012340010)',
+    credit(50000, 'friend.p@ybl', null),
   ),
   (
     'VM-AXISBK',
