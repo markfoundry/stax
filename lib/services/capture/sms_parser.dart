@@ -117,13 +117,16 @@ final _securityWarning = _ci(
   r'provide)\b[^.]*',
 );
 
-/// Marketing wording. Ignored when the text names an account or card ending
-/// in digits: real alerts carry a footer like "convert to EMI" or "personal
-/// loan EMI", promotions never cite your card.
-final _promo = _ci(
-  r'pre-?approved|\boffers?\b|apply now|limited period|congratulations|'
-  r'\bwin\b|personal loan|instant loan|loan of up ?to|\beligible\b',
+/// Marketing wording that never appears in a real alert.
+final _promoAlways = _ci(
+  r'pre-?approved|apply now|limited period|congratulations|\bwin\b|'
+  r'instant loan|loan of up ?to',
 );
+
+/// Wording a real alert can carry as a footer ("eligible to convert to EMI",
+/// "personal loan EMI", "check offers"), so it only counts as a promotion
+/// when the text cites no account or card ending in digits.
+final _promoUnlessAccount = _ci(r'\boffers?\b|personal loan|\beligible\b');
 
 final _reject = [
   _ci(r'\botp\b|one[\s-]time password|verification code|\bcode is\b'),
@@ -146,7 +149,7 @@ final _transfer = _ci(
 // money leaving. Plain "transferred to <name>" stays a debit.
 final _debit = _ci(
   r'\b(debited|deducted|charged|spent|paid|withdrawn|withdrawal|purchase|sent|dr|'
-  r'(?:was|has been) used (?:for|at)|'
+  r'(?:(?:was|has been) )?used (?:for|at)|'
   r'transferred to(?! (?:your|ur|my)\b)|'
   r'transferred from (?:(?:your|ur|my) )?(?:a/c|ac|acct|account))\b',
 );
@@ -226,7 +229,9 @@ ParsedCapture? parseSms(RawSms sms) {
   // A "do not share your OTP" footer on a real alert is not an OTP message.
   final screened = body.replaceAll(_securityWarning, ' ');
   if (_reject.any((r) => r.hasMatch(screened))) return null;
-  if (_promo.hasMatch(screened) && _account.firstMatch(body) == null) {
+  if (_promoAlways.hasMatch(screened)) return null;
+  if (_promoUnlessAccount.hasMatch(screened) &&
+      _account.firstMatch(body) == null) {
     return null;
   }
 
@@ -273,7 +278,9 @@ int? _extractAmount(String body) {
 }
 
 /// True when a balance or limit word sits earlier in the same sentence, as
-/// in "Available balance in A/c XX1234 is Rs 10,000.00".
+/// in "Available balance in A/c XX1234 is Rs 10,000.00". A transaction verb
+/// between that word and the figure ("with Avl Bal Rs 10,000 is debited for
+/// Rs 500") means the figure is the transaction, not the balance.
 bool _isBalanceFigure(String body, int amountStart) {
   final lead = body.substring(
     amountStart < 60 ? 0 : amountStart - 60,
@@ -282,8 +289,15 @@ bool _isBalanceFigure(String body, int amountStart) {
   final sentence = lead.substring(
     _sentenceEnd.allMatches(lead).lastOrNull?.end ?? 0,
   );
-  return _balanceWord.hasMatch(sentence);
+  final word = _balanceWord.allMatches(sentence).lastOrNull;
+  if (word == null) return false;
+  return !_txnVerb.hasMatch(sentence.substring(word.end));
 }
+
+final _txnVerb = _ci(
+  r'\b(?:debited|credited|used|spent|paid|purchased|withdrawn|deducted|'
+  r'charged|sent|received|transferred)\b',
+);
 
 const _maxRupees = 1e9;
 
