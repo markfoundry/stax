@@ -225,17 +225,21 @@ class _KindPill extends StatelessWidget {
               height: 32,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               alignment: Alignment.center,
+              // Quieter than the lime Charts | Calendar control above it, so
+              // the two never compete: a filled pill against plain text.
               decoration: BoxDecoration(
-                color: selected ? colors.brand : Colors.transparent,
+                color: selected ? colors.card2 : Colors.transparent,
                 borderRadius: BorderRadius.circular(999),
-                border: selected ? null : Border.all(color: colors.line),
+                border: Border.all(
+                  color: selected ? colors.line : Colors.transparent,
+                ),
               ),
               child: Text(
                 label,
                 style: TextStyle(
                   fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: selected ? colors.brandOn : colors.ink2,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
+                  color: selected ? colors.ink : colors.ink3,
                 ),
               ),
             ),
