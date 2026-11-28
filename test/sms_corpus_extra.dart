@@ -204,6 +204,16 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
     credit(50000, 'friend.p@ybl', null),
   ),
   (
+    'VM-HDFCBK',
+    'Rs.12,500.00 debited from A/c XX1234 on 05-11-26 towards your PERSONAL LOAN A/c 5566 EMI. Avl Bal Rs.30,000.00',
+    debit(1250000, anyMerchant, '1234'),
+  ),
+  (
+    'VK-SBICRD',
+    'Rs.5,000.00 spent on your SBI Card ending 7788 at AMAZON on 08/11/26. You are eligible to convert this to EMI. Check offers on the app.',
+    debit(500000, 'amazon', '7788'),
+  ),
+  (
     'VM-AXISBK',
     'Flat Rs 500 off on your first order with Swiggy. Use code SAVE500. T&C apply.',
     null,

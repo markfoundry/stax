@@ -117,12 +117,16 @@ final _securityWarning = _ci(
   r'provide)\b[^.]*',
 );
 
+/// Marketing wording. Ignored when the text names an account or card ending
+/// in digits: real alerts carry a footer like "convert to EMI" or "personal
+/// loan EMI", promotions never cite your card.
+final _promo = _ci(
+  r'pre-?approved|\boffers?\b|apply now|limited period|congratulations|'
+  r'\bwin\b|personal loan|instant loan|loan of up ?to|\beligible\b',
+);
+
 final _reject = [
   _ci(r'\botp\b|one[\s-]time password|verification code|\bcode is\b'),
-  _ci(
-    r'pre-?approved|\boffers?\b|apply now|limited period|congratulations|'
-    r'\bwin\b|personal loan|instant loan|loan of up ?to|\beligible\b',
-  ),
   _ci(r'\bfailed\b|\bdeclined\b|unsuccessful|could not be processed'),
   _ci(
     r'(will|to|going to) be (debited|deducted|charged)|'
@@ -218,6 +222,9 @@ ParsedCapture? parseSms(RawSms sms) {
   // A "do not share your OTP" footer on a real alert is not an OTP message.
   final screened = body.replaceAll(_securityWarning, ' ');
   if (_reject.any((r) => r.hasMatch(screened))) return null;
+  if (_promo.hasMatch(screened) && _account.firstMatch(body) == null) {
+    return null;
+  }
 
   final amountPaise = _extractAmount(body);
   if (amountPaise == null || amountPaise <= 0) return null;
