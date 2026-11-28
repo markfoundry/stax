@@ -26,6 +26,12 @@ class SubscriptionSuggestionsRow extends ConsumerWidget {
         ? '1 possible subscription'
         : '$count possible subscriptions';
     final radius = BorderRadius.circular(AppRadius.control);
+    void open() {
+      Haptics.light();
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const RecurringEntriesScreen()),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -38,18 +44,12 @@ class SubscriptionSuggestionsRow extends ConsumerWidget {
               child: Semantics(
                 button: true,
                 label: '$label, review in recurring entries',
+                onTap: open,
                 excludeSemantics: true,
                 child: InkWell(
                   key: const ValueKey('home-subscription-row-btn'),
                   borderRadius: radius,
-                  onTap: () {
-                    Haptics.light();
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const RecurringEntriesScreen(),
-                      ),
-                    );
-                  },
+                  onTap: open,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 48),
                     child: Padding(

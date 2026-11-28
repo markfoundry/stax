@@ -100,6 +100,30 @@ void main() {
     await drainPendingTimers(tester);
   });
 
+  testWidgets('is a button with a tap action for screen readers', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await addMonthlyHistory('Netflix');
+    await pumpHome(tester);
+
+    expect(
+      tester.getSemantics(
+        find.bySemanticsLabel(
+          '1 possible subscription, review in recurring entries',
+        ),
+      ),
+      matchesSemantics(
+        label: '1 possible subscription, review in recurring entries',
+        isButton: true,
+        hasTapAction: true,
+      ),
+    );
+
+    semantics.dispose();
+    await drainPendingTimers(tester);
+  });
+
   testWidgets('opens the suggestions on Recurring entries', (tester) async {
     await addMonthlyHistory('Netflix');
     await pumpHome(tester);

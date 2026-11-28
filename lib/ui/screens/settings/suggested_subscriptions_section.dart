@@ -225,8 +225,10 @@ class _SuggestionCard extends StatelessWidget {
                 ),
                 icon: const Icon(Icons.autorenew_rounded, size: 18),
                 label: Text(
-                  'Add as recurring',
-                  semanticsLabel: 'Add $name as recurring',
+                  busy ? 'Adding' : 'Add as recurring',
+                  semanticsLabel: busy
+                      ? 'Adding $name'
+                      : 'Add $name as recurring',
                 ),
               ),
               TextButton.icon(
