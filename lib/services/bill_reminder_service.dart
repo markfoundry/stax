@@ -1,9 +1,12 @@
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 
 import '../ui/utils/currency.dart';
 import '../ui/utils/formatters.dart';
+import '../utils/clock.dart';
+import 'notification_ids.dart';
 import 'notification_service.dart';
 
 /// Schedules a local "due soon" notification for every active, expense-type
@@ -22,9 +25,7 @@ import 'notification_service.dart';
 class BillReminderService {
   const BillReminderService();
 
-  /// Notification ids are offset well clear of BudgetAlertService's range
-  /// (see its own `_idOffset`) so the two features can never collide.
-  static const _idOffset = 20000;
+  static const _legacyClearedKey = 'bill_reminder_legacy_ids_cleared';
 
   /// Reschedules every rule in [rules] and cancels anything in
   /// [previousRuleIds] that's no longer present (a deleted rule) - pass the
@@ -41,6 +42,7 @@ class BillReminderService {
     Currency currency = defaultCurrency,
     Iterable<int>? previousRuleIds,
   }) async {
+    await _cancelLegacyIdsOnce(notifications);
     try {
       final currentIds = <int>{};
       for (final rule in rules) {
@@ -59,6 +61,40 @@ class BillReminderService {
     }
   }
 
+  /// Cancels every pending reminder, for the "reminders off" switch. Goes by
+  /// what is actually scheduled rather than by the rules list, so a rule
+  /// deleted while reminders were off can't leave one behind.
+  Future<void> cancelAll(NotificationService notifications) async {
+    await _cancelLegacyIdsOnce(notifications);
+    try {
+      for (final id in await notifications.pendingIds()) {
+        if (isBillReminderNotificationId(id)) await notifications.cancel(id);
+      }
+    } catch (e) {
+      debugPrint('BillReminderService.cancelAll: skipped ($e)');
+    }
+  }
+
+  /// Reminders scheduled before the id scheme changed sit at
+  /// `20000 + ruleId`, a number the new scheme no longer owns, so nothing
+  /// would ever cancel or replace them and each would fire a second time
+  /// next to its new twin. Clears whatever is still pending in that range,
+  /// once.
+  Future<void> _cancelLegacyIdsOnce(NotificationService notifications) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_legacyClearedKey) ?? false) return;
+      for (final id in await notifications.pendingIds()) {
+        if (id >= legacyNotificationIdFloor && id < notificationIdBase) {
+          await notifications.cancel(id);
+        }
+      }
+      await prefs.setBool(_legacyClearedKey, true);
+    } catch (e) {
+      debugPrint('BillReminderService: legacy id cleanup skipped ($e)');
+    }
+  }
+
   Future<void> _scheduleOne(
     RecurringRule rule,
     int leadDays,
@@ -69,7 +105,7 @@ class BillReminderService {
     final fireAt = rule.nextRunAt.subtract(Duration(days: leadDays));
     final billable = rule.active && rule.type == TransactionType.expense;
 
-    if (!billable || !fireAt.isAfter(DateTime.now())) {
+    if (!billable || !fireAt.isAfter(appNow())) {
       await notifications.cancel(id);
       return;
     }
@@ -85,7 +121,7 @@ class BillReminderService {
     );
   }
 
-  int _idFor(int ruleId) => _idOffset + ruleId;
+  int _idFor(int ruleId) => billReminderNotificationId(ruleId);
 
   String _displayName(RecurringRule rule) {
     final payee = rule.payee?.trim();

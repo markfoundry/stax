@@ -21,6 +21,10 @@ class RecordingNotificationService extends NotificationService {
   scheduled = [];
   final List<int> cancelled = [];
 
+  /// What [pendingIds] reports; tests seed it to stand in for already
+  /// scheduled notifications.
+  final List<int> pending = [];
+
   @override
   Future<void> showNow({
     required int id,
@@ -45,5 +49,9 @@ class RecordingNotificationService extends NotificationService {
   @override
   Future<void> cancel(int id) async {
     cancelled.add(id);
+    pending.remove(id);
   }
+
+  @override
+  Future<List<int>> pendingIds() async => List.of(pending);
 }

@@ -112,16 +112,28 @@ Future<void> _initNotifications(AppDatabase db) async {
 
   await _checkBudgetsNow(db, notifications);
 
+  await _syncBillReminders(db, notifications);
+}
+
+/// Schedules every bill reminder, or clears them all when the switch is off.
+/// Shared by cold start and the settings listener in StaxApp.build, so
+/// flipping the switch or the lead time takes effect now, not at next launch.
+Future<void> _syncBillReminders(
+  AppDatabase db,
+  NotificationService notifications,
+) async {
   final settings = await db.settingsRepository.getSettings();
-  if (settings.billRemindersEnabled) {
-    final rules = await db.recurringRuleRepository.getAll();
-    await const BillReminderService().scheduleAll(
-      rules: rules,
-      leadDays: settings.billReminderLeadDays,
-      notifications: notifications,
-      currency: currencyForCode(settings.currencyCode),
-    );
+  if (!settings.billRemindersEnabled) {
+    await const BillReminderService().cancelAll(notifications);
+    return;
   }
+  final rules = await db.recurringRuleRepository.getAll();
+  await const BillReminderService().scheduleAll(
+    rules: rules,
+    leadDays: settings.billReminderLeadDays,
+    notifications: notifications,
+    currency: currencyForCode(settings.currencyCode),
+  );
 }
 
 /// Runs one budget-alert check straight off [db] - shared by the first pass
@@ -319,6 +331,24 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
         ),
       );
     });
+
+    // The reminders switch and the lead time change no rule, so the listener
+    // above never sees them: without this, turning reminders off left every
+    // scheduled one pending and a new lead time applied only at next launch.
+    ref.listen(
+      settingsProvider.select(
+        (s) => (s.value?.billRemindersEnabled, s.value?.billReminderLeadDays),
+      ),
+      (prev, next) {
+        if (prev == next || next.$1 == null) return;
+        unawaited(
+          _syncBillReminders(
+            ref.read(databaseProvider),
+            const NotificationService(),
+          ),
+        );
+      },
+    );
 
     // Dark-first: themeModeProvider falls back to the theme main() read off
     // the settings row (dark on a fresh install) until settings load.
