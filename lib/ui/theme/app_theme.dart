@@ -145,10 +145,12 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         backgroundColor: colors.card2,
         contentTextStyle: textTheme.bodyMedium?.copyWith(color: colors.ink),
+        // Without this the action (Undo) takes M3's inverse-primary, which is
+        // a dark olive on the dark card and nearly unreadable.
+        actionTextColor: colors.brand,
+        disabledActionTextColor: colors.ink3,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     );
   }
