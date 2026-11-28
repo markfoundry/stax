@@ -530,7 +530,7 @@ class _SuggestBudgetsTile extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: 'Suggest budgets from your last 3 full months',
+      label: 'Suggest budgets from your recent spending',
       excludeSemantics: true,
       onTap: onTap,
       child: PressableScale(
@@ -563,7 +563,7 @@ class _SuggestBudgetsTile extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            'Based on your last 3 full months',
+                            'Based on your recent spending',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
