@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart' show DateTimeRange, immutable;
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
+import 'package:stax/utils/clock.dart';
+
+import '../../utils/formatters.dart';
 
 /// One screen's worth of Transactions-list filter state: every field here is
 /// ANDed together, and empty/null means "no constraint" on that field.
@@ -150,4 +153,48 @@ class TransactionFilters {
     type: type,
     dateRange: dateRange,
   );
+}
+
+/// What the Activity summary card says its totals cover: "All time" when
+/// nothing narrows the list, else the date range ("Nov 1 - 28"), the number of
+/// other things narrowing it ("3 filters"), or both ("Nov 1 - 28 · 2 filters").
+///
+/// [typeChip] is the All/Expense/Income chip under the search box and
+/// [searching] a non-empty search; each counts as one filter unless the filter
+/// sheet already constrains the same thing (the sheet's own type filter).
+String summaryScopeLabel(
+  TransactionFilters filters, {
+  bool typeChip = false,
+  bool searching = false,
+  DateTime? now,
+}) {
+  final range = filters.dateRange;
+  var others = filters.activeGroupCount - (range != null ? 1 : 0);
+  if (typeChip && filters.type == null) others++;
+  if (searching) others++;
+
+  final parts = [
+    if (range != null) _dateRangeLabel(range, now ?? appNow()),
+    if (others > 0) '$others ${others == 1 ? 'filter' : 'filters'}',
+  ];
+  return parts.isEmpty ? 'All time' : parts.join(' · ');
+}
+
+/// "Nov 28", "Nov 1 - 28", "Oct 28 - Nov 3"; the year is added when the range
+/// is not wholly in [now]'s year ("Nov 1 - 28, 2025", "Dec 28, 2025 - Jan 3,
+/// 2026").
+String _dateRangeLabel(DateTimeRange range, DateTime now) {
+  final start = range.start;
+  final end = range.end;
+  String md(DateTime d) => '${monthShortName(d.month)} ${d.day}';
+
+  if (start.year != end.year) {
+    return '${md(start)}, ${start.year} - ${md(end)}, ${end.year}';
+  }
+  final year = end.year == now.year ? '' : ', ${end.year}';
+  if (start.month == end.month) {
+    final days = start.day == end.day ? '' : ' - ${end.day}';
+    return '${md(start)}$days$year';
+  }
+  return '${md(start)} - ${md(end)}$year';
 }

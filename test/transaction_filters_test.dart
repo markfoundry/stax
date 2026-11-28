@@ -30,14 +30,20 @@ void main() {
       expect(TransactionFilters.empty.activeGroupCount, 0);
     });
 
-    test('each field counts as exactly one active group regardless of size', () {
-      final filters = TransactionFilters(categoryIds: {1, 2, 3});
-      expect(filters.isActive, isTrue);
-      expect(filters.activeGroupCount, 1);
-    });
+    test(
+      'each field counts as exactly one active group regardless of size',
+      () {
+        final filters = TransactionFilters(categoryIds: {1, 2, 3});
+        expect(filters.isActive, isTrue);
+        expect(filters.activeGroupCount, 1);
+      },
+    );
 
     test('amount min and max together still count as one group', () {
-      const filters = TransactionFilters(minAmountPaise: 100, maxAmountPaise: 500);
+      const filters = TransactionFilters(
+        minAmountPaise: 100,
+        maxAmountPaise: 500,
+      );
       expect(filters.activeGroupCount, 1);
     });
 
@@ -53,8 +59,14 @@ void main() {
 
   group('matches - type', () {
     test('no type constraint matches both expense and income', () {
-      expect(TransactionFilters.empty.matches(tx(type: TransactionType.expense), {}), isTrue);
-      expect(TransactionFilters.empty.matches(tx(type: TransactionType.income), {}), isTrue);
+      expect(
+        TransactionFilters.empty.matches(tx(type: TransactionType.expense), {}),
+        isTrue,
+      );
+      expect(
+        TransactionFilters.empty.matches(tx(type: TransactionType.income), {}),
+        isTrue,
+      );
     });
 
     test('excludes a transaction of the other type', () {
@@ -78,10 +90,13 @@ void main() {
   });
 
   group('matches - account', () {
-    test('a transaction with no account never matches an active account filter', () {
-      final filters = TransactionFilters(accountIds: const {1});
-      expect(filters.matches(tx(accountId: null), {}), isFalse);
-    });
+    test(
+      'a transaction with no account never matches an active account filter',
+      () {
+        final filters = TransactionFilters(accountIds: const {1});
+        expect(filters.matches(tx(accountId: null), {}), isFalse);
+      },
+    );
 
     test('matches the right account id', () {
       final filters = TransactionFilters(accountIds: const {5});
@@ -105,7 +120,10 @@ void main() {
     });
 
     test('min and max together bound both ends', () {
-      const filters = TransactionFilters(minAmountPaise: 100, maxAmountPaise: 500);
+      const filters = TransactionFilters(
+        minAmountPaise: 100,
+        maxAmountPaise: 500,
+      );
       expect(filters.matches(tx(amountPaise: 50), {}), isFalse);
       expect(filters.matches(tx(amountPaise: 300), {}), isTrue);
       expect(filters.matches(tx(amountPaise: 900), {}), isFalse);
@@ -115,15 +133,30 @@ void main() {
   group('matches - date range', () {
     test('is inclusive of both the start and end day, whole day', () {
       final filters = TransactionFilters(
-        dateRange: DateTimeRange(start: DateTime(2026, 7, 5), end: DateTime(2026, 7, 10)),
+        dateRange: DateTimeRange(
+          start: DateTime(2026, 7, 5),
+          end: DateTime(2026, 7, 10),
+        ),
       );
       // Right at the start of the first day.
-      expect(filters.matches(tx(occurredAt: DateTime(2026, 7, 5, 0, 0)), {}), isTrue);
+      expect(
+        filters.matches(tx(occurredAt: DateTime(2026, 7, 5, 0, 0)), {}),
+        isTrue,
+      );
       // Late in the last day - still inside it despite a nonzero time.
-      expect(filters.matches(tx(occurredAt: DateTime(2026, 7, 10, 23, 59)), {}), isTrue);
+      expect(
+        filters.matches(tx(occurredAt: DateTime(2026, 7, 10, 23, 59)), {}),
+        isTrue,
+      );
       // Just outside either edge.
-      expect(filters.matches(tx(occurredAt: DateTime(2026, 7, 4, 23, 59)), {}), isFalse);
-      expect(filters.matches(tx(occurredAt: DateTime(2026, 7, 11, 0, 0)), {}), isFalse);
+      expect(
+        filters.matches(tx(occurredAt: DateTime(2026, 7, 4, 23, 59)), {}),
+        isFalse,
+      );
+      expect(
+        filters.matches(tx(occurredAt: DateTime(2026, 7, 11, 0, 0)), {}),
+        isFalse,
+      );
     });
   });
 
@@ -159,7 +192,10 @@ void main() {
 
   group('withType / withoutX helpers', () {
     test('withType only changes type, preserving every other field', () {
-      final base = TransactionFilters(categoryIds: const {1}, minAmountPaise: 100);
+      final base = TransactionFilters(
+        categoryIds: const {1},
+        minAmountPaise: 100,
+      );
       final updated = base.withType(TransactionType.income);
 
       expect(updated.type, TransactionType.income);
@@ -168,7 +204,10 @@ void main() {
     });
 
     test('withoutCategories clears only categoryIds', () {
-      final base = TransactionFilters(categoryIds: const {1}, accountIds: const {2});
+      final base = TransactionFilters(
+        categoryIds: const {1},
+        accountIds: const {2},
+      );
       final updated = base.withoutCategories();
 
       expect(updated.categoryIds, isEmpty);
@@ -176,20 +215,29 @@ void main() {
     });
 
     test('withoutAccounts clears only accountIds', () {
-      final base = TransactionFilters(categoryIds: const {1}, accountIds: const {2});
+      final base = TransactionFilters(
+        categoryIds: const {1},
+        accountIds: const {2},
+      );
       expect(base.withoutAccounts().accountIds, isEmpty);
       expect(base.withoutAccounts().categoryIds, {1});
     });
 
     test('withoutTags clears only tagIds', () {
-      final base = TransactionFilters(tagIds: const {1}, categoryIds: const {2});
+      final base = TransactionFilters(
+        tagIds: const {1},
+        categoryIds: const {2},
+      );
       expect(base.withoutTags().tagIds, isEmpty);
       expect(base.withoutTags().categoryIds, {2});
     });
 
     test('withoutDateRange clears only dateRange', () {
       final base = TransactionFilters(
-        dateRange: DateTimeRange(start: DateTime(2026, 7, 1), end: DateTime(2026, 7, 2)),
+        dateRange: DateTimeRange(
+          start: DateTime(2026, 7, 1),
+          end: DateTime(2026, 7, 2),
+        ),
         categoryIds: const {1},
       );
       expect(base.withoutDateRange().dateRange, isNull);
@@ -201,6 +249,112 @@ void main() {
       final updated = base.withoutAmountRange();
       expect(updated.minAmountPaise, isNull);
       expect(updated.maxAmountPaise, isNull);
+    });
+  });
+
+  group('summaryScopeLabel', () {
+    final now = DateTime(2026, 11, 28);
+    String label(
+      TransactionFilters f, {
+      bool typeChip = false,
+      bool searching = false,
+    }) => summaryScopeLabel(
+      f,
+      typeChip: typeChip,
+      searching: searching,
+      now: now,
+    );
+
+    test('says "All time" when nothing narrows the list', () {
+      expect(label(TransactionFilters.empty), 'All time');
+    });
+
+    test('names a date range, short inside one month', () {
+      final f = TransactionFilters(
+        dateRange: DateTimeRange(
+          start: DateTime(2026, 11, 1),
+          end: DateTime(2026, 11, 28),
+        ),
+      );
+      expect(label(f), 'Nov 1 - 28');
+    });
+
+    test('a one-day range is just that day', () {
+      final f = TransactionFilters(
+        dateRange: DateTimeRange(
+          start: DateTime(2026, 11, 5),
+          end: DateTime(2026, 11, 5),
+        ),
+      );
+      expect(label(f), 'Nov 5');
+    });
+
+    test('a range across months names both', () {
+      final f = TransactionFilters(
+        dateRange: DateTimeRange(
+          start: DateTime(2026, 10, 28),
+          end: DateTime(2026, 11, 3),
+        ),
+      );
+      expect(label(f), 'Oct 28 - Nov 3');
+    });
+
+    test('adds the year when the range is not in this year', () {
+      final past = TransactionFilters(
+        dateRange: DateTimeRange(
+          start: DateTime(2025, 11, 1),
+          end: DateTime(2025, 11, 28),
+        ),
+      );
+      expect(label(past), 'Nov 1 - 28, 2025');
+
+      final across = TransactionFilters(
+        dateRange: DateTimeRange(
+          start: DateTime(2025, 12, 28),
+          end: DateTime(2026, 1, 3),
+        ),
+      );
+      expect(label(across), 'Dec 28, 2025 - Jan 3, 2026');
+    });
+
+    test('counts filter groups, not values', () {
+      const f = TransactionFilters(
+        categoryIds: {1, 2, 3},
+        accountIds: {4},
+        minAmountPaise: 100,
+      );
+      expect(label(f), '3 filters');
+      expect(label(const TransactionFilters(tagIds: {1})), '1 filter');
+    });
+
+    test('a date range plus other filters reads as both', () {
+      final f = TransactionFilters(
+        categoryIds: const {1},
+        tagIds: const {2},
+        dateRange: DateTimeRange(
+          start: DateTime(2026, 11, 1),
+          end: DateTime(2026, 11, 28),
+        ),
+      );
+      expect(label(f), 'Nov 1 - 28 · 2 filters');
+    });
+
+    test('the type chip and a search each count as a filter', () {
+      expect(label(TransactionFilters.empty, typeChip: true), '1 filter');
+      expect(label(TransactionFilters.empty, searching: true), '1 filter');
+      expect(
+        label(
+          const TransactionFilters(categoryIds: {1}),
+          typeChip: true,
+          searching: true,
+        ),
+        '3 filters',
+      );
+    });
+
+    test('the chip does not double count the sheet\'s own type filter', () {
+      const f = TransactionFilters(type: TransactionType.expense);
+      expect(label(f, typeChip: true), '1 filter');
     });
   });
 }

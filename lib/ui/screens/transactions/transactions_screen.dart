@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/daos/transaction_repository.dart';
 import 'package:stax/data/local/enums.dart';
 
 import '../../../state/database_providers.dart';
@@ -11,7 +13,6 @@ import '../../theme/category_visuals.dart';
 import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/category_icon_bubble.dart';
-import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../add/add_screen.dart';
 import '../pending/pending_screen.dart';
@@ -53,12 +54,31 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     ).push(MaterialPageRoute(builder: (_) => AddScreen(editing: transaction)));
   }
 
+  /// Swiping a row deletes it at once (no confirm dialog) and offers a
+  /// "Deleted - Undo" snackbar for 5 seconds.
+  ///
+  /// With several quick deletes, only the newest snackbar is ever on screen:
+  /// it replaces the previous one, and an Undo exists only while its own
+  /// snackbar is visible. So an earlier delete becomes final the moment a
+  /// newer one replaces its snackbar, or when its 5 seconds run out. The Undo
+  /// closure holds the repository and the snapshot, never `ref`, so it still
+  /// works if this screen has been disposed by then; the list picks the row
+  /// back up from the database stream, wherever it now sorts.
   Future<void> _deleteTransaction(Transaction transaction) async {
+    final repo = ref.read(transactionRepositoryProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final screenReader = MediaQuery.accessibleNavigationOf(context);
+    final category = ref
+        .read(categoriesProvider)
+        .value
+        ?.where((c) => c.id == transaction.categoryId)
+        .firstOrNull;
+    final label = _txnTitle(transaction, category);
+
     setState(() => _pendingDeleteIds.add(transaction.id));
+    final DeletedTransaction? deleted;
     try {
-      await ref
-          .read(transactionRepositoryProvider)
-          .deleteTransaction(transaction.id);
+      deleted = await repo.deleteForUndo(transaction.id);
     } catch (_) {
       // The row is still in the DB: un-hide it so this screen agrees with
       // Home and Analytics, which keep counting it. Wait out a frame first so
@@ -67,10 +87,57 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
       setState(() => _pendingDeleteIds.remove(transaction.id));
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(content: Text('Could not delete that entry')),
       );
+      return;
     }
+    // Already gone (deleted elsewhere): nothing to undo.
+    if (deleted == null) return;
+    final undoable = deleted;
+
+    messenger
+      ..removeCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            'Deleted $label',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          duration: const Duration(seconds: 5),
+          // An action keeps a snackbar up until tapped by default. Sighted
+          // users get the 5s; a screen reader user, who needs longer to reach
+          // Undo, keeps it until they act.
+          persist: screenReader,
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () => _undoDelete(messenger, repo, undoable),
+          ),
+        ),
+      );
+  }
+
+  Future<void> _undoDelete(
+    ScaffoldMessengerState messenger,
+    TransactionRepository repo,
+    DeletedTransaction deleted,
+  ) async {
+    var restored = false;
+    try {
+      restored = await repo.restoreDeleted(deleted);
+    } catch (_) {
+      // Reported below, same as a refused restore.
+    }
+    if (!restored) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not restore that entry')),
+      );
+      return;
+    }
+    // If the stream never showed the row gone, it would stay hidden.
+    _pendingDeleteIds.remove(deleted.transaction.id);
+    if (mounted) setState(() {});
   }
 
   Future<void> _openFilterSheet(
@@ -102,7 +169,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       appBar: AppBar(
         // Tab root: never a back arrow, even if a route sits under the shell.
         automaticallyImplyLeading: false,
-        title: const Text('Transactions'),
+        title: const Text('Activity'),
         actions: [
           IconButton(
             tooltip: 'Filter',
@@ -192,13 +259,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   _pendingDeleteIds.retainWhere(liveIds.contains);
                 }
 
-                final spentTotal = all
-                    .where((t) => t.type == TransactionType.expense)
-                    .fold<int>(0, (sum, t) => sum + t.amountPaise);
-                final receivedTotal = all
-                    .where((t) => t.type == TransactionType.income)
-                    .fold<int>(0, (sum, t) => sum + t.amountPaise);
-
                 final filtered = all.where((t) {
                   if (!_filters.matches(t, tagsByTransaction)) return false;
                   final matchesFilter = switch (_filter) {
@@ -215,6 +275,20 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       (category?.name.toLowerCase().contains(q) ?? false);
                 }).toList();
 
+                // The summary card adds up exactly the rows listed below, and
+                // its label says what narrowed them.
+                final spentTotal = filtered
+                    .where((t) => t.type == TransactionType.expense)
+                    .fold<int>(0, (sum, t) => sum + t.amountPaise);
+                final receivedTotal = filtered
+                    .where((t) => t.type == TransactionType.income)
+                    .fold<int>(0, (sum, t) => sum + t.amountPaise);
+                final scopeLabel = summaryScopeLabel(
+                  _filters,
+                  typeChip: _filter != _TxnFilter.all,
+                  searching: _query.isNotEmpty,
+                );
+
                 final groups = <DateTime, List<Transaction>>{};
                 for (final t in filtered) {
                   final day = DateTime(
@@ -229,11 +303,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                   children: [
                     _SummaryStrip(
+                      scope: scopeLabel,
                       spent: spentTotal,
                       received: receivedTotal,
                       currency: currency,
                     ),
-                    const SizedBox(height: 14),
+                    // Each day group brings its own top gap.
                     // Keyed by filter only (not the search query) so tapping
                     // All/Expense/Income eases the re-sort in, but typing in
                     // the search box still updates every keystroke instantly.
@@ -287,11 +362,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 }
 
 class _SummaryStrip extends StatelessWidget {
+  /// What the two totals cover ("All time", "Nov 1 - 28", "3 filters").
+  final String scope;
   final int spent;
   final int received;
   final Currency currency;
 
   const _SummaryStrip({
+    required this.scope,
     required this.spent,
     required this.received,
     required this.currency,
@@ -300,52 +378,76 @@ class _SummaryStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.line2),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final spentText = formatRupees(spent, currency: currency);
+    final receivedText = formatRupees(received, currency: currency);
+    return Semantics(
+      container: true,
+      label: '$scope. Spent $spentText, received $receivedText',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        decoration: BoxDecoration(
+          color: colors.card,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: colors.line2),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              scope,
+              key: const ValueKey('txn-summary-scope'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: colors.ink2,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
               children: [
-                _label('Spent', colors),
-                const SizedBox(height: 3),
-                Text(
-                  formatRupees(spent, currency: currency),
-                  style: tabularFigures(
-                    TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: colors.ink,
-                    ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _label('Spent', colors),
+                      const SizedBox(height: 3),
+                      Text(
+                        spentText,
+                        style: tabularFigures(
+                          TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: colors.ink,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    _label('Received', colors),
+                    const SizedBox(height: 3),
+                    Text(
+                      receivedText,
+                      style: tabularFigures(
+                        TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: colors.goodInk,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              _label('Received', colors),
-              const SizedBox(height: 3),
-              Text(
-                formatRupees(received, currency: currency),
-                style: tabularFigures(
-                  TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: colors.goodInk,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -427,6 +529,7 @@ class _DayGroup extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Container(
+            clipBehavior: Clip.antiAlias,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
               color: colors.card,
@@ -461,9 +564,20 @@ class _DayGroup extends StatelessWidget {
   }
 }
 
-/// Wraps a [_TxnRow] with tap-to-edit and swipe-to-delete (left swipe
-/// reveals a red delete affordance; releasing past the threshold asks for
-/// confirmation before actually removing the row).
+/// Row height floor: compact, and well over the 48dp tap-target minimum.
+const _rowMinHeight = 56.0;
+
+/// What a transaction is called in the list and in "Deleted ..." messages.
+String _txnTitle(Transaction t, Category? category) {
+  if (t.payee?.trim().isNotEmpty == true) return t.payee!;
+  return category?.name ??
+      (t.type == TransactionType.income ? 'Income' : 'Expense');
+}
+
+/// Wraps a [_TxnRow] with tap-to-edit and swipe-to-delete (a left swipe
+/// reveals the red delete affordance; releasing past the threshold deletes
+/// the row at once and the screen offers Undo). Screen readers get the same
+/// delete as a custom "Delete" action, since a swipe is hard to make there.
 class _DismissibleTxnRow extends StatelessWidget {
   final Transaction transaction;
   final Category? category;
@@ -489,29 +603,39 @@ class _DismissibleTxnRow extends StatelessWidget {
     return Dismissible(
       key: ValueKey('txn-${transaction.id}'),
       direction: DismissDirection.endToStart,
-      confirmDismiss: (_) => showConfirmDialog(
-        context,
-        title: 'Delete this entry?',
-        message:
-            'This transaction will be permanently removed. This cannot be undone.',
-      ),
       onDismissed: (_) => onDelete(),
       background: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 18),
-        decoration: BoxDecoration(
-          color: colors.critSoft,
-          borderRadius: BorderRadius.circular(14),
+        color: colors.critSoft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Delete',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: colors.crit,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Icon(Icons.delete_outline, color: colors.crit),
+          ],
         ),
-        child: Icon(Icons.delete_outline, color: colors.crit),
       ),
-      child: _TxnRow(
-        transaction: transaction,
-        category: category,
-        account: account,
-        tags: tags,
-        onTap: onTap,
-        currency: currency,
+      child: Semantics(
+        customSemanticsActions: {
+          const CustomSemanticsAction(label: 'Delete'): onDelete,
+        },
+        child: _TxnRow(
+          transaction: transaction,
+          category: category,
+          account: account,
+          tags: tags,
+          onTap: onTap,
+          currency: currency,
+        ),
       ),
     );
   }
@@ -547,9 +671,7 @@ class _TxnRow extends StatelessWidget {
                   icon: Icons.category,
                 ));
 
-    final title = transaction.payee?.trim().isNotEmpty == true
-        ? transaction.payee!
-        : (category?.name ?? (isIncome ? 'Income' : 'Expense'));
+    final title = _txnTitle(transaction, category);
     final subtitleParts = [
       if (category != null) category!.name,
       if (account != null) account!.name,
@@ -559,68 +681,103 @@ class _TxnRow extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(
-            children: [
-              CategoryIconBubble(icon: visual.icon, color: visual.color),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: colors.ink,
-                      ),
-                    ),
-                    if (subtitleParts.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 1),
-                        child: Text(
-                          subtitleParts.join(' · '),
+        child: ConstrainedBox(
+          key: ValueKey('txn-row-${transaction.id}'),
+          constraints: const BoxConstraints(minHeight: _rowMinHeight),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: Row(
+                children: [
+                  CategoryIconBubble(
+                    icon: visual.icon,
+                    color: visual.color,
+                    size: 36,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: colors.ink3),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: colors.ink,
+                          ),
                         ),
-                      ),
-                    if (tags.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 5),
-                        child: Wrap(
-                          spacing: 5,
-                          runSpacing: 4,
-                          children: [
-                            for (final tag in tags) _RowTagChip(tag: tag),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Text(
-                formatSignedRupees(
-                  transaction.amountPaise,
-                  isIncome: isIncome,
-                  currency: currency,
-                ),
-                style: tabularFigures(
-                  TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w800,
-                    color: isIncome ? colors.goodInk : colors.ink,
+                        if (subtitleParts.isNotEmpty)
+                          Text(
+                            subtitleParts.join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: colors.ink3),
+                          ),
+                        if (tags.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 3),
+                            child: _RowTagChips(tags: tags),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Text(
+                    formatSignedRupees(
+                      transaction.amountPaise,
+                      isIncome: isIncome,
+                      currency: currency,
+                    ),
+                    style: tabularFigures(
+                      TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: isIncome ? colors.goodInk : colors.ink,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The tag pills under a row's subtitle: the first few, then "+N" for the
+/// rest, so a heavily tagged row stays one line tall.
+class _RowTagChips extends StatelessWidget {
+  static const _shown = 3;
+
+  final List<Tag> tags;
+
+  const _RowTagChips({required this.tags});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final more = tags.length - _shown;
+    return Wrap(
+      spacing: 5,
+      runSpacing: 3,
+      children: [
+        for (final tag in tags.take(_shown)) _RowTagChip(tag: tag),
+        if (more > 0)
+          Text(
+            '+$more',
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: colors.ink3,
+            ),
+          ),
+      ],
     );
   }
 }
@@ -638,7 +795,8 @@ class _RowTagChip extends StatelessWidget {
     final colors = context.colors;
     final color = colorFromHex(tag.color) ?? colors.categories.other;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      constraints: const BoxConstraints(maxWidth: 96),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
       decoration: BoxDecoration(
         color: tintOnCard(color, colors.card),
         borderRadius: BorderRadius.circular(999),
