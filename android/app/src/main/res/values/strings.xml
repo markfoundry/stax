@@ -21,7 +21,6 @@
     <!-- Quoted: Android trims unquoted leading/trailing spaces. -->
     <string name="widget_dot_separator">" \u00B7 "</string>
     <string name="widget_this_month_spent_label">Spent</string>
-    <string name="widget_spend_trend_month_label">This month</string>
     <string name="widget_budget_word">Budget</string>
     <string name="widget_month_default">This month</string>
     <string name="widget_vs_last_month">" vs last month"</string>

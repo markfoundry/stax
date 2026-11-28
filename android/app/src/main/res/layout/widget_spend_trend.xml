@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- "Spend trend" (4x2): a sparkline of this month's daily spend so far,
-     plus the month-over-month delta. RemoteViews has no live chart view,
-     so the sparkline itself is a PNG rendered off-screen by Flutter (see
-     HomeWidgetSparkline/home_widget's renderFlutterWidget in
-     home_widget_service.dart) and pushed into spark_image as a bitmap -
-     see SpendTrendWidgetProvider.kt. -->
+<!-- "Spend trend" (4x2): the month, a sparkline of its daily spend so far,
+     and the amount plus month-over-month delta. RemoteViews has no live
+     chart view, so the sparkline itself is a PNG rendered off-screen by
+     Flutter (see HomeWidgetSparkline and HomeWidgetService._syncSpendTrend
+     in lib/services/) and pushed into spark_image as a bitmap - see
+     SpendTrendWidgetProvider.kt. Sizes are dp, re-set at bind time. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -14,26 +14,36 @@
     android:padding="16dp">
 
     <TextView
-        android:layout_width="wrap_content"
+        android:id="@+id/month_label"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:ellipsize="end"
         android:fontFamily="sans-serif-medium"
-        android:text="@string/widget_spend_trend_month_label"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="@string/widget_month_default"
         android:textColor="@color/stax_ink3"
-        android:textSize="11sp"
+        android:textSize="12dp"
         android:textStyle="bold" />
 
-    <ImageView
-        android:id="@+id/spark_image"
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="54dp"
-        android:layout_marginTop="10dp"
-        android:contentDescription="@null"
-        android:scaleType="fitXY" />
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="8dp"
+        android:layout_weight="1">
+
+        <ImageView
+            android:id="@+id/spark_image"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter" />
+    </FrameLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
         android:orientation="horizontal">
 
         <TextView
@@ -41,38 +51,44 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:text="@string/widget_spend_trend_default_amount"
             android:textColor="@color/stax_ink3"
-            android:textSize="11.5sp"
+            android:textSize="12dp"
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/trend_dot"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="@string/widget_dot_separator"
             android:textColor="@color/stax_ink3"
-            android:textSize="11.5sp"
+            android:textSize="12dp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/trend_delta"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:includeFontPadding="false"
             android:text="@string/widget_spend_trend_default_delta"
             android:textColor="@color/stax_ink2"
-            android:textSize="11.5sp"
+            android:textSize="12dp"
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/trend_vs"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
-            android:text=" vs last month"
+            android:text="@string/widget_vs_last_month"
             android:textColor="@color/stax_ink3"
-            android:textSize="11.5sp"
+            android:textSize="12dp"
             android:textStyle="bold" />
     </LinearLayout>
 
