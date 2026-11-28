@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
 
 import '../../../state/database_providers.dart';
+import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
@@ -130,7 +131,7 @@ class _RecurringEntriesScreenState
 /// before actually removing it) - same pattern as transactions_screen.dart's
 /// _DismissibleTxnRow, minus that screen's extra card/border chrome since
 /// this list is a flat divided ListTile list instead.
-class _RecurringRuleRow extends StatelessWidget {
+class _RecurringRuleRow extends ConsumerWidget {
   final RecurringRule rule;
   final Category? category;
   final VoidCallback onTap;
@@ -144,8 +145,9 @@ class _RecurringRuleRow extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final currency = ref.watch(activeCurrencyProvider);
     final visual = category != null
         ? categoryVisual(category!, colors)
         : CategoryVisual(color: colors.categories.other, icon: Icons.category);
@@ -182,7 +184,7 @@ class _RecurringRuleRow extends StatelessWidget {
             style: TextStyle(fontSize: 12, color: colors.ink3),
           ),
           trailing: Text(
-            formatRupees(rule.amountPaise),
+            formatRupees(rule.amountPaise, currency: currency),
             style: tabularFigures(
               TextStyle(fontWeight: FontWeight.w800, color: colors.ink),
             ),
