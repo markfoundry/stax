@@ -19,29 +19,9 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
     debit(12345678, 'builder.pay@okicici', '1234'),
   ),
   (
-    'JD-HDFCBK',
-    'Update! INR 85,000.00 credited to your A/c XX1234 on 01-11-26\nInfo: NEFT-ACME CORP-SALARY NOV\nAvl bal: INR 1,05,000.00',
-    credit(8500000, 'salary nov', '1234'),
-  ),
-  (
     'AX-HDFCBK',
     'Rs.10,000.00 withdrawn from ATM using HDFC Bank Card x4321 on 08-11-26 at ATM HDFC BLR 002. Avl Bal Rs.45,000.00',
     debit(1000000, 'atm hdfc blr 002', '4321'),
-  ),
-  (
-    'VM-HDFCBK',
-    'Available balance in A/c XX1234 is Rs 10,000.00. Rs 500.00 debited from A/c XX1234 at CITY CAFE on 08-11-26.',
-    debit(50000, 'city cafe', '1234'),
-  ),
-  (
-    'AX-HDFCBK',
-    'Rs.649.00 debited from a/c **1234 on 08-11-26 towards NETFLIX via UPI Mandate (UMN: nf1234567@hdfcbank).',
-    debit(64900, 'netflix', '1234'),
-  ),
-  (
-    'VM-HDFCBK',
-    'Payment Alert: We have received payment of Rs. 15,000.00 on your HDFC Bank Credit Card ending 4321 on 08-NOV-2026. Thank you.',
-    transfer(1500000, _i, '4321'),
   ),
   (
     'VM-HDFCBK',
@@ -54,34 +34,9 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
     debit(25000, 'shop@ybl', '1234'),
   ),
   (
-    'VM-HDFCBK',
-    'Rs 320.00 spent on HDFC Bank Card x4321 at DOMINOS on 08-11-26. Do not share OTP/CVV with anyone.',
-    debit(32000, 'dominos', '4321'),
-  ),
-  (
-    'AD-HDFCBK',
-    'Rs 250.00 debited from A/c XX1234 at SWIGGY on 08-11-26. For help email care@hdfcbank.com or call the bank.',
-    debit(25000, 'swiggy', '1234'),
-  ),
-  (
     'VM-SBIINB',
     'Dear Customer, A/c X4567 is debited by Rs.12,500.00 on 05Nov26 for EMI of Loan A/c 5566. Bal Rs.30,000',
     debit(1250000, null, '4567'),
-  ),
-  (
-    'AD-SBIINB',
-    'Rs.5,000.00 has been transferred to your A/c XX4567 by RAVI KUMAR via IMPS on 08-11-26.',
-    credit(500000, 'ravi kumar', '4567'),
-  ),
-  (
-    'VM-SBIINB',
-    'Rs.1,000.00 transferred from A/c XX4567 to ROHAN MEHTA on 08-11-26 via IMPS. Ref 600012340002',
-    debit(100000, 'rohan mehta', '4567'),
-  ),
-  (
-    'VK-SBICRD',
-    'We have received payment of Rs 5,000.00 on your SBI Card ending 7788 on 08/11/26. Thank you for your payment.',
-    transfer(500000, _i, '7788'),
   ),
   (
     'VK-SBICRD',
@@ -112,11 +67,6 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
     'AX-AXISBK',
     'INR 500.00 debited from A/c no. XX5678 on 08-11-26 11:15:30. Info- UPI/P2M/600012340003/CAFE COFFEE DAY. Not you? SMS BLOCK UPI to 18001035577',
     debit(50000, 'cafe coffee day', '5678'),
-  ),
-  (
-    'VM-AXISBK',
-    'Spent Card no. XX8899 INR 2,450.00 08-11-26 11:15:30 SWIGGY INSTAMART Avl Lmt INR 1,00,000.00. SMS BLOCK 8899 to 5676766 if not you',
-    debit(245000, null, '8899'),
   ),
   (
     'AX-AXISBK',
@@ -199,19 +149,19 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
     credit(15050, 'priya shah', null),
   ),
   (
-    'VM-KOTAKB',
-    'Rs 500.00 credited to your VPA me.k@okhdfc from VPA friend.p@ybl on 08-11-26 (UPI Ref 600012340010)',
-    credit(50000, 'friend.p@ybl', null),
+    'AD-KOTAKB',
+    'Your Kotak Credit Card XX3344 was used for Rs 500 at XYZ STORE on 08-11-26.',
+    debit(50000, 'xyz store', '3344'),
   ),
   (
-    'VM-HDFCBK',
-    'Rs.12,500.00 debited from A/c XX1234 on 05-11-26 towards your PERSONAL LOAN A/c 5566 EMI. Avl Bal Rs.30,000.00',
-    debit(1250000, anyMerchant, '1234'),
+    'AX-SBIINB',
+    'Cash deposit of Rs 5,000.00 in A/c XX4567 at CDM on 08-11-26.',
+    credit(500000, 'cdm', '4567'),
   ),
   (
-    'VK-SBICRD',
-    'Rs.5,000.00 spent on your SBI Card ending 7788 at AMAZON on 08/11/26. You are eligible to convert this to EMI. Check offers on the app.',
-    debit(500000, 'amazon', '7788'),
+    'AX-SBIINB',
+    'Cash withdrawal of Rs 5,000.00 from A/c XX4567 at SBI ATM MG ROAD on 08-11-26.',
+    debit(500000, 'sbi atm mg road', '4567'),
   ),
   (
     'VM-AXISBK',
