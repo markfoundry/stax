@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+Logic fixes from a month-rollover and money audit. No schema change.
+
+### Fixed
+- Recurring entries: two triggers landing together (open, resume, midnight) no longer post the
+  same occurrence twice. Switching a paused rule back on skips the paused months instead of
+  back-posting them. Editing a rule on a short month no longer drops its "31st" anchor.
+- Budgets: removing a budget that carried forward from an earlier month ends it from that month
+  on and leaves past months alone. One overall budget per month, even on two quick saves.
+- Notifications: budget alerts and bill reminders no longer share ids above 10000. Reminders
+  scheduled under the old ids are cleared once. Turning bill reminders off, or changing the lead
+  time, applies at once. A reminder for a date-only bill goes out at 9 AM, not midnight.
+- Home pace line ("N days left") moves at midnight, and the Insights calendar follows the month
+  after a rollover. Home-screen widgets get a fresh push on every resume and midnight tick.
+- SMS capture: an available balance that comes before the amount is never the amount;
+  "transferred to your a/c" is a credit; autopay debits, loan EMIs and cash deposit/withdrawal
+  alerts are read; a do-not-share-OTP footer no longer hides a real alert; the same payment
+  reported twice is flagged in To review; a trusted merchant's refund is held instead of
+  auto-filed under an expense category.
+
 ## 1.2.0+3 - 2026-11-11
 
 Opt-in SMS auto-capture. Schema v5 (migrates from v4 on first open).
