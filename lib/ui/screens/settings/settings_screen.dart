@@ -171,33 +171,36 @@ class SettingsScreen extends ConsumerWidget {
                   },
                 ),
                 if (ref.watch(notificationsSupportedProvider)) ...[
-                _SettingsSwitchTile(
-                  key: const ValueKey('settings-budget-alerts-switch'),
-                  icon: Icons.donut_large_outlined,
-                  label: 'Budget alerts',
-                  value: budgetAlertsEnabled,
-                  onChanged: (enabled) => ref
-                      .read(settingsControllerProvider)
-                      .updateBudgetAlertsEnabled(enabled),
-                ),
-                _SettingsSwitchTile(
-                  key: const ValueKey('settings-bill-reminders-switch'),
-                  icon: Icons.notifications_outlined,
-                  label: 'Bill reminders',
-                  value: billRemindersEnabled,
-                  onChanged: (enabled) => ref
-                      .read(settingsControllerProvider)
-                      .updateBillRemindersEnabled(enabled),
-                ),
-                if (billRemindersEnabled)
-                  _SettingsTile(
-                    key: const ValueKey('settings-bill-reminder-lead-days'),
-                    icon: Icons.schedule_outlined,
-                    label: 'Remind me',
-                    value: _leadDaysLabel(billReminderLeadDays),
-                    onTap: () =>
-                        _showLeadDaysSheet(context, ref, billReminderLeadDays),
+                  _SettingsSwitchTile(
+                    key: const ValueKey('settings-budget-alerts-switch'),
+                    icon: Icons.donut_large_outlined,
+                    label: 'Budget alerts',
+                    value: budgetAlertsEnabled,
+                    onChanged: (enabled) => ref
+                        .read(settingsControllerProvider)
+                        .updateBudgetAlertsEnabled(enabled),
                   ),
+                  _SettingsSwitchTile(
+                    key: const ValueKey('settings-bill-reminders-switch'),
+                    icon: Icons.notifications_outlined,
+                    label: 'Bill reminders',
+                    value: billRemindersEnabled,
+                    onChanged: (enabled) => ref
+                        .read(settingsControllerProvider)
+                        .updateBillRemindersEnabled(enabled),
+                  ),
+                  if (billRemindersEnabled)
+                    _SettingsTile(
+                      key: const ValueKey('settings-bill-reminder-lead-days'),
+                      icon: Icons.schedule_outlined,
+                      label: 'Remind me',
+                      value: _leadDaysLabel(billReminderLeadDays),
+                      onTap: () => _showLeadDaysSheet(
+                        context,
+                        ref,
+                        billReminderLeadDays,
+                      ),
+                    ),
                 ],
               ],
             ),
