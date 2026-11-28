@@ -4,9 +4,10 @@ package `in`.stax.stax.sms
 object SmsFilter {
     // Bank/service sender IDs such as AX-HDFCBK or VM-SBIUPI-S.
     private val senderShape = Regex("^[A-Za-z0-9-]{3,20}$")
-    // Rs/INR/rupee sign next to a number, either order (Rs.499, INR 1,000, 250 INR).
+    // Rs/INR/rupee sign next to a number, either order (Rs.499, INR 1,000, 250 INR), or the
+    // bare "debited by 250" some banks send. Keep in step with the Dart parser's amount anchor.
     private val rupeeAmount = Regex(
-        "(?:\\brs\\.?|\\binr|\u20B9)\\s*\\d|\\d\\s*(?:inr|rs)\\b",
+        "(?:\\brs\\.?|\\binr|\u20B9)\\s*\\d|\\d\\s*(?:inr|rs)\\b|\\b(?:debited|credited)\\s+by\\s*\\d",
         RegexOption.IGNORE_CASE,
     )
 
