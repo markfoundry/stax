@@ -4,12 +4,19 @@ import 'package:stax/data/local/enums.dart';
 import 'parsed_receipt.dart';
 import 'receipt_parser.dart';
 
+/// Longest shared text we parse. Any app can share arbitrary text into Stax,
+/// and a real payment message is a few hundred characters.
+const maxSharedTextLength = 4000;
+
 /// Parses shared plain text directly - no OCR involved.
 ParsedReceipt buildDraftFromText(
   String text, {
   required TransactionSource source,
 }) {
-  return parseReceipt(text, source: source);
+  final capped = text.length > maxSharedTextLength
+      ? text.substring(0, maxSharedTextLength)
+      : text;
+  return parseReceipt(capped, source: source);
 }
 
 /// Parses a shared IMAGE's filename for transaction details - still no OCR.
