@@ -213,4 +213,19 @@ void main() {
     expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
     await drain(tester);
   });
+
+  testWidgets('Suggest budgets is only offered for the live month', (
+    tester,
+  ) async {
+    const suggest = ValueKey('budgets-suggest-btn');
+    await pumpBudgets(tester);
+    expect(find.byKey(suggest), findsOneWidget);
+
+    await tap(tester, find.byKey(prev));
+    expect(find.byKey(suggest), findsNothing);
+
+    await tap(tester, find.byKey(thisMonth));
+    expect(find.byKey(suggest), findsOneWidget);
+    await drain(tester);
+  });
 }

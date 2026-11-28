@@ -170,9 +170,12 @@ class _BudgetsBody extends StatelessWidget {
                     ),
                   ),
                 ),
-                _SuggestBudgetsTile(
-                  onTap: () => showSuggestBudgetsSheet(context, month: month),
-                ),
+                // Suggestions write budgets for the viewed month, and a
+                // finished month is read-only.
+                if (!isPast)
+                  _SuggestBudgetsTile(
+                    onTap: () => showSuggestBudgetsSheet(context, month: month),
+                  ),
               ],
             ),
           )
@@ -203,7 +206,7 @@ class _BudgetsBody extends StatelessWidget {
             ),
           ),
           // A budget or two leaves the screen mostly empty: offer the rest.
-          if (perCategory.length < _suggestBelow) ...[
+          if (!isPast && perCategory.length < _suggestBelow) ...[
             const SizedBox(height: 10),
             _SuggestBudgetsTile(
               onTap: () => showSuggestBudgetsSheet(context, month: month),
