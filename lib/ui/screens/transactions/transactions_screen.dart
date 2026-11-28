@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/daos/transaction_repository.dart';
 import 'package:stax/data/local/enums.dart';
 
 import '../../../state/database_providers.dart';
@@ -11,7 +13,6 @@ import '../../theme/category_visuals.dart';
 import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/category_icon_bubble.dart';
-import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../add/add_screen.dart';
 import '../pending/pending_screen.dart';
@@ -53,12 +54,30 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     ).push(MaterialPageRoute(builder: (_) => AddScreen(editing: transaction)));
   }
 
+  /// Swiping a row deletes it at once (no confirm dialog) and offers a
+  /// "Deleted - Undo" snackbar for 5 seconds.
+  ///
+  /// With several quick deletes, only the newest snackbar is ever on screen:
+  /// it replaces the previous one, and an Undo exists only while its own
+  /// snackbar is visible. So an earlier delete becomes final the moment a
+  /// newer one replaces its snackbar, or when its 5 seconds run out. The Undo
+  /// closure holds the repository and the snapshot, never `ref`, so it still
+  /// works if this screen has been disposed by then; the list picks the row
+  /// back up from the database stream, wherever it now sorts.
   Future<void> _deleteTransaction(Transaction transaction) async {
+    final repo = ref.read(transactionRepositoryProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final category = ref
+        .read(categoriesProvider)
+        .value
+        ?.where((c) => c.id == transaction.categoryId)
+        .firstOrNull;
+    final label = _txnTitle(transaction, category);
+
     setState(() => _pendingDeleteIds.add(transaction.id));
+    final DeletedTransaction? deleted;
     try {
-      await ref
-          .read(transactionRepositoryProvider)
-          .deleteTransaction(transaction.id);
+      deleted = await repo.deleteForUndo(transaction.id);
     } catch (_) {
       // The row is still in the DB: un-hide it so this screen agrees with
       // Home and Analytics, which keep counting it. Wait out a frame first so
@@ -67,10 +86,55 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
       setState(() => _pendingDeleteIds.remove(transaction.id));
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(content: Text('Could not delete that entry')),
       );
+      return;
     }
+    // Already gone (deleted elsewhere): nothing to undo.
+    if (deleted == null) return;
+    final undoable = deleted;
+
+    messenger
+      ..removeCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            'Deleted $label',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          duration: const Duration(seconds: 5),
+          // An action would otherwise keep the snackbar up until tapped.
+          persist: false,
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () => _undoDelete(messenger, repo, undoable),
+          ),
+        ),
+      );
+  }
+
+  Future<void> _undoDelete(
+    ScaffoldMessengerState messenger,
+    TransactionRepository repo,
+    DeletedTransaction deleted,
+  ) async {
+    var restored = false;
+    try {
+      restored = await repo.restoreDeleted(deleted);
+    } catch (_) {
+      // Reported below, same as a refused restore.
+    }
+    if (!restored) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not restore that entry')),
+      );
+      return;
+    }
+    // If the stream never showed the row gone, it would stay hidden.
+    _pendingDeleteIds.remove(deleted.transaction.id);
+    if (mounted) setState(() {});
   }
 
   Future<void> _openFilterSheet(
@@ -507,9 +571,10 @@ String _txnTitle(Transaction t, Category? category) {
       (t.type == TransactionType.income ? 'Income' : 'Expense');
 }
 
-/// Wraps a [_TxnRow] with tap-to-edit and swipe-to-delete (left swipe
-/// reveals a red delete affordance; releasing past the threshold asks for
-/// confirmation before actually removing the row).
+/// Wraps a [_TxnRow] with tap-to-edit and swipe-to-delete (a left swipe
+/// reveals the red delete affordance; releasing past the threshold deletes
+/// the row at once and the screen offers Undo). Screen readers get the same
+/// delete as a custom "Delete" action, since a swipe is hard to make there.
 class _DismissibleTxnRow extends StatelessWidget {
   final Transaction transaction;
   final Category? category;
@@ -535,29 +600,39 @@ class _DismissibleTxnRow extends StatelessWidget {
     return Dismissible(
       key: ValueKey('txn-${transaction.id}'),
       direction: DismissDirection.endToStart,
-      confirmDismiss: (_) => showConfirmDialog(
-        context,
-        title: 'Delete this entry?',
-        message:
-            'This transaction will be permanently removed. This cannot be undone.',
-      ),
       onDismissed: (_) => onDelete(),
       background: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 18),
-        decoration: BoxDecoration(
-          color: colors.critSoft,
-          borderRadius: BorderRadius.circular(14),
+        color: colors.critSoft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Delete',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: colors.crit,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Icon(Icons.delete_outline, color: colors.crit),
+          ],
         ),
-        child: Icon(Icons.delete_outline, color: colors.crit),
       ),
-      child: _TxnRow(
-        transaction: transaction,
-        category: category,
-        account: account,
-        tags: tags,
-        onTap: onTap,
-        currency: currency,
+      child: Semantics(
+        customSemanticsActions: {
+          const CustomSemanticsAction(label: 'Delete'): onDelete,
+        },
+        child: _TxnRow(
+          transaction: transaction,
+          category: category,
+          account: account,
+          tags: tags,
+          onTap: onTap,
+          currency: currency,
+        ),
       ),
     );
   }
