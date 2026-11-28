@@ -18,14 +18,16 @@ import '../../widgets/calendar_heatmap.dart';
 import '../../widgets/category_donut.dart';
 import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/monthly_trend_bars.dart';
 import '../../widgets/pressable_scale.dart';
 import '../../widgets/progress_bar.dart';
 
 enum _AnalyticsView { charts, calendar }
 
 /// Analytics: a Charts view (6-month trend, 2 stat tiles, category
-/// breakdown - switched between Spending and Income) and a Calendar view
-/// (a spend heatmap), switched by the segmented toggle at the top.
+/// breakdown - switched between Spending and Income by the small toggle in the
+/// trend card's header) and a Calendar view (a spend heatmap), switched by the
+/// one segmented control at the top.
 class AnalyticsScreen extends ConsumerStatefulWidget {
   const AnalyticsScreen({super.key});
 
@@ -81,22 +83,23 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                         : Column(
                             key: const ValueKey('charts'),
                             children: [
-                              _KindToggle(
+                              // Outside the keyed switcher below, so the
+                              // Spending/Income toggle in its header does not
+                              // fade out and back in with the content.
+                              _TrendCard(
+                                month: month,
                                 type: _type,
-                                onChanged: (t) => setState(() => _type = t),
+                                onTypeChanged: (t) => setState(() => _type = t),
                               ),
-                              const SizedBox(height: 14),
+                              const SizedBox(height: 12),
                               // Keyed by _type so switching Spending/Income
-                              // eases the trend, stats and category
-                              // breakdown in together instead of
-                              // jump-cutting.
+                              // eases the stats and category breakdown in
+                              // together instead of jump-cutting.
                               AnimatedSwitcher(
                                 duration: const Duration(milliseconds: 220),
                                 child: Column(
                                   key: ValueKey(_type),
                                   children: [
-                                    _TrendCard(month: month, type: _type),
-                                    const SizedBox(height: 12),
                                     _StatTilesRow(month: month, type: _type),
                                     _SectionHeader(
                                       title: 'By category',
@@ -132,7 +135,7 @@ class _ViewToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Container(
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       decoration: BoxDecoration(
         color: colors.card2,
         borderRadius: BorderRadius.circular(12),
@@ -159,6 +162,8 @@ class _ViewToggle extends StatelessWidget {
   }
 }
 
+/// The compact Spending | Income switch in the trend card header. Each pill is
+/// drawn 32dp tall inside a 48dp-tall tap target.
 class _KindToggle extends StatelessWidget {
   final TransactionType type;
   final ValueChanged<TransactionType> onChanged;
@@ -167,30 +172,74 @@ class _KindToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _KindPill(
+          key: const ValueKey('insights-kind-spending'),
+          label: 'Spending',
+          selected: type == TransactionType.expense,
+          onTap: () => onChanged(TransactionType.expense),
+        ),
+        _KindPill(
+          key: const ValueKey('insights-kind-income'),
+          label: 'Income',
+          selected: type == TransactionType.income,
+          onTap: () => onChanged(TransactionType.income),
+        ),
+      ],
+    );
+  }
+}
+
+class _KindPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _KindPill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.colors;
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: colors.card2,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _Segment(
-              label: 'Spending',
-              selected: type == TransactionType.expense,
-              onTap: () => onChanged(TransactionType.expense),
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              height: 32,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected ? colors.brand : Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+                border: selected ? null : Border.all(color: colors.line),
+              ),
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? colors.brandOn : colors.ink2,
+                ),
+              ),
             ),
           ),
-          Expanded(
-            child: _Segment(
-              label: 'Income',
-              selected: type == TransactionType.income,
-              onTap: () => onChanged(TransactionType.income),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -210,22 +259,36 @@ class _Segment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? colors.brand : Colors.transparent,
-          borderRadius: BorderRadius.circular(9),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: selected ? colors.brandOn : colors.ink2,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        // The tap target is the full 48dp; the drawn pill is 44 inside it.
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected ? colors.brand : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? colors.brandOn : colors.ink2,
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -236,8 +299,13 @@ class _Segment extends StatelessWidget {
 class _TrendCard extends ConsumerWidget {
   final MonthKey month;
   final TransactionType type;
+  final ValueChanged<TransactionType> onTypeChanged;
 
-  const _TrendCard({required this.month, required this.type});
+  const _TrendCard({
+    required this.month,
+    required this.type,
+    required this.onTypeChanged,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -248,142 +316,45 @@ class _TrendCard extends ConsumerWidget {
     );
 
     return _Card(
-      child: trendAsync.when(
-        loading: () => const SizedBox(
-          height: 160,
-          child: Center(child: CircularProgressIndicator()),
-        ),
-        error: (err, st) => SizedBox(
-          height: 90,
-          child: Center(
-            child: Text(
-              'Could not load trend',
-              style: TextStyle(color: colors.crit),
-            ),
-          ),
-        ),
-        data: (months) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              type == TransactionType.expense
-                  ? 'Monthly spend'
-                  : 'Monthly income',
-              style: AppType.caption.copyWith(color: colors.ink3),
-            ),
-            _TrendBars(months: months, currency: currency),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TrendBars extends StatelessWidget {
-  final List<MonthSpend> months;
-  final Currency currency;
-
-  static const chartHeight = 110.0;
-  static const minBarHeight = 6.0;
-
-  const _TrendBars({required this.months, required this.currency});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    if (months.isEmpty) return const SizedBox(height: chartHeight);
-
-    final maxValue = months.fold<int>(0, (m, e) => math.max(m, e.totalPaise));
-    final lastIndex = months.length - 1;
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 20),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (var i = 0; i < months.length; i++)
-            Expanded(
-              child: _TrendBar(
-                month: months[i],
-                isCurrent: i == lastIndex,
-                heightFraction: maxValue > 0
-                    ? months[i].totalPaise / maxValue
-                    : 0,
-                colors: colors,
-                currency: currency,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  type == TransactionType.expense
+                      ? 'Monthly spend'
+                      : 'Monthly income',
+                  style: AppType.caption.copyWith(color: colors.ink3),
+                ),
+              ),
+              _KindToggle(type: type, onChanged: onTypeChanged),
+            ],
+          ),
+          trendAsync.when(
+            // Same height as the chart, so switching kind does not jump.
+            loading: () => const SizedBox(
+              height: MonthlyTrendBars.height,
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (err, st) => SizedBox(
+              height: 90,
+              child: Center(
+                child: Text(
+                  'Could not load trend',
+                  style: TextStyle(color: colors.crit),
+                ),
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TrendBar extends StatelessWidget {
-  final MonthSpend month;
-  final bool isCurrent;
-  final double heightFraction;
-  final StaxColors colors;
-  final Currency currency;
-
-  const _TrendBar({
-    required this.month,
-    required this.isCurrent,
-    required this.heightFraction,
-    required this.colors,
-    required this.currency,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final barHeight =
-        _TrendBars.minBarHeight +
-        heightFraction * (_TrendBars.chartHeight - _TrendBars.minBarHeight);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: 16,
-          child: isCurrent
-              ? Center(
-                  child: Text(
-                    formatRupeesCompact(month.totalPaise, currency: currency),
-                    style: tabularFigures(
-                      TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: colors.ink,
-                      ),
-                    ),
-                  ),
-                )
-              : null,
-        ),
-        Container(
-          height: barHeight,
-          margin: const EdgeInsets.symmetric(horizontal: 3),
-          decoration: BoxDecoration(
-            // Trend bars are data (indigo); lime stays for actions only.
-            color: isCurrent ? colors.data : colors.dataPast,
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(6),
-              topRight: Radius.circular(6),
-              bottomLeft: Radius.circular(3),
-              bottomRight: Radius.circular(3),
+            data: (months) => MonthlyTrendBars(
+              months: months,
+              currency: currency,
+              type: type,
             ),
           ),
-        ),
-        const SizedBox(height: 7),
-        Text(
-          monthShortName(month.month),
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w600,
-            color: isCurrent ? colors.ink : colors.ink3,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
