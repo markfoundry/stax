@@ -1,4 +1,3 @@
-import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -732,32 +731,16 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
 
     setState(() => _saving = true);
     try {
-      // Keyed on (category, viewed month) rather than on whether the sheet
-      // was opened in "edit" mode. Budgets carry forward, so the row being
-      // edited may belong to an earlier month - updating it in place would
-      // retroactively change what those months were measured against.
-      // Superseding it with a row for this month keeps that history intact,
-      // and looking the row up this way also prevents a second "overall"
-      // budget for the same month, which the unique key can't catch.
-      final existing = await repo.budgetForMonth(
+      // Keyed on (category, viewed month), not on the row being edited:
+      // budgets carry forward, so that row may belong to an earlier month
+      // and rewriting it would change what those months were measured
+      // against. See BudgetRepository.setForMonth.
+      await repo.setForMonth(
         categoryId: _categoryId,
         year: widget.month.year,
         month: widget.month.month,
+        amountPaise: amountPaise,
       );
-      if (existing != null) {
-        await repo.updateBudget(
-          existing.id,
-          BudgetsCompanion(amountPaise: Value(amountPaise)),
-        );
-      } else {
-        await repo.create(
-          BudgetsCompanion.insert(
-            categoryId: Value(_categoryId),
-            amountPaise: amountPaise,
-            periodStart: DateTime(widget.month.year, widget.month.month),
-          ),
-        );
-      }
     } catch (_) {
       if (mounted) _showMessage('Could not save that budget');
       return;
@@ -772,7 +755,13 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
     if (editing == null) return;
     setState(() => _saving = true);
     try {
-      await ref.read(budgetRepositoryProvider).deleteBudget(editing.budgetId);
+      await ref
+          .read(budgetRepositoryProvider)
+          .removeForMonth(
+            categoryId: editing.categoryId,
+            year: widget.month.year,
+            month: widget.month.month,
+          );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
