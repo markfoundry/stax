@@ -147,7 +147,10 @@ class AppTheme {
         contentTextStyle: textTheme.bodyMedium?.copyWith(color: colors.ink),
         // Without this the action (Undo) takes M3's inverse-primary, which is
         // a dark olive on the dark card and nearly unreadable.
-        actionTextColor: colors.brand,
+        // The light brand green is 4.4:1 on the light card; ink clears 4.5.
+        actionTextColor: brightness == Brightness.dark
+            ? colors.brand
+            : colors.ink,
         disabledActionTextColor: colors.ink3,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
