@@ -420,7 +420,10 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_saving, child: _buildScaffold(context));
+
+  Widget _buildScaffold(BuildContext context) {
     final colors = context.colors;
     final categoriesAsync = ref.watch(categoriesProvider);
     final accountsAsync = ref.watch(accountsProvider);
@@ -446,7 +449,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.close),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => Navigator.of(context).maybePop(),
         ),
         title: Text(_isEditing ? 'Edit' : 'New entry'),
       ),

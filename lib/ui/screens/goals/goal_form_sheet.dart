@@ -10,6 +10,7 @@ import '../../../state/settings_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/goal_visuals.dart';
 import '../../utils/formatters.dart';
+import '../../widgets/close_guard.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/primary_pill_button.dart';
 import '../../widgets/swatch_icon_pickers.dart';
@@ -89,6 +90,7 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       _showMessage('Enter a goal name');
@@ -152,7 +154,10 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      CloseGuard(blocked: _saving, child: _buildSheet(context));
+
+  Widget _buildSheet(BuildContext context) {
     final colors = context.colors;
     final currency = ref.watch(activeCurrencyProvider);
     final title = _isEditing ? 'Edit goal' : 'Add goal';

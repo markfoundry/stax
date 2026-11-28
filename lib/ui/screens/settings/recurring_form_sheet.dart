@@ -11,6 +11,7 @@ import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
 import '../../utils/formatters.dart';
+import '../../widgets/close_guard.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable_scale.dart';
 
@@ -114,6 +115,7 @@ class _RecurringFormSheetState extends ConsumerState<RecurringFormSheet> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final amountPaise = parseMoneyToMinorUnits(_amountController.text);
     if (amountPaise == null || amountPaise <= 0) {
       _showMessage('Enter a valid amount');
@@ -195,7 +197,10 @@ class _RecurringFormSheetState extends ConsumerState<RecurringFormSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      CloseGuard(blocked: _saving, child: _buildSheet(context));
+
+  Widget _buildSheet(BuildContext context) {
     final colors = context.colors;
     final categoriesAsync = ref.watch(categoriesProvider);
     final title = _isEditing ? 'Edit recurring entry' : 'Add recurring entry';
