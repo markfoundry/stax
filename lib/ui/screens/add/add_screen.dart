@@ -48,7 +48,12 @@ class AddScreen extends ConsumerStatefulWidget {
   /// With [captureId]: auto-add this merchant from now on.
   final bool trustMerchant;
 
-  /// Category and account to start from with [prefill] (the Pending card's).
+  /// Spend or Income to start on (a widget tap's kind); ignored when
+  /// [editing] or [prefill] is set. Defaults to Spend.
+  final TransactionType? initialType;
+
+  /// Category and account to start from with [prefill] (the Pending card's)
+  /// or an [initialType] (a widget chip's).
   final int? prefillCategoryId;
   final int? prefillAccountId;
 
@@ -58,6 +63,7 @@ class AddScreen extends ConsumerStatefulWidget {
     this.prefill,
     this.captureId,
     this.trustMerchant = false,
+    this.initialType,
     this.prefillCategoryId,
     this.prefillAccountId,
   }) : assert(
@@ -118,6 +124,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       return;
     }
     _tagsSeeded = true;
+    _type = widget.initialType ?? _type;
     final prefill = widget.prefill;
     if (prefill != null) _seedFromDraft(prefill);
     _selectedCategoryId = widget.prefillCategoryId;

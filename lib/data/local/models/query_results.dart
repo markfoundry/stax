@@ -21,6 +21,29 @@ class CategorySpend {
       'totalPaise: $totalPaise)';
 }
 
+/// How often one category was used for an expense in a window. Backs the
+/// Quick add widget's category chips.
+class CategoryUse {
+  final int categoryId;
+  final String categoryName;
+  final String categoryColor;
+
+  /// Number of expense transactions in that category within the window.
+  final int uses;
+
+  const CategoryUse({
+    required this.categoryId,
+    required this.categoryName,
+    required this.categoryColor,
+    required this.uses,
+  });
+
+  @override
+  String toString() =>
+      'CategoryUse(categoryId: $categoryId, categoryName: $categoryName, '
+      'uses: $uses)';
+}
+
 /// Total amount (of one [TransactionType]) for a single calendar month.
 /// Backs the Analytics trend chart.
 class MonthSpend {

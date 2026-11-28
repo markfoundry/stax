@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Secondary "+ Income" pill on the Quick add widget: the track tone with a
+     lime label, so it reads as the quieter sibling of widget_pill_add. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/stax_data_track" />
+    <corners android:radius="20dp" />
+</shape>

@@ -322,4 +322,74 @@ void main() {
     // A month with nothing in it sums to 0, not null.
     expect(await db.transactionRepository.totalSpentForMonth(2025, 1), 0);
   });
+
+  group('mostUsedExpenseCategories', () {
+    final now = DateTime(2026, 11, 28, 12);
+
+    Future<void> logExpense(int categoryId, DateTime at) =>
+        db.transactionRepository.create(
+          expense(categoryId: categoryId, amountPaise: 100, occurredAt: at),
+        );
+
+    test('ranks by how often a category was used, not by amount', () async {
+      await db.transactionRepository.create(
+        expense(
+          categoryId: foodId,
+          amountPaise: 9000000,
+          occurredAt: now.subtract(const Duration(days: 2)),
+        ),
+      );
+      for (var i = 0; i < 3; i++) {
+        await logExpense(transportId, now.subtract(Duration(days: i)));
+      }
+
+      final top = await db.transactionRepository.mostUsedExpenseCategories(
+        since: now.subtract(const Duration(days: 30)),
+      );
+
+      expect(top.map((c) => c.categoryName), ['Transport', 'Food']);
+      expect(top.first.uses, 3);
+      expect(top.first.categoryColor, '#42A5F5');
+    });
+
+    test('ignores income, rows before the window and archived categories', () async {
+      final archivedId = await db.categoryRepository.create(
+        CategoriesCompanion.insert(
+          name: 'Old',
+          color: '#000000',
+          icon: 'x',
+          kind: CategoryKind.expense,
+          archived: const Value(true),
+        ),
+      );
+      await db.transactionRepository.create(
+        TransactionsCompanion.insert(
+          amountPaise: 100,
+          type: TransactionType.income,
+          categoryId: foodId,
+          occurredAt: now,
+        ),
+      );
+      await logExpense(transportId, now.subtract(const Duration(days: 45)));
+      await logExpense(archivedId, now);
+
+      final top = await db.transactionRepository.mostUsedExpenseCategories(
+        since: now.subtract(const Duration(days: 30)),
+      );
+
+      expect(top, isEmpty);
+    });
+
+    test('breaks a tie by the most recent use and honours the limit', () async {
+      await logExpense(foodId, now.subtract(const Duration(days: 5)));
+      await logExpense(transportId, now.subtract(const Duration(days: 1)));
+
+      final top = await db.transactionRepository.mostUsedExpenseCategories(
+        since: now.subtract(const Duration(days: 30)),
+        limit: 1,
+      );
+
+      expect(top.single.categoryName, 'Transport');
+    });
+  });
 }

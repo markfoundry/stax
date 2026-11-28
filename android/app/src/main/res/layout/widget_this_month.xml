@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- "This Month" (4x2): spend so far, what is left, a spent-vs-budget bar
-     (crit when over), a "+ Add" pill and a top-3 legend, one per row. Values
-     are written by HomeWidgetService (lib/services/home_widget_service_io.dart)
-     and only read here - see ThisMonthWidgetProvider.kt. -->
+<!-- "This Month" (4x2): month, a "+ Add" pill, spend so far, what is left, a
+     spent-vs-budget bar (crit plus an alert icon when over) and a top-3
+     legend, one per row. Values are written by HomeWidgetService
+     (lib/services/home_widget_service_io.dart) and only read here; sizes are
+     dp and re-set at bind time from the widget's real size, and rows that do
+     not fit are hidden - see ThisMonthWidgetProvider.kt and WidgetSizing.kt. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_card_background"
     android:orientation="vertical"
-    android:paddingStart="16dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="12dp"
-    android:paddingBottom="14dp">
+    android:padding="14dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -21,54 +20,64 @@
         android:orientation="horizontal">
 
         <TextView
+            android:id="@+id/month_label"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:ellipsize="end"
             android:fontFamily="sans-serif-medium"
-            android:text="This month"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/widget_month_default"
             android:textColor="@color/stax_ink3"
-            android:textSize="12sp"
+            android:textSize="12dp"
             android:textStyle="bold" />
 
-        <!-- 48dp hit area around the 40dp pill. -->
+        <!-- The hit area is the padded FrameLayout around the pill. -->
         <FrameLayout
             android:id="@+id/quick_add"
             android:layout_width="wrap_content"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
             android:minWidth="48dp"
             android:paddingTop="4dp"
             android:paddingBottom="4dp"
-            android:contentDescription="Add a spend">
+            android:contentDescription="@string/widget_add_description">
 
             <TextView
+                android:id="@+id/quick_add_pill"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
                 android:background="@drawable/widget_pill_add"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:paddingStart="14dp"
-                android:paddingEnd="16dp"
-                android:text="+ Add"
+                android:paddingTop="6dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="6dp"
+                android:text="@string/widget_add_pill"
                 android:textColor="@color/stax_brand_on"
-                android:textSize="14sp"
+                android:textSize="14dp"
                 android:textStyle="bold" />
         </FrameLayout>
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/spent_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="bottom"
         android:orientation="horizontal">
 
         <TextView
+            android:id="@+id/spent_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginEnd="6dp"
+            android:includeFontPadding="false"
             android:paddingBottom="3dp"
             android:text="@string/widget_this_month_spent_label"
             android:textColor="@color/stax_ink2"
-            android:textSize="13sp"
+            android:textSize="13dp"
             android:textStyle="bold" />
 
         <TextView
@@ -77,10 +86,11 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:text="@string/widget_this_month_default_spent"
             android:textColor="@color/stax_ink"
-            android:textSize="24sp"
+            android:textSize="24dp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -98,10 +108,11 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:text="@string/widget_this_month_default_left"
             android:textColor="@color/stax_ink2"
-            android:textSize="13sp"
+            android:textSize="13dp"
             android:textStyle="bold" />
 
         <ImageView
@@ -110,7 +121,7 @@
             android:layout_height="14dp"
             android:layout_marginStart="8dp"
             android:layout_marginEnd="4dp"
-            android:contentDescription="Over budget"
+            android:contentDescription="@string/widget_over_budget"
             android:src="@drawable/widget_alert"
             android:visibility="gone" />
 
@@ -119,10 +130,11 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:text="@string/widget_this_month_default_budget_note"
             android:textColor="@color/stax_ink3"
-            android:textSize="12sp"
+            android:textSize="12dp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -131,10 +143,10 @@
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
         android:layout_height="8dp"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:indeterminate="false"
         android:max="100"
-        android:progress="0"
+        android:progress="41"
         android:progressDrawable="@drawable/widget_progress_indicator" />
 
     <ProgressBar
@@ -142,7 +154,7 @@
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
         android:layout_height="8dp"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:indeterminate="false"
         android:max="100"
         android:progress="100"
@@ -181,7 +193,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/stax_ink2"
-                android:textSize="12sp" />
+                android:textSize="12dp" />
 
             <TextView
                 android:id="@+id/mini_cat_1_pct"
@@ -191,7 +203,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:textColor="@color/stax_ink"
-                android:textSize="12sp" />
+                android:textSize="12dp" />
         </LinearLayout>
 
         <LinearLayout
@@ -220,7 +232,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/stax_ink2"
-                android:textSize="12sp" />
+                android:textSize="12dp" />
 
             <TextView
                 android:id="@+id/mini_cat_2_pct"
@@ -230,7 +242,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:textColor="@color/stax_ink"
-                android:textSize="12sp" />
+                android:textSize="12dp" />
         </LinearLayout>
 
         <LinearLayout
@@ -259,7 +271,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/stax_ink2"
-                android:textSize="12sp" />
+                android:textSize="12dp" />
 
             <TextView
                 android:id="@+id/mini_cat_3_pct"
@@ -269,7 +281,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:textColor="@color/stax_ink"
-                android:textSize="12sp" />
+                android:textSize="12dp" />
         </LinearLayout>
     </LinearLayout>
 

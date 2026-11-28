@@ -1,72 +1,128 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- "This Month", compact (2x2): spent amount, a mini progress bar, and one
-     "pct · left" line - the same overall-budget data as widget_this_month.xml,
-     just without the category chips or quick-add pill (no room at ~110x110dp).
-     See ThisMonthCompactWidgetProvider.kt. -->
+<!-- "This Month", compact (2x2): month label, spent amount, a spent-vs-budget
+     bar (crit plus an alert icon when over) and one "pct · left" line. The
+     same overall-budget data as widget_this_month.xml, without the category
+     chips or quick-add pill. Text is dp, never sp, and every size is
+     overwritten at bind time from the widget's real size (see WidgetSizing.kt
+     and ThisMonthCompactWidgetProvider.kt); the values here are the picker
+     preview. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_card_background"
-    android:gravity="center"
     android:orientation="vertical"
     android:padding="14dp">
 
-    <TextView
-        android:id="@+id/spent_value"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="@string/widget_this_month_default_spent"
-        android:textColor="@color/stax_ink"
-        android:textSize="20sp"
-        android:textStyle="bold" />
-
-    <ProgressBar
-        android:id="@+id/progress_bar"
-        style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent"
-        android:layout_height="7dp"
-        android:layout_marginTop="9dp"
-        android:indeterminate="false"
-        android:max="100"
-        android:progress="0"
-        android:progressDrawable="@drawable/widget_progress_indicator" />
-
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="7dp"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <TextView
-            android:id="@+id/budget_percent"
-            android:layout_width="wrap_content"
+            android:id="@+id/month_label"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="@string/widget_budget_default_percent"
-            android:textColor="@color/stax_ink2"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/widget_dot_separator"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/widget_month_default"
             android:textColor="@color/stax_ink3"
-            android:textSize="11sp"
+            android:textSize="12dp"
             android:textStyle="bold" />
 
+        <ImageView
+            android:id="@+id/over_icon"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:contentDescription="@string/widget_over_budget"
+            android:src="@drawable/widget_alert"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="bottom"
+        android:orientation="vertical">
+
         <TextView
-            android:id="@+id/left_compact"
-            android:layout_width="wrap_content"
+            android:id="@+id/spent_value"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
-            android:text="@string/widget_budget_default_left_compact"
-            android:textColor="@color/stax_ink2"
-            android:textSize="11sp"
+            android:text="@string/widget_this_month_default_spent"
+            android:textColor="@color/stax_ink"
+            android:textSize="28dp"
             android:textStyle="bold" />
+
+        <ProgressBar
+            android:id="@+id/progress_bar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="8dp"
+            android:layout_marginTop="8dp"
+            android:indeterminate="false"
+            android:max="100"
+            android:progress="41"
+            android:progressDrawable="@drawable/widget_progress_indicator" />
+
+        <ProgressBar
+            android:id="@+id/progress_bar_over"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="8dp"
+            android:layout_marginTop="8dp"
+            android:indeterminate="false"
+            android:max="100"
+            android:progress="100"
+            android:progressDrawable="@drawable/widget_progress_indicator_crit"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/budget_percent"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="@string/widget_budget_default_percent"
+                android:textColor="@color/stax_ink2"
+                android:textSize="12dp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/caption_dot"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="@string/widget_dot_separator"
+                android:textColor="@color/stax_ink3"
+                android:textSize="12dp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/left_compact"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/widget_budget_default_left_compact"
+                android:textColor="@color/stax_ink2"
+                android:textSize="12dp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 
 </LinearLayout>
