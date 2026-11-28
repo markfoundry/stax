@@ -55,8 +55,9 @@ class BackupStatusNotifier extends AsyncNotifier<BackupStatus> {
   /// Records a finished backup, which also hides the nudge card.
   Future<void> markBackedUp([DateTime? now]) async {
     final at = now ?? DateTime.now();
+    final current = await future;
     state = AsyncData(
-      BackupStatus(lastBackupAt: at, snoozedUntil: state.value?.snoozedUntil),
+      BackupStatus(lastBackupAt: at, snoozedUntil: current.snoozedUntil),
     );
     await _store.recordBackup(at);
   }
@@ -64,11 +65,9 @@ class BackupStatusNotifier extends AsyncNotifier<BackupStatus> {
   /// "Not now": hides the nudge for [backupNudgeSnooze].
   Future<void> snoozeNudge([DateTime? now]) async {
     final until = (now ?? DateTime.now()).add(backupNudgeSnooze);
+    final current = await future;
     state = AsyncData(
-      BackupStatus(
-        lastBackupAt: state.value?.lastBackupAt,
-        snoozedUntil: until,
-      ),
+      BackupStatus(lastBackupAt: current.lastBackupAt, snoozedUntil: until),
     );
     await _store.snooze(until);
   }

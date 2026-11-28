@@ -1,7 +1,9 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stax/services/backup/backup_nudge.dart';
 import 'package:stax/services/backup/backup_status.dart';
+import 'package:stax/state/backup_providers.dart';
 
 void main() {
   final now = DateTime(2026, 11, 28, 12);
@@ -121,6 +123,49 @@ void main() {
       });
       final status = await const BackupStatusStore().load();
       expect(status.lastBackupAt, isNull);
+    });
+  });
+
+  group('backupStatusProvider', () {
+    test('a backup recorded before the first load is not lost', () async {
+      SharedPreferences.setMockInitialValues({
+        BackupStatusStore.snoozedUntilKey: DateTime(
+          2030,
+        ).millisecondsSinceEpoch,
+      });
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await container
+          .read(backupStatusProvider.notifier)
+          .markBackedUp(DateTime(2026, 11, 28));
+
+      final status = container.read(backupStatusProvider).value!;
+      expect(status.lastBackupAt, DateTime(2026, 11, 28));
+      expect(status.snoozedUntil, DateTime(2030));
+      expect(
+        (await const BackupStatusStore().load()).lastBackupAt,
+        DateTime(2026, 11, 28),
+      );
+    });
+
+    test('snoozing keeps the last backup and lasts 14 days', () async {
+      SharedPreferences.setMockInitialValues({
+        BackupStatusStore.lastBackupKey: DateTime(
+          2026,
+          9,
+        ).millisecondsSinceEpoch,
+      });
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await container
+          .read(backupStatusProvider.notifier)
+          .snoozeNudge(DateTime(2026, 11, 28));
+
+      final status = container.read(backupStatusProvider).value!;
+      expect(status.lastBackupAt, DateTime(2026, 9));
+      expect(status.snoozedUntil, DateTime(2026, 12, 12));
     });
   });
 }
