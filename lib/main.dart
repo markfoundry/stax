@@ -159,7 +159,8 @@ class StaxApp extends ConsumerStatefulWidget {
 ///
 /// Without this, all time-derived state froze at whatever the clock said
 /// when the process started: the month shown on Home/Budgets/Analytics,
-/// the `MonthKey` the budget-alert listener below is keyed to, and the recurring-rule catch-up that posts rent/salary rows.
+/// the `MonthKey` the budget-alert listener below is keyed to, and the
+/// recurring-rule catch-up that posts rent/salary rows.
 /// A backgrounded Android process routinely outlives a month boundary, so
 /// "it's fixed by a cold start" was not a real backstop.
 ///
