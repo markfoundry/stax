@@ -16,9 +16,11 @@ import '../../theme/motion.dart';
 import '../../theme/type.dart';
 import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
+import '../../utils/spoken_amount.dart';
 import '../../widgets/budget_ring.dart';
 import '../../widgets/pressable_scale.dart';
 import '../../widgets/progress_bar.dart';
+import 'suggest_budgets_sheet.dart';
 
 /// Budgets: an overall indigo ring (spent vs the overall monthly budget),
 /// per-category bars in category colors (shifting amber >=80% used, red
@@ -64,6 +66,9 @@ class BudgetsScreen extends ConsumerWidget {
     );
   }
 }
+
+/// "Suggest budgets" shows while there are fewer category budgets than this.
+const _suggestBelow = 3;
 
 class _BudgetsBody extends StatelessWidget {
   final MonthKey month;
@@ -131,20 +136,27 @@ class _BudgetsBody extends StatelessWidget {
         const _SectionHeader(title: 'By category'),
         if (perCategory.isEmpty)
           _Card(
-            child: SizedBox(
-              height: 56,
-              child: Center(
-                child: Text(
-                  'No category budgets yet',
-                  style: TextStyle(
-                    color: colors.ink3,
-                    fontWeight: FontWeight.w600,
+            child: Column(
+              children: [
+                SizedBox(
+                  height: 48,
+                  child: Center(
+                    child: Text(
+                      'No category budgets yet',
+                      style: TextStyle(
+                        color: colors.ink3,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                _SuggestBudgetsTile(
+                  onTap: () => showSuggestBudgetsSheet(context, month: month),
+                ),
+              ],
             ),
           )
-        else
+        else ...[
           _Card(
             child: Column(
               children: [
@@ -167,6 +179,14 @@ class _BudgetsBody extends StatelessWidget {
               ],
             ),
           ),
+          // A budget or two leaves the screen mostly empty: offer the rest.
+          if (perCategory.length < _suggestBelow) ...[
+            const SizedBox(height: 10),
+            _SuggestBudgetsTile(
+              onTap: () => showSuggestBudgetsSheet(context, month: month),
+            ),
+          ],
+        ],
         const SizedBox(height: 12),
         _AddBudgetButton(
           enabled: canAddMore,
@@ -232,12 +252,16 @@ class _OverallBudgetCard extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(20),
+          // With a budget set, the labelled Edit button is the control for
+          // assistive tech; tapping the card is a bonus for everyone else.
+          excludeFromSemantics: hasBudget,
           child: _Card(
             child: hasBudget
                 ? _OverallBudgetContent(
                     month: month,
                     overall: overall!,
                     currency: currency,
+                    onEdit: onTap,
                   )
                 : const _NoOverallBudget(),
           ),
@@ -306,11 +330,13 @@ class _OverallBudgetContent extends StatelessWidget {
   final MonthKey month;
   final BudgetVsSpent overall;
   final Currency currency;
+  final VoidCallback onEdit;
 
   const _OverallBudgetContent({
     required this.month,
     required this.overall,
     required this.currency,
+    required this.onEdit,
   });
 
   @override
@@ -347,9 +373,19 @@ class _OverallBudgetContent extends StatelessWidget {
           );
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Icon(Icons.edit_outlined, size: 15, color: colors.ink3),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Overall budget',
+                style: AppType.caption.copyWith(color: colors.ink3),
+              ),
+            ),
+            _EditButton(onTap: onEdit),
+          ],
+        ),
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -433,6 +469,122 @@ class _OverallBudgetContent extends StatelessWidget {
   }
 }
 
+/// The overall budget's "Edit" control: icon plus word, in a 48dp target.
+class _EditButton extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _EditButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      container: true,
+      button: true,
+      label: 'Edit overall budget',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          key: const ValueKey('budgets-overall-edit-btn'),
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.edit_outlined, size: 16, color: colors.brand),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Edit',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: colors.brand,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The way into the Suggest budgets sheet, shown while the screen is sparse.
+class _SuggestBudgetsTile extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _SuggestBudgetsTile({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      container: true,
+      button: true,
+      label: 'Suggest budgets from your last 3 full months',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: PressableScale(
+        child: Material(
+          color: colors.card2,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            key: const ValueKey('budgets-suggest-btn'),
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(
+                  children: [
+                    Icon(Icons.auto_awesome, size: 20, color: colors.brand),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Suggest budgets',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: colors.ink,
+                            ),
+                          ),
+                          Text(
+                            'Based on your last 3 full months',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: colors.ink3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right, color: colors.ink3),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A state is always an icon plus words, never color alone.
 class _StateLine extends StatelessWidget {
   final IconData icon;
@@ -509,65 +661,78 @@ class _CategoryBudgetRow extends StatelessWidget {
             colors.ink3,
           );
 
-    return PressableScale(
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          onTap: onTap,
+    return Semantics(
+      container: true,
+      button: true,
+      label:
+          '$name budget, ${spokenAmount(budget.spentPaise, currency: currency)} '
+          'spent of ${spokenAmount(budget.budgetedPaise, currency: currency)}',
+      hint: 'Edit budget',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: PressableScale(
+        child: Material(
+          color: Colors.transparent,
           borderRadius: BorderRadius.circular(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 9,
-                    height: 9,
-                    decoration: BoxDecoration(
-                      color: visual.color,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      name,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: colors.ink,
+          child: InkWell(
+            key: ValueKey('budgets-category-row-${budget.categoryId}'),
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(
+                        color: visual.color,
+                        shape: BoxShape.circle,
                       ),
                     ),
-                  ),
-                  Text(
-                    '${formatRupees(budget.spentPaise, currency: currency)} / '
-                    '${formatRupees(budget.budgetedPaise, currency: currency)}',
-                    style: tabularFigures(
-                      TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: figColor,
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        name,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: colors.ink,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              ProgressBar(
-                fraction: fraction,
-                color: barColor,
-                trackColor: colors.card2,
-              ),
-              const SizedBox(height: 6),
-              noteIcon == null
-                  ? Text(
-                      note,
-                      style: AppType.caption.copyWith(color: noteColor),
-                    )
-                  : _StateLine(icon: noteIcon, text: note, color: noteColor),
-            ],
+                    Text(
+                      '${formatRupees(budget.spentPaise, currency: currency)} / '
+                      '${formatRupees(budget.budgetedPaise, currency: currency)}',
+                      style: tabularFigures(
+                        TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: figColor,
+                        ),
+                      ),
+                    ),
+                    // Says the row opens something.
+                    Icon(Icons.chevron_right, size: 20, color: colors.ink3),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ProgressBar(
+                  fraction: fraction,
+                  color: barColor,
+                  trackColor: colors.card2,
+                ),
+                const SizedBox(height: 6),
+                noteIcon == null
+                    ? Text(
+                        note,
+                        style: AppType.caption.copyWith(color: noteColor),
+                      )
+                    : _StateLine(icon: noteIcon, text: note, color: noteColor),
+              ],
+            ),
           ),
         ),
       ),
