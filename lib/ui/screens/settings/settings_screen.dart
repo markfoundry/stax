@@ -6,13 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../data/local/app_database.dart';
-import '../../../services/backup_service.dart';
 import '../../../services/csv_export_service.dart';
 import '../../../services/csv_import_service.dart';
 import '../../../state/capture_providers.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
+import '../../../utils/app_info.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/type.dart';
 import '../../widgets/confirm_dialog.dart';
@@ -20,6 +20,7 @@ import '../../widgets/currency_picker_sheet.dart';
 import '../../widgets/pressable_scale.dart';
 import '../profile/profile_screen.dart';
 import 'auto_capture_screen.dart';
+import 'backup_flow.dart';
 import 'categories_screen.dart';
 import 'monthly_report_sheet.dart';
 import 'recurring_entries_screen.dart';
@@ -582,9 +583,6 @@ class _SettingsSwitchTile extends StatelessWidget {
   }
 }
 
-// Hardcoded to match pubspec.yaml's version: field - bump both together.
-const _appVersion = '1.2.0';
-
 Future<void> _openCreatorProfile() => launchUrl(
   Uri.parse('https://github.com/Priyans-hu'),
   mode: LaunchMode.externalApplication,
@@ -618,7 +616,7 @@ class _PrivacyFooter extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Stax v$_appVersion · created by ', style: mutedStyle),
+            Text('Stax v$kAppVersion · created by ', style: mutedStyle),
             GestureDetector(
               onTap: _openCreatorProfile,
               child: Text(
@@ -677,12 +675,14 @@ void _showBackupSheet(BuildContext context, WidgetRef ref) {
     builder: (sheetContext) {
       final colors = sheetContext.colors;
       Widget tile(
+        Key key,
         IconData icon,
         String label,
         String subtitle,
         VoidCallback onTap,
       ) {
         return ListTile(
+          key: key,
           leading: Icon(icon, color: colors.ink2),
           title: Text(label),
           subtitle: Text(subtitle),
@@ -711,16 +711,41 @@ void _showBackupSheet(BuildContext context, WidgetRef ref) {
                 ),
               ),
             ),
-            tile(
-              Icons.save_alt_rounded,
-              'Back up now',
-              'Save a full JSON snapshot',
-              () => _backupJson(context, ref),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'A backup holds your transactions, budgets, goals, '
+                  'categories, tags, recurring rules and settings. SMS text '
+                  'is never included.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: colors.ink3,
+                  ),
+                ),
+              ),
             ),
             tile(
+              const ValueKey('backup-sheet-backup-now'),
+              Icons.save_alt_rounded,
+              'Back up now',
+              'Share a full copy of your data as a JSON file',
+              () => runBackupNow(context, ref),
+            ),
+            tile(
+              const ValueKey('backup-sheet-restore-backup'),
+              Icons.settings_backup_restore_rounded,
+              'Restore from backup',
+              'Replaces everything on this phone with a backup file',
+              () => runRestoreFromBackup(context, ref),
+            ),
+            tile(
+              const ValueKey('backup-sheet-restore-csv'),
               Icons.file_upload_outlined,
               'Restore from CSV',
-              'Import transactions from a CSV file',
+              'Adds transactions from a CSV file and keeps what you have',
               () => _importCsv(context, ref),
             ),
           ],
@@ -728,20 +753,6 @@ void _showBackupSheet(BuildContext context, WidgetRef ref) {
       );
     },
   );
-}
-
-Future<void> _backupJson(BuildContext context, WidgetRef ref) async {
-  try {
-    await const BackupService().shareBackup(
-      transactionRepository: ref.read(transactionRepositoryProvider),
-      categoryRepository: ref.read(categoryRepositoryProvider),
-      accountRepository: ref.read(accountRepositoryProvider),
-      budgetRepository: ref.read(budgetRepositoryProvider),
-      recurringRuleRepository: ref.read(recurringRuleRepositoryProvider),
-    );
-  } catch (e) {
-    if (context.mounted) _toast(context, 'Backup failed: $e');
-  }
 }
 
 /// Picks a .csv, imports it, then shows a summary dialog - the picker

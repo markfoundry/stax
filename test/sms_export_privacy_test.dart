@@ -55,13 +55,8 @@ void main() {
   });
   tearDown(() => db.close());
 
-  Future<String> backupJson() => const BackupService().buildBackupJson(
-    transactionRepository: db.transactionRepository,
-    categoryRepository: db.categoryRepository,
-    accountRepository: db.accountRepository,
-    budgetRepository: db.budgetRepository,
-    recurringRuleRepository: db.recurringRuleRepository,
-  );
+  Future<String> backupJson() =>
+      const BackupService().buildBackupJson(database: db);
 
   Future<String> csv() => const CsvExportService().buildCsv(
     transactionRepository: db.transactionRepository,
