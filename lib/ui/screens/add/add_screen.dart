@@ -14,6 +14,7 @@ import '../../../state/capture_providers.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
+import '../../../utils/clock.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 import '../../theme/type.dart';
@@ -25,6 +26,7 @@ import '../../widgets/pressable_scale.dart';
 import '../settings/tags_screen.dart';
 import 'amount_pad.dart';
 import 'category_chip_row.dart';
+import 'date_time_chips.dart';
 import 'payee_suggestion_strip.dart';
 
 /// Full-screen "New entry" / "Edit" route (pushed from the bottom nav's Add
@@ -97,7 +99,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   TransactionType _type = TransactionType.expense;
   int? _selectedCategoryId;
   int? _selectedAccountId;
-  DateTime _occurredAt = DateTime.now();
+  DateTime _occurredAt = appNow();
   bool _saving = false;
   // Plain flag, set before the confirm dialog's await: two taps in one frame
   // would otherwise open two dialogs, and a double confirm pops twice.
@@ -280,26 +282,64 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     });
   }
 
-  Future<void> _pickDateTime() async {
+  /// Today or Yesterday: that calendar day, at the time of day it is now.
+  /// A chip that is already selected leaves the entry as it is, so a time set
+  /// by hand is not thrown away by tapping the day it is already on.
+  void _setDay(DateTime day) {
+    if (isSameCalendarDay(_occurredAt, day)) return;
+    final now = appNow();
+    setState(() {
+      _occurredAt = DateTime(
+        day.year,
+        day.month,
+        day.day,
+        now.hour,
+        now.minute,
+      );
+    });
+  }
+
+  /// Opens the date picker only; the time of day stays as it is.
+  Future<void> _pickDate() async {
+    final first = DateTime(2020);
+    final last = appNow().add(const Duration(days: 1));
+    final initial = _occurredAt.isBefore(first)
+        ? first
+        : _occurredAt.isAfter(last)
+        ? last
+        : _occurredAt;
     final date = await showDatePicker(
       context: context,
-      initialDate: _occurredAt,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(const Duration(days: 1)),
+      initialDate: initial,
+      firstDate: first,
+      lastDate: last,
     );
     if (date == null || !mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(_occurredAt),
-    );
-    if (!mounted) return;
     setState(() {
       _occurredAt = DateTime(
         date.year,
         date.month,
         date.day,
-        time?.hour ?? _occurredAt.hour,
-        time?.minute ?? _occurredAt.minute,
+        _occurredAt.hour,
+        _occurredAt.minute,
+      );
+    });
+  }
+
+  /// Opens the time picker only; the date stays as it is.
+  Future<void> _pickTime() async {
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_occurredAt),
+    );
+    if (time == null || !mounted) return;
+    setState(() {
+      _occurredAt = DateTime(
+        _occurredAt.year,
+        _occurredAt.month,
+        _occurredAt.day,
+        time.hour,
+        time.minute,
       );
     });
   }
@@ -471,7 +511,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       _payeeController.clear();
       _noteController.clear();
       setState(() {
-        _occurredAt = DateTime.now();
+        _occurredAt = appNow();
         // Don't let a scan/share-originated entry's source/receipt leak
         // into the next, unrelated entry typed right after it.
         _source = TransactionSource.manual;
@@ -685,12 +725,12 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                     hint: 'Add a name or place',
                   ),
                   Divider(height: 1, color: colors.line2),
-                  _SettingsRow(
-                    icon: Icons.calendar_today_outlined,
-                    label: 'Date & time',
-                    value:
-                        '${formatDayLabel(_occurredAt)}, ${formatTimeOfDay(_occurredAt)}',
-                    onTap: _pickDateTime,
+                  _DateRow(
+                    value: _occurredAt,
+                    onToday: () => _setDay(appNow()),
+                    onYesterday: () => _setDay(dayBefore(appNow())),
+                    onPickDate: _pickDate,
+                    onPickTime: _pickTime,
                   ),
                   Divider(height: 1, color: colors.line2),
                   accountsAsync.when(
@@ -1092,6 +1132,64 @@ class _AmountCaption extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: style,
         ),
+      ),
+    );
+  }
+}
+
+/// The card's first row: the calendar glyph the other rows have, then the
+/// date and time chips.
+class _DateRow extends StatelessWidget {
+  final DateTime value;
+  final VoidCallback onToday;
+  final VoidCallback onYesterday;
+  final VoidCallback onPickDate;
+  final VoidCallback onPickTime;
+
+  const _DateRow({
+    required this.value,
+    required this.onToday,
+    required this.onYesterday,
+    required this.onPickDate,
+    required this.onPickTime,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 9),
+            child: Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: colors.card2,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(
+                Icons.calendar_today_outlined,
+                size: 16,
+                color: colors.ink2,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: DateTimeChips(
+              value: value,
+              now: appNow(),
+              onToday: onToday,
+              onYesterday: onYesterday,
+              onPickDate: onPickDate,
+              onPickTime: onPickTime,
+            ),
+          ),
+        ],
       ),
     );
   }
