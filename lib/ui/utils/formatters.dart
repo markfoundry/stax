@@ -51,7 +51,15 @@ String monthShortName(int month) => _monthsShort[month - 1];
 /// indistinguishable from a genuine credit. Nothing prevents a negative
 /// reaching here (an over-withdrawal from a savings goal, a bad import), so
 /// the display has to show it rather than hide it.
+/// A non-zero amount under one whole unit keeps its decimals ("₹0.05",
+/// "−₹0.50") instead of rounding to "₹0" - or up to "₹1" - while still
+/// counting in full toward totals. Everything from one unit up is unchanged.
 String formatRupees(int minorUnits, {Currency currency = defaultCurrency}) {
+  if (minorUnits != 0 && minorUnits.abs() < 100) {
+    final sign = minorUnits < 0 ? '−' : ''; // U+2212 minus sign.
+    final fraction = minorUnits.abs().toString().padLeft(2, '0');
+    return '$sign${currency.symbol}0.$fraction';
+  }
   final rounded = (minorUnits / 100).round();
   final units = rounded.abs();
   final grouped = switch (currency.grouping) {

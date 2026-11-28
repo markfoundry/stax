@@ -109,4 +109,43 @@ void main() {
       expect(formatSignedRupees(48000, isIncome: true), '+₹480');
     });
   });
+
+  group('amounts under one whole unit keep their decimals', () {
+    test('1 to 99 paise never read as zero or round up', () {
+      expect(formatRupees(1), '₹0.01');
+      expect(formatRupees(5), '₹0.05');
+      expect(formatRupees(49), '₹0.49');
+      expect(formatRupees(50), '₹0.50');
+      expect(formatRupees(99), '₹0.99');
+    });
+
+    test('negatives keep the minus', () {
+      expect(formatRupees(-1), '−₹0.01');
+      expect(formatRupees(-50), '−₹0.50');
+      expect(formatRupees(-99), '−₹0.99');
+    });
+
+    test('zero stays "₹0" and 100 paise stays "₹1"', () {
+      expect(formatRupees(0), '₹0');
+      expect(formatRupees(100), '₹1');
+      expect(formatRupees(-100), '−₹1');
+    });
+
+    test('everything from one unit up is unchanged', () {
+      expect(formatRupees(101), '₹1');
+      expect(formatRupees(149), '₹1');
+      expect(formatRupees(150), '₹2');
+      expect(formatRupees(4999), '₹50');
+      expect(formatRupees(123456700), '₹12,34,567');
+    });
+
+    test('uses the active currency symbol', () {
+      expect(formatRupees(5, currency: _usd), '\$0.05');
+    });
+
+    test('formatSignedRupees follows', () {
+      expect(formatSignedRupees(5, isIncome: true), '+₹0.05');
+      expect(formatSignedRupees(50, isIncome: false), '−₹0.50');
+    });
+  });
 }
