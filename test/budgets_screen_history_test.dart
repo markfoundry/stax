@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/state/database_providers.dart';
+import 'package:stax/state/transaction_providers.dart';
 import 'package:stax/ui/screens/budgets/budgets_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 import 'package:stax/utils/clock.dart';
@@ -97,6 +98,22 @@ void main() {
       expect(past.single.budgetedPaise, 5000000, reason: 'month $m');
     }
     expect(await db.budgetRepository.budgetVsSpentForMonth(2026, 11), isEmpty);
+    await drain(tester);
+  });
+
+  testWidgets('"days to go" moves at midnight', (tester) async {
+    appNow = () => DateTime(2026, 11, 15, 23, 59, 59);
+    await pumpScreen(tester);
+    expect(find.textContaining('16 days to go'), findsOneWidget);
+
+    appNow = () => DateTime(2026, 11, 16);
+    ProviderScope.containerOf(
+      tester.element(find.byType(BudgetsScreen)),
+    ).read(todayProvider.notifier).syncToNow();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.textContaining('15 days to go'), findsOneWidget);
     await drain(tester);
   });
 }

@@ -33,6 +33,7 @@ class BudgetsScreen extends ConsumerWidget {
     final budgetsAsync = ref.watch(budgetVsSpentForMonthProvider(month));
     final categoriesAsync = ref.watch(categoriesProvider);
     final currency = ref.watch(activeCurrencyProvider);
+    ref.watch(todayProvider); // "days to go" moves at midnight
 
     final firstLoad =
         (budgetsAsync.isLoading && !budgetsAsync.hasValue) ||

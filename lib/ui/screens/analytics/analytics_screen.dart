@@ -399,6 +399,7 @@ class _StatTilesRow extends ConsumerWidget {
     final colors = context.colors;
     final currency = ref.watch(activeCurrencyProvider);
     final txAsync = ref.watch(transactionsForMonthProvider(month));
+    ref.watch(todayProvider); // the daily average moves at midnight
 
     return txAsync.when(
       loading: () => const SizedBox(

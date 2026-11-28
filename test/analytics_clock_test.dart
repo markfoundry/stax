@@ -148,4 +148,24 @@ void main() {
     expect(find.text('October 2026'), findsOneWidget);
     await drain(tester);
   });
+
+  testWidgets('the daily average moves at midnight without any data change', (
+    tester,
+  ) async {
+    appNow = () => DateTime(2026, 11, 10, 23, 59, 59);
+    await spend(100000, DateTime(2026, 11, 3));
+    await pump(tester);
+    expect(dailyAvg(10000), findsWidgets);
+
+    appNow = () => DateTime(2026, 11, 11);
+    ProviderScope.containerOf(
+      tester.element(find.byType(AnalyticsScreen)),
+    ).read(todayProvider.notifier).syncToNow();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // 1,000 over 11 days.
+    expect(dailyAvg(9091), findsWidgets);
+    await drain(tester);
+  });
 }
