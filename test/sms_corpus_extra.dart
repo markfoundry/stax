@@ -239,6 +239,16 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
     debit(450000, 'amazon', '4321'),
   ),
   (
+    'AD-HDFCBK',
+    'Rs 1,550.00 deducted from your A/c XX1234 on 08-11-26 towards LIC PREMIUM.',
+    debit(155000, 'lic premium', '1234'),
+  ),
+  (
+    'VM-AXISBK',
+    'Rs 499.00 charged to your Axis Bank Card XX8899 at NETFLIX on 08-11-26.',
+    debit(49900, 'netflix', '8899'),
+  ),
+  (
     'VM-AXISBK',
     'Flat Rs 500 off on your first order with Swiggy. Use code SAVE500. T&C apply.',
     null,

@@ -145,7 +145,7 @@ final _transfer = _ci(
 // "Transferred to your a/c" is money arriving; "transferred from a/c" is
 // money leaving. Plain "transferred to <name>" stays a debit.
 final _debit = _ci(
-  r'\b(debited|spent|paid|withdrawn|withdrawal|purchase|sent|dr|'
+  r'\b(debited|deducted|charged|spent|paid|withdrawn|withdrawal|purchase|sent|dr|'
   r'(?:was|has been) used (?:for|at)|'
   r'transferred to(?! (?:your|ur|my)\b)|'
   r'transferred from (?:(?:your|ur|my) )?(?:a/c|ac|acct|account))\b',
