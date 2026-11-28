@@ -143,6 +143,9 @@ final _credit = _ci(
   r'transferred to (?:your|ur|my) (?:a/c|ac|acct|account))\b',
 );
 final _refund = _ci(r'\b(refund(ed)?|reversal|reversed)\b');
+final _cardPaymentReceipt = _ci(
+  r'^(?!.*\b(?:refund(?:ed)?|reversal|reversed)\b).*\bpayment\b.{0,80}?\bcard\b',
+);
 
 final _amount = _ci(
   r'(?:\brs\.?|\binr|\u20b9|(?:debited|credited) by)\s*'
@@ -207,9 +210,14 @@ ParsedCapture? parseSms(RawSms sms) {
 
   final amountPaise = _extractAmount(body);
   if (amountPaise == null || amountPaise <= 0) return null;
-  final transfer = _transfer.hasMatch(body);
-  final type =
-      _extractType(body) ?? (transfer ? TransactionType.expense : null);
+  final detected = _extractType(body);
+  // A card bill payment seen from the card side ("payment received on your
+  // card") is money moving between your own accounts, never income.
+  final transfer =
+      _transfer.hasMatch(body) ||
+      (detected == TransactionType.income &&
+          _cardPaymentReceipt.hasMatch(body));
+  final type = detected ?? (transfer ? TransactionType.expense : null);
   if (type == null) return null;
 
   final merchantRaw = _extractMerchant(body, type);

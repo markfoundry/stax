@@ -35,6 +35,11 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
   ),
   (
     'VM-HDFCBK',
+    'Payment Alert: We have received payment of Rs. 15,000.00 on your HDFC Bank Credit Card ending 4321 on 08-NOV-2026. Thank you.',
+    transfer(1500000, _i, '4321'),
+  ),
+  (
+    'VM-HDFCBK',
     'Statement for your HDFC Bank Credit Card ending 4321 is generated. Total Amount Due Rs.12,345.00, Minimum Amount Due Rs.617.00. Pay by 28-11-26.',
     null,
   ),
@@ -57,6 +62,11 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
     'VM-SBIINB',
     'Rs.1,000.00 transferred from A/c XX4567 to ROHAN MEHTA on 08-11-26 via IMPS. Ref 600012340002',
     debit(100000, 'rohan mehta', '4567'),
+  ),
+  (
+    'VK-SBICRD',
+    'We have received payment of Rs 5,000.00 on your SBI Card ending 7788 on 08/11/26. Thank you for your payment.',
+    transfer(500000, _i, '7788'),
   ),
   (
     'VK-SBICRD',
