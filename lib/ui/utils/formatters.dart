@@ -111,6 +111,19 @@ String _trimTrailingZero(double value) {
   return fixed.endsWith('.0') ? fixed.substring(0, fixed.length - 2) : fixed;
 }
 
+/// Longest display name the name fields (onboarding, Profile) accept.
+const displayNameMaxLength = 30;
+
+/// The avatar letter for [name]: its first user-perceived character,
+/// upper-cased, or null when [name] is blank. Walks grapheme clusters, not
+/// UTF-16 code units, so an emoji or a letter with combining marks is never
+/// cut in half (`name[0]` turned "👩‍💻 Dev" into a lone surrogate).
+String? avatarInitial(String? name) {
+  final trimmed = name?.trim() ?? '';
+  if (trimmed.isEmpty) return null;
+  return trimmed.characters.first.toUpperCase();
+}
+
 /// Rounds [part] as a percentage of [whole], 0 if [whole] isn't positive
 /// rather than dividing by it - e.g. one category's share of this month's
 /// total spend, for the Home donut and the home-screen widgets' mini-cats.

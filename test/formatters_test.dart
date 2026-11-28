@@ -148,4 +148,28 @@ void main() {
       expect(formatSignedRupees(50, isIncome: false), '−₹0.50');
     });
   });
+
+  group('avatarInitial', () {
+    test('first letter, upper-cased', () {
+      expect(avatarInitial('priya'), 'P');
+      expect(avatarInitial('  aarav '), 'A');
+    });
+
+    test('blank or null has no initial', () {
+      expect(avatarInitial(null), isNull);
+      expect(avatarInitial(''), isNull);
+      expect(avatarInitial('   '), isNull);
+    });
+
+    test('an emoji is one initial, not half a surrogate pair', () {
+      expect(avatarInitial('😀 Aarav'), '😀');
+      expect(avatarInitial('👩‍💻 Dev'), '👩‍💻');
+      expect(avatarInitial('🇮🇳 India'), '🇮🇳');
+    });
+
+    test('a letter with a combining mark stays whole', () {
+      expect(avatarInitial('e\u0301lan'), 'E\u0301');
+      expect(avatarInitial('élan'), 'É');
+    });
+  });
 }
