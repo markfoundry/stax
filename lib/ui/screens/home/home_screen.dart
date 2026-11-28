@@ -20,6 +20,7 @@ import '../../widgets/category_stack.dart';
 import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/pressable_scale.dart';
+import 'subscription_suggestions_row.dart';
 import '../goals/goals_screen.dart';
 import '../pending/pending_screen.dart';
 import '../profile/profile_screen.dart';
@@ -66,6 +67,7 @@ class HomeScreen extends ConsumerWidget {
                     onSetBudget: onOpenBudgets,
                     settle: settle,
                   ),
+                  const SubscriptionSuggestionsRow(),
                   _SectionHeader(
                     title: 'Where it went',
                     action: 'Details',
