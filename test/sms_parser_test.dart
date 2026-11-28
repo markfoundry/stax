@@ -3,6 +3,7 @@ import 'package:stax/data/local/enums.dart';
 import 'package:stax/services/capture/sms_parser.dart';
 
 import 'sms_corpus.dart';
+import 'sms_corpus_extra.dart';
 
 final _received = DateTime(2026, 11, 8, 10, 30);
 
@@ -11,7 +12,10 @@ ParsedCapture? _parse(String sender, String body) =>
 
 void main() {
   group('corpus', () {
-    for (final (i, (sender, body, want)) in smsCorpus.indexed) {
+    for (final (i, (sender, body, want)) in [
+      ...smsCorpus,
+      ...smsCorpusExtra,
+    ].indexed) {
       test('#$i $sender ${want == null ? 'skipped' : 'parsed'}', () {
         final got = _parse(sender, body);
         if (want == null) {
@@ -23,7 +27,7 @@ void main() {
         expect(got.type, want.type, reason: body);
         expect(got.accountLast4, want.last4, reason: body);
         expect(got.looksLikeTransfer, want.transfer, reason: body);
-        if (!want.transfer) {
+        if (!want.transfer && want.merchant != anyMerchant) {
           expect(got.merchantKey, want.merchant, reason: body);
         }
       });

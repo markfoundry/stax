@@ -1,0 +1,171 @@
+// Second synthetic SMS set: awkward formats the first corpus does not cover
+// (balance before the amount, multi-line bodies, "transferred to your a/c",
+// card-payment receipts, autopay executions, security footers). Every name,
+// account digit and reference number is made up.
+import 'package:stax/data/local/enums.dart';
+
+import 'sms_corpus.dart';
+
+/// Merchant is not asserted (the text has no reliable counterparty).
+const anyMerchant = '\u0000any';
+
+const _e = TransactionType.expense;
+const _i = TransactionType.income;
+
+final List<(String, String, Expect?)> smsCorpusExtra = [
+  (
+    'AX-HDFCBK',
+    'Rs.1,23,456.78 debited from A/c **1234 on 08-11-26 to VPA builder.pay@okicici (UPI Ref No 600012340001).',
+    debit(12345678, 'builder.pay@okicici', '1234'),
+  ),
+  (
+    'AX-HDFCBK',
+    'Rs.10,000.00 withdrawn from ATM using HDFC Bank Card x4321 on 08-11-26 at ATM HDFC BLR 002. Avl Bal Rs.45,000.00',
+    debit(1000000, 'atm hdfc blr 002', '4321'),
+  ),
+  (
+    'VM-HDFCBK',
+    'Statement for your HDFC Bank Credit Card ending 4321 is generated. Total Amount Due Rs.12,345.00, Minimum Amount Due Rs.617.00. Pay by 28-11-26.',
+    null,
+  ),
+  (
+    'AX-HDFCBK',
+    'Rs.250.00 debited from A/c XX1234 on 08-11-26 to VPA shop@ybl. Rs.5.00 convenience fee also applied. Avl Bal Rs.9,000.00',
+    debit(25000, 'shop@ybl', '1234'),
+  ),
+  (
+    'VM-SBIINB',
+    'Dear Customer, A/c X4567 is debited by Rs.12,500.00 on 05Nov26 for EMI of Loan A/c 5566. Bal Rs.30,000',
+    debit(1250000, null, '4567'),
+  ),
+  (
+    'VK-SBICRD',
+    'Your SBI Card ending 7788 statement is generated. Total amount due Rs 8,450.00. Pay by 18/11/26.',
+    null,
+  ),
+  (
+    'AX-SBIINB',
+    'Your NACH debit of Rs 5,000 for loan EMI returned unpaid due to insufficient funds.',
+    null,
+  ),
+  (
+    'AX-ICICIB',
+    'Dear Customer, your ICICI Bank Account XX123 has been credited with INR 1,00,000.00 on 01-Nov-26. Info: NEFT-ACME CORP-SALARY. The Available Balance is INR 1,20,000.00.',
+    credit(10000000, 'salary', '123'),
+  ),
+  (
+    'VM-ICICIT',
+    'USD 12.00 spent using ICICI Bank Card XX5566 on 08-Nov-26 on NETFLIX (INR 1,000.00). Avl Limit: INR 40,000.00.',
+    debit(100000, 'netflix', '5566'),
+  ),
+  (
+    'AD-ICICIB',
+    'Dear Customer, Acct XX123 is credited with Rs 2,50,000.00 on 08-Nov-26 by RTGS from GLOBEX LOGISTICS. Avl Bal Rs 3,00,000.00',
+    credit(25000000, 'globex logistics', '123'),
+  ),
+  (
+    'AX-AXISBK',
+    'INR 500.00 debited from A/c no. XX5678 on 08-11-26 11:15:30. Info- UPI/P2M/600012340003/CAFE COFFEE DAY. Not you? SMS BLOCK UPI to 18001035577',
+    debit(50000, 'cafe coffee day', '5678'),
+  ),
+  (
+    'AX-AXISBK',
+    'INR 62,500.00 credited to A/c no. XX5678 on 01-11-26 by NEFT-GLOBEX PAYROLL. Avl Bal INR 70,000.00',
+    credit(6250000, anyMerchant, '5678'),
+  ),
+  (
+    'AD-KOTAKB',
+    'Dear Customer, Rs 2,000.00 credited to A/c XX3344 on 08-11-26 UPI Ref 600012340004. -Kotak',
+    credit(200000, null, '3344'),
+  ),
+  (
+    'VM-KOTAKB',
+    'Rs.7,500.00 paid via IMPS from Kotak Bank AC X3344 to LANDLORD S SHARMA on 08-11-26. Ref 600012340005',
+    debit(750000, 'landlord s sharma', '3344'),
+  ),
+  (
+    'AD-KOTAKB',
+    'Rs 499.00 will be debited from your Kotak A/c XX3344 on 10-11-26 towards HOTSTAR via UPI AutoPay.',
+    null,
+  ),
+  (
+    'VM-PNBSMS',
+    'A/c XX1414 debited INR 3,250.00 on 08-11-26 TRF TO BIGBAZAAR. Avl Bal INR 14,750.00 CR',
+    debit(325000, 'bigbazaar', '1414'),
+  ),
+  (
+    'AD-PNBSMS',
+    'Dear Customer, A/c XX1414 credited by Rs.4,000.00 on 08-11-26 by UPI from sneha.g@okaxis. Avl Bal Rs.9,000.00',
+    credit(400000, 'sneha.g@okaxis', '1414'),
+  ),
+  (
+    'VM-CANBNK',
+    'Your A/c XX3131 is credited with Rs.15,000.00 on 08-11-2026 by NEFT-ACME LTD. Available balance Rs.27,000.00 -Canara Bank',
+    credit(1500000, anyMerchant, '3131'),
+  ),
+  (
+    'AD-BOBTXN',
+    'Rs.1,200.00 Dr. from A/C XXXXXX2121 and Cr. to VPA dairy.shop@ybl (UPI Ref 600012340006) on 08-11-26-BOB',
+    debit(120000, 'dairy.shop@ybl', '2121'),
+  ),
+  (
+    'VM-BOBTXN',
+    'Rs.800.00 Cr. to A/C XXXXXX2121 on 08-11-26 from VPA anil.k@okhdfc (UPI Ref 600012340007)',
+    credit(80000, 'anil.k@okhdfc', '2121'),
+  ),
+  (
+    'VM-IDFCFB',
+    'Your A/C XXXXXXX7788 has been debited with INR 15,000.00 on 08/11/2026 towards CRED CLUB. UPI Ref 600012340008',
+    transfer(1500000, _e, '7788'),
+  ),
+  (
+    'AX-IDFCFB',
+    'INR 25,000.00 credited to your A/C XXXXXXX7788 on 08/11/2026 via IMPS from ROHAN MEHTA. New Bal: INR 35,000.00',
+    credit(2500000, 'rohan mehta', '7788'),
+  ),
+  (
+    'VM-YESBNK',
+    'Rs.1,000.00 debited from A/c XX2718 on 08-11-26 for ATM WDL at YES BANK ATM MG ROAD. Avl Bal Rs.4,000.00',
+    debit(100000, 'yes bank atm mg road', '2718'),
+  ),
+  (
+    'VM-FEDBNK',
+    'Rs 4,999 debited from A/c XX4455 on 08-11-26 at AMAZON PAY INDIA. Bal Rs 12,001 -Federal Bank',
+    debit(499900, 'amazon pay', '4455'),
+  ),
+  (
+    'VK-PAYTMB',
+    'Rs 1,500 sent from your Paytm Payments Bank a/c XX5511 to ramesh@paytm on 08-11-26. Bal: Rs 8,500',
+    debit(150000, 'ramesh@paytm', '5511'),
+  ),
+  (
+    'AX-PAYTMB',
+    'Rs 2,000 added to your Paytm Wallet. Updated balance Rs 2,880.',
+    null,
+  ),
+  (
+    'AD-GPAYIN',
+    'Rs 150.50 received from PRIYA SHAH on Google Pay. UPI Ref 600012340009',
+    credit(15050, 'priya shah', null),
+  ),
+  (
+    'VM-AXISBK',
+    'Flat Rs 500 off on your first order with Swiggy. Use code SAVE500. T&C apply.',
+    null,
+  ),
+  (
+    'AX-PAYTMB',
+    'Pay Rs 200 at partner stores and get Rs 50 cashback credited in 48 hours. Offer valid till 30 Nov',
+    null,
+  ),
+  (
+    'AD-HDFCBK',
+    'Your EMI of Rs 12,500 is due on 05-12-26. Please maintain sufficient balance in A/c XX1234.',
+    null,
+  ),
+  (
+    'AX-HDFCBK',
+    'A/c XX1234 mini statement: 05-11 Dr 250.00 06-11 Cr 1000.00 Bal 9,750.00',
+    null,
+  ),
+];
