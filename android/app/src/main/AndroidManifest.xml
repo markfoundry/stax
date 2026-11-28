@@ -42,6 +42,10 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Long-press the app icon: Add expense / Add income. -->
+            <meta-data
+              android:name="android.app.shortcuts"
+              android:resource="@xml/shortcuts" />
             <!-- Lets home_widget's HomeWidget.initiallyLaunchedFromHomeWidget()/
                  widgetClicked recognize a launch that came from tapping a
                  widget (see HomeWidgetLaunchIntent in the AppWidgetProviders

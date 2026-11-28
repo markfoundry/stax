@@ -16,6 +16,12 @@
     <string name="widget_quick_add_label">Stax – Quick add</string>
     <string name="widget_quick_add_description">Add an expense or income in one tap, or start from a favourite category.</string>
 
+    <!-- App-icon long-press shortcuts (res/xml/shortcuts.xml). -->
+    <string name="shortcut_expense_short">Add expense</string>
+    <string name="shortcut_expense_long">Add an expense</string>
+    <string name="shortcut_income_short">Add income</string>
+    <string name="shortcut_income_long">Add income</string>
+
     <!-- Shared static chrome (not pushed by HomeWidgetService - never
          changes, so there's nothing to sync). -->
     <!-- Quoted: Android trims unquoted leading/trailing spaces. -->
