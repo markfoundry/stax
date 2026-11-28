@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../utils/currency.dart';
+import '../utils/formatters.dart';
 import 'pressable_scale.dart';
 
 /// Cell fill for a spend [intensity] (0 = no spend that day, 1 = the
@@ -29,6 +31,10 @@ class CalendarHeatmap extends StatelessWidget {
   final List<int> dailySpendPaise;
   final ValueChanged<int> onDayTap;
 
+  /// Only used to word each cell's screen-reader label ("7 July, ₹480
+  /// spent"): colour alone carries the amount on screen.
+  final Currency currency;
+
   /// Overridable for tests; defaults to the real now.
   final DateTime? today;
 
@@ -38,6 +44,7 @@ class CalendarHeatmap extends StatelessWidget {
     required this.month,
     required this.dailySpendPaise,
     required this.onDayTap,
+    this.currency = defaultCurrency,
     this.today,
   });
 
@@ -81,6 +88,7 @@ class CalendarHeatmap extends StatelessWidget {
               intensity: intensity,
               isToday: isCurrentMonth && day == now.day,
               colors: colors,
+              semanticLabel: _dayLabel(day, spend),
               onTap: () => onDayTap(day),
             );
           },
@@ -88,6 +96,13 @@ class CalendarHeatmap extends StatelessWidget {
         _Legend(colors: colors),
       ],
     );
+  }
+
+  String _dayLabel(int day, int spendPaise) {
+    final date = '$day ${monthFullName(month)}';
+    return spendPaise > 0
+        ? '$date, ${formatRupees(spendPaise, currency: currency)} spent'
+        : '$date, no spending';
   }
 }
 
@@ -124,6 +139,7 @@ class _DayCell extends StatelessWidget {
   final double intensity;
   final bool isToday;
   final StaxColors colors;
+  final String semanticLabel;
   final VoidCallback onTap;
 
   const _DayCell({
@@ -131,6 +147,7 @@ class _DayCell extends StatelessWidget {
     required this.intensity,
     required this.isToday,
     required this.colors,
+    required this.semanticLabel,
     required this.onTap,
   });
 
@@ -141,28 +158,34 @@ class _DayCell extends StatelessWidget {
         ? Colors.white
         : colors.ink;
 
-    return PressableScale(
-      key: ValueKey('heatmap-day-$day'),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            decoration: BoxDecoration(
-              color: fill,
-              borderRadius: BorderRadius.circular(10),
-              border: isToday
-                  ? Border.all(color: colors.brand, width: 1.5)
-                  : null,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              '$day',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: onFill,
+    return Semantics(
+      button: true,
+      label: isToday ? '$semanticLabel, today' : semanticLabel,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: PressableScale(
+        key: ValueKey('heatmap-day-$day'),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              decoration: BoxDecoration(
+                color: fill,
+                borderRadius: BorderRadius.circular(10),
+                border: isToday
+                    ? Border.all(color: colors.brand, width: 1.5)
+                    : null,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                '$day',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: onFill,
+                ),
               ),
             ),
           ),
