@@ -8,6 +8,7 @@ import 'package:stax/utils/clock.dart';
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
 import '../utils/formatters.dart';
+import '../utils/spoken_amount.dart';
 
 /// The Insights monthly bar chart: one bar per month with its compact amount
 /// above it ("₹4.2k", "₹1.1L") on every bar, the current month marked "so far"
@@ -157,14 +158,9 @@ class _TrendBar extends StatelessWidget {
 
   /// "November, spent 10,998 rupees" ("November so far, ..." while partial).
   String get _spoken {
-    final amount = formatRupees(
-      month.totalPaise,
-      currency: currency,
-    ).replaceFirst(currency.symbol, '');
-    final unit = currency.code == 'INR' ? 'rupees' : currency.code;
     final verb = type == TransactionType.expense ? 'spent' : 'earned';
     return '${monthFullName(month.month)}${isPartial ? ' so far' : ''}, '
-        '$verb $amount $unit';
+        '$verb ${spokenAmount(month.totalPaise, currency: currency)}';
   }
 
   @override
