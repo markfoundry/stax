@@ -234,6 +234,9 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
     if (!mounted) return;
     ref.read(currentMonthProvider.notifier).syncToNow();
     ref.read(todayProvider.notifier).syncToNow();
+    // The widgets only change when the app pushes to them, and nothing about
+    // the data changes just because midnight passed: push on every clock move.
+    if (!kIsWeb) _syncWidgets();
     // Post rent/salary/subscription rows that came due while the process
     // was alive. Previously this only ran at cold start or on a visit to
     // Settings > Recurring entries, so a warm app silently under-reported.
@@ -252,6 +255,16 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
     );
   }
 
+  void _syncWidgets() {
+    unawaited(
+      const HomeWidgetService().sync(
+        transactionRepository: ref.read(transactionRepositoryProvider),
+        budgetRepository: ref.read(budgetRepositoryProvider),
+        currency: ref.read(activeCurrencyProvider),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // Watched, not read: this is what re-runs build() on a month rollover
@@ -259,15 +272,7 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
     // onto the new month.
     final currentMonth = ref.watch(currentMonthProvider);
 
-    void syncWidgets() {
-      unawaited(
-        const HomeWidgetService().sync(
-          transactionRepository: ref.read(transactionRepositoryProvider),
-          budgetRepository: ref.read(budgetRepositoryProvider),
-          currency: ref.read(activeCurrencyProvider),
-        ),
-      );
-    }
+    void syncWidgets() => _syncWidgets();
 
     // Keep the home-screen widgets in sync with every transaction/budget
     // change. budgetVsSpentForMonthProvider already re-fires on both (it
