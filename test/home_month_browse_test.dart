@@ -68,6 +68,7 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(1080, 9000),
     VoidCallback? onOpenBudgets,
+    double scale = 1,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 3.0;
@@ -78,6 +79,12 @@ void main() {
         overrides: [databaseProvider.overrideWithValue(db)],
         child: MaterialApp(
           theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
           home: HomeScreen(onOpenBudgets: onOpenBudgets),
         ),
       ),
@@ -283,6 +290,29 @@ void main() {
       expect(find.text('Spent in October'), findsNothing);
       await drain(tester);
     });
+  });
+
+  group('large text on a narrow phone', () {
+    for (final scale in [1.3, 2.0]) {
+      testWidgets('the switcher and hero fit at ${scale}x', (tester) async {
+        await budget(5000000, 2025, 9);
+        await tx(4120000, DateTime(2025, 9, 10));
+        await tx(1000000, DateTime(2026, 11, 3));
+        final c = await pumpHome(tester, scale: scale);
+        expect(tester.takeException(), isNull);
+
+        // A far-back month: the longest label plus the This month pill.
+        c.read(selectedMonthProvider.notifier).select((year: 2025, month: 9));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 2));
+
+        expect(find.text('September 2025'), findsOneWidget);
+        expect(find.byKey(thisMonth), findsOneWidget);
+        expect(find.text('Spent in September'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await drain(tester);
+      });
+    }
   });
 
   group('the header', () {

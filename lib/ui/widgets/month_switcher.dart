@@ -36,37 +36,36 @@ class MonthSwitcher extends ConsumerWidget {
       notifier.shift(delta);
     }
 
+    // A Wrap, not a Row: with large text the "This month" pill drops to its
+    // own line instead of squeezing the month name to nothing.
     return Padding(
       padding: padding,
-      child: Row(
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
         children: [
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _ChevronButton(
-                    key: const ValueKey('month-switcher-prev'),
-                    icon: Icons.chevron_left_rounded,
-                    label: 'Previous month',
-                    onPressed: canGoBack ? () => page(-1) : null,
-                  ),
-                  Flexible(
-                    child: _MonthLabel(
-                      text: label,
-                      onTap: () => showMonthSheet(context),
-                    ),
-                  ),
-                  _ChevronButton(
-                    key: const ValueKey('month-switcher-next'),
-                    icon: Icons.chevron_right_rounded,
-                    label: 'Next month',
-                    onPressed: isPast ? () => page(1) : null,
-                  ),
-                ],
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _ChevronButton(
+                key: const ValueKey('month-switcher-prev'),
+                icon: Icons.chevron_left_rounded,
+                label: 'Previous month',
+                onPressed: canGoBack ? () => page(-1) : null,
               ),
-            ),
+              Flexible(
+                child: _MonthLabel(
+                  text: label,
+                  onTap: () => showMonthSheet(context),
+                ),
+              ),
+              _ChevronButton(
+                key: const ValueKey('month-switcher-next'),
+                icon: Icons.chevron_right_rounded,
+                label: 'Next month',
+                onPressed: isPast ? () => page(1) : null,
+              ),
+            ],
           ),
           if (isPast) _ThisMonthButton(onPressed: notifier.jumpToCurrent),
         ],
