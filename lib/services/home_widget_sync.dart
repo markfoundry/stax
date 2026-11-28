@@ -28,14 +28,14 @@ Stream<void> widgetChangeSignals(AppDatabase db) => db
 /// follow-up instead.
 class HomeWidgetSyncScheduler {
   HomeWidgetSyncScheduler({
-    required Future<void> Function() sync,
+    required this.sync,
     Stream<void>? changes,
     this.debounce = const Duration(milliseconds: 400),
-  }) : _sync = sync {
+  }) {
     _subscription = changes?.listen((_) => poke());
   }
 
-  final Future<void> Function() _sync;
+  final Future<void> Function() sync;
   final Duration debounce;
 
   StreamSubscription<void>? _subscription;
@@ -63,7 +63,7 @@ class HomeWidgetSyncScheduler {
       do {
         _dirty = false;
         try {
-          await _sync();
+          await sync();
         } on Object catch (e) {
           debugPrint('HomeWidgetSyncScheduler: sync failed ($e)');
         }
