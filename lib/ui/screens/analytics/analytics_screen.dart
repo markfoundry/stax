@@ -8,6 +8,7 @@ import 'package:stax/data/local/models/query_results.dart';
 
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
+import '../../../utils/clock.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
 import '../../theme/type.dart';
@@ -398,6 +399,7 @@ class _StatTilesRow extends ConsumerWidget {
     final colors = context.colors;
     final currency = ref.watch(activeCurrencyProvider);
     final txAsync = ref.watch(transactionsForMonthProvider(month));
+    ref.watch(todayProvider); // the daily average moves at midnight
 
     return txAsync.when(
       loading: () => const SizedBox(
@@ -417,7 +419,7 @@ class _StatTilesRow extends ConsumerWidget {
         final matching = all.where((t) => t.type == type).toList();
         final total = matching.fold<int>(0, (sum, t) => sum + t.amountPaise);
 
-        final now = DateTime.now();
+        final now = appNow();
         final isCurrentMonth =
             month.year == now.year && month.month == now.month;
         final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
@@ -762,11 +764,15 @@ class _CalendarSection extends ConsumerStatefulWidget {
 }
 
 class _CalendarSectionState extends ConsumerState<_CalendarSection> {
-  late MonthKey _month = currentMonthKey();
+  /// Set once the user pages the calendar; until then it follows the
+  /// current month, rollovers included.
+  MonthKey? _picked;
+
+  MonthKey get _month => _picked ?? ref.read(selectedMonthProvider);
 
   void _shiftMonth(int delta) {
     final shifted = DateTime(_month.year, _month.month + delta);
-    setState(() => _month = (year: shifted.year, month: shifted.month));
+    setState(() => _picked = (year: shifted.year, month: shifted.month));
   }
 
   void _openDay(int day) {
@@ -782,6 +788,7 @@ class _CalendarSectionState extends ConsumerState<_CalendarSection> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    ref.watch(selectedMonthProvider);
     final dailyAsync = ref.watch(dailySpendForMonthProvider(_month));
     final now = currentMonthKey();
     // Spend data never exists for a month that hasn't happened yet.

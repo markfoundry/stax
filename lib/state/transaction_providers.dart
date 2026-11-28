@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/data/local/models/query_results.dart';
+import 'package:stax/utils/clock.dart';
 
 import 'database_providers.dart';
 
@@ -11,7 +12,7 @@ import 'database_providers.dart';
 typedef MonthKey = ({int year, int month});
 
 MonthKey currentMonthKey() {
-  final now = DateTime.now();
+  final now = appNow();
   return (year: now.year, month: now.month);
 }
 
@@ -40,6 +41,23 @@ class CurrentMonth extends Notifier<MonthKey> {
 final currentMonthProvider = NotifierProvider<CurrentMonth, MonthKey>(
   CurrentMonth.new,
 );
+
+/// Today's date at midnight, as a provider so "days left this month" moves
+/// at midnight instead of at the next unrelated rebuild. Like
+/// [CurrentMonth], [syncToNow] is what re-reads the clock.
+class Today extends Notifier<DateTime> {
+  @override
+  DateTime build() => _dateOnly(appNow());
+
+  void syncToNow() {
+    final today = _dateOnly(appNow());
+    if (today != state) state = today;
+  }
+
+  static DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+}
+
+final todayProvider = NotifierProvider<Today, DateTime>(Today.new);
 
 /// The month Home/Analytics/Budgets are currently looking at.
 ///

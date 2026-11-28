@@ -100,9 +100,10 @@ class CategoryRepository extends DatabaseAccessor<AppDatabase>
     final txCount = (await (select(
       transactions,
     )..where((t) => t.categoryId.equals(categoryId))).get()).length;
-    final budgetCount = (await (select(
-      budgets,
-    )..where((b) => b.categoryId.equals(categoryId))).get()).length;
+    final budgetCount = (await (select(budgets)..where(
+      (b) =>
+          b.categoryId.equals(categoryId) & b.amountPaise.isBiggerThanValue(0),
+    )).get()).length;
     final ruleCount = (await (select(
       recurringRules,
     )..where((r) => r.categoryId.equals(categoryId))).get()).length;
@@ -160,6 +161,12 @@ class CategoryRepository extends DatabaseAccessor<AppDatabase>
         );
       }
       if (usage.budgetCount > 0) {
+        // A zero-amount row only means "this budget ended here" (see
+        // BudgetRepository.removeForMonth). Moved onto [fallbackId] it would
+        // end that category's own budget instead, so it goes with [id].
+        await (delete(budgets)..where(
+          (b) => b.categoryId.equals(id) & b.amountPaise.equals(0),
+        )).go();
         final staleBudgets = await (select(
           budgets,
         )..where((b) => b.categoryId.equals(id))).get();

@@ -1,4 +1,3 @@
-import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +9,7 @@ import 'package:stax/utils/money_parse.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
+import '../../../utils/clock.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
 import '../../theme/motion.dart';
@@ -33,6 +33,7 @@ class BudgetsScreen extends ConsumerWidget {
     final budgetsAsync = ref.watch(budgetVsSpentForMonthProvider(month));
     final categoriesAsync = ref.watch(categoriesProvider);
     final currency = ref.watch(activeCurrencyProvider);
+    ref.watch(todayProvider); // "days to go" moves at midnight
 
     final firstLoad =
         (budgetsAsync.isLoading && !budgetsAsync.hasValue) ||
@@ -320,7 +321,7 @@ class _OverallBudgetContent extends StatelessWidget {
     final progress = (spent / budgetAmount).clamp(0.0, 1.0);
     final isOver = overall.isOverBudget;
 
-    final now = DateTime.now();
+    final now = appNow();
     final isCurrentMonth = month.year == now.year && month.month == now.month;
     final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
     final daysLeft = isCurrentMonth ? (daysInMonth - now.day + 1) : daysInMonth;
@@ -732,32 +733,16 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
 
     setState(() => _saving = true);
     try {
-      // Keyed on (category, viewed month) rather than on whether the sheet
-      // was opened in "edit" mode. Budgets carry forward, so the row being
-      // edited may belong to an earlier month - updating it in place would
-      // retroactively change what those months were measured against.
-      // Superseding it with a row for this month keeps that history intact,
-      // and looking the row up this way also prevents a second "overall"
-      // budget for the same month, which the unique key can't catch.
-      final existing = await repo.budgetForMonth(
+      // Keyed on (category, viewed month), not on the row being edited:
+      // budgets carry forward, so that row may belong to an earlier month
+      // and rewriting it would change what those months were measured
+      // against. See BudgetRepository.setForMonth.
+      await repo.setForMonth(
         categoryId: _categoryId,
         year: widget.month.year,
         month: widget.month.month,
+        amountPaise: amountPaise,
       );
-      if (existing != null) {
-        await repo.updateBudget(
-          existing.id,
-          BudgetsCompanion(amountPaise: Value(amountPaise)),
-        );
-      } else {
-        await repo.create(
-          BudgetsCompanion.insert(
-            categoryId: Value(_categoryId),
-            amountPaise: amountPaise,
-            periodStart: DateTime(widget.month.year, widget.month.month),
-          ),
-        );
-      }
     } catch (_) {
       if (mounted) _showMessage('Could not save that budget');
       return;
@@ -772,7 +757,13 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
     if (editing == null) return;
     setState(() => _saving = true);
     try {
-      await ref.read(budgetRepositoryProvider).deleteBudget(editing.budgetId);
+      await ref
+          .read(budgetRepositoryProvider)
+          .removeForMonth(
+            categoryId: editing.categoryId,
+            year: widget.month.year,
+            month: widget.month.month,
+          );
     } finally {
       if (mounted) setState(() => _saving = false);
     }

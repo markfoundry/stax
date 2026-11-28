@@ -20,6 +20,7 @@ import 'package:stax/ui/screens/onboarding/onboarding_screen.dart';
 import 'package:stax/ui/screens/shell/app_shell.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 import 'package:stax/ui/utils/currency.dart';
+import 'package:stax/utils/clock.dart';
 
 /// Shared with [ShareIntentService] so it can push a prefilled Add screen
 /// on a share intent without needing a BuildContext of its own.
@@ -111,16 +112,28 @@ Future<void> _initNotifications(AppDatabase db) async {
 
   await _checkBudgetsNow(db, notifications);
 
+  await _syncBillReminders(db, notifications);
+}
+
+/// Schedules every bill reminder, or clears them all when the switch is off.
+/// Shared by cold start and the settings listener in StaxApp.build, so
+/// flipping the switch or the lead time takes effect now, not at next launch.
+Future<void> _syncBillReminders(
+  AppDatabase db,
+  NotificationService notifications,
+) async {
   final settings = await db.settingsRepository.getSettings();
-  if (settings.billRemindersEnabled) {
-    final rules = await db.recurringRuleRepository.getAll();
-    await const BillReminderService().scheduleAll(
-      rules: rules,
-      leadDays: settings.billReminderLeadDays,
-      notifications: notifications,
-      currency: currencyForCode(settings.currencyCode),
-    );
+  if (!settings.billRemindersEnabled) {
+    await const BillReminderService().cancelAll(notifications);
+    return;
   }
+  final rules = await db.recurringRuleRepository.getAll();
+  await const BillReminderService().scheduleAll(
+    rules: rules,
+    leadDays: settings.billReminderLeadDays,
+    notifications: notifications,
+    currency: currencyForCode(settings.currencyCode),
+  );
 }
 
 /// Runs one budget-alert check straight off [db] - shared by the first pass
@@ -129,12 +142,13 @@ Future<void> _initNotifications(AppDatabase db) async {
 /// for beyond the transaction-change listener in StaxApp.build.
 Future<void> _checkBudgetsNow(
   AppDatabase db,
-  NotificationService notifications,
-) async {
+  NotificationService notifications, {
+  MonthKey? month,
+}) async {
   final settings = await db.settingsRepository.getSettings();
   if (!settings.budgetAlertsEnabled) return;
 
-  final month = currentMonthKey();
+  month ??= currentMonthKey();
   final budgets = await db.budgetRepository.budgetVsSpentForMonth(
     month.year,
     month.month,
@@ -203,7 +217,7 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
   /// shift doesn't land it an hour early or late.
   void _scheduleMidnightTick() {
     _midnightTimer?.cancel();
-    final now = DateTime.now();
+    final now = appNow();
     final nextMidnight = DateTime(now.year, now.month, now.day + 1);
     final untilMidnight =
         nextMidnight.difference(now) + const Duration(seconds: 1);
@@ -219,6 +233,10 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
   void _onClockMoved() {
     if (!mounted) return;
     ref.read(currentMonthProvider.notifier).syncToNow();
+    ref.read(todayProvider.notifier).syncToNow();
+    // The widgets only change when the app pushes to them, and nothing about
+    // the data changes just because midnight passed: push on every clock move.
+    if (!kIsWeb) _syncWidgets();
     // Post rent/salary/subscription rows that came due while the process
     // was alive. Previously this only ran at cold start or on a visit to
     // Settings > Recurring entries, so a warm app silently under-reported.
@@ -229,7 +247,21 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
     // just posted above, for one), so re-run the budget check on the real
     // current month rather than trusting the listener below.
     unawaited(
-      _checkBudgetsNow(ref.read(databaseProvider), const NotificationService()),
+      _checkBudgetsNow(
+        ref.read(databaseProvider),
+        const NotificationService(),
+        month: ref.read(currentMonthProvider),
+      ),
+    );
+  }
+
+  void _syncWidgets() {
+    unawaited(
+      const HomeWidgetService().sync(
+        transactionRepository: ref.read(transactionRepositoryProvider),
+        budgetRepository: ref.read(budgetRepositoryProvider),
+        currency: ref.read(activeCurrencyProvider),
+      ),
     );
   }
 
@@ -240,15 +272,7 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
     // onto the new month.
     final currentMonth = ref.watch(currentMonthProvider);
 
-    void syncWidgets() {
-      unawaited(
-        const HomeWidgetService().sync(
-          transactionRepository: ref.read(transactionRepositoryProvider),
-          budgetRepository: ref.read(budgetRepositoryProvider),
-          currency: ref.read(activeCurrencyProvider),
-        ),
-      );
-    }
+    void syncWidgets() => _syncWidgets();
 
     // Keep the home-screen widgets in sync with every transaction/budget
     // change. budgetVsSpentForMonthProvider already re-fires on both (it
@@ -312,6 +336,24 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
         ),
       );
     });
+
+    // The reminders switch and the lead time change no rule, so the listener
+    // above never sees them: without this, turning reminders off left every
+    // scheduled one pending and a new lead time applied only at next launch.
+    ref.listen(
+      settingsProvider.select(
+        (s) => (s.value?.billRemindersEnabled, s.value?.billReminderLeadDays),
+      ),
+      (prev, next) {
+        if (prev == next || next.$1 == null) return;
+        unawaited(
+          _syncBillReminders(
+            ref.read(databaseProvider),
+            const NotificationService(),
+          ),
+        );
+      },
+    );
 
     // Dark-first: themeModeProvider falls back to the theme main() read off
     // the settings row (dark on a fresh install) until settings load.

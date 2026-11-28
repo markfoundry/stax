@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/services/bill_reminder_service.dart';
+import 'package:stax/services/notification_ids.dart';
 
 import 'test_utils.dart';
 
@@ -43,7 +44,7 @@ void main() {
 
         expect(notifications.scheduled, hasLength(1));
         final call = notifications.scheduled.single;
-        expect(call.id, 20000 + 1); // BillReminderService's id offset
+        expect(call.id, billReminderNotificationId(1));
         expect(call.title, 'Rent is due tomorrow');
         expect(call.scheduledAt, nextRunAt.subtract(const Duration(days: 1)));
       },
@@ -66,7 +67,7 @@ void main() {
         );
 
         expect(notifications.scheduled, isEmpty);
-        expect(notifications.cancelled, contains(20000 + 2));
+        expect(notifications.cancelled, contains(billReminderNotificationId(2)));
       },
     );
 
@@ -85,7 +86,7 @@ void main() {
       );
 
       expect(notifications.scheduled, isEmpty);
-      expect(notifications.cancelled, contains(20000 + 3));
+      expect(notifications.cancelled, contains(billReminderNotificationId(3)));
     });
 
     test('skips a rule whose lead time has already passed', () async {
@@ -165,7 +166,7 @@ void main() {
           previousRuleIds: [7],
         );
 
-        expect(notifications.cancelled, [20000 + 7]);
+        expect(notifications.cancelled, [billReminderNotificationId(7)]);
       },
     );
 
@@ -184,7 +185,7 @@ void main() {
           notifications: notifications,
         );
 
-        expect(notifications.cancelled, [20000 + 8]);
+        expect(notifications.cancelled, [billReminderNotificationId(8)]);
         expect(notifications.scheduled, hasLength(1));
       },
     );

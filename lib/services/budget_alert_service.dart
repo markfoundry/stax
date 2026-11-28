@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/local/models/query_results.dart';
 import '../ui/utils/currency.dart';
 import '../ui/utils/formatters.dart';
+import 'notification_ids.dart';
 import 'notification_service.dart';
 
 /// How far into a budget a snapshot falls, ordered so a later tier always
@@ -49,10 +50,6 @@ class BudgetAlertService {
 
   static const _keyPrefix = 'budget_alert_tier_';
 
-  /// Notification ids are offset well clear of BillReminderService's range
-  /// (see its own `_idOffset`) so the two features can never collide.
-  static const _idOffset = 10000;
-
   /// Checks every budget-vs-spent row and notifies for whichever ones just
   /// crossed a new tier. Self-contained try/catch: shared_preferences and
   /// the notification plugin aren't wired up in every environment this can
@@ -97,7 +94,7 @@ class BudgetAlertService {
 
     final copy = _copyFor(budget, tier, currency);
     await notifications.showNow(
-      id: _idOffset + budget.budgetId,
+      id: budgetAlertNotificationId(budget.budgetId),
       title: copy.title,
       body: copy.body,
       channel: NotificationService.budgetChannel,

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stax/data/local/models/query_results.dart';
 import 'package:stax/services/budget_alert_service.dart';
+import 'package:stax/services/notification_ids.dart';
 import 'package:stax/ui/utils/currency.dart';
 
 import 'test_utils.dart';
@@ -201,10 +202,7 @@ void main() {
       );
 
       expect(notifications.shown, hasLength(1));
-      expect(
-        notifications.shown.single.id,
-        10000 + 10,
-      ); // BudgetAlertService's id offset
+      expect(notifications.shown.single.id, budgetAlertNotificationId(10));
       expect(notifications.shown.single.body, contains('Food'));
     });
 

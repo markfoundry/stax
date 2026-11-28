@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../app_database.dart';
+import '../../../utils/clock.dart';
 import '../enums.dart';
 import '../tables.dart';
 
@@ -23,9 +24,43 @@ class RecurringRuleRepository extends DatabaseAccessor<AppDatabase>
 
   Stream<List<RecurringRule>> watchAll() => select(recurringRules).watch();
 
-  Future<int> updateRecurringRule(int id, RecurringRulesCompanion entry) =>
-      (update(recurringRules)
-        ..where((r) => r.id.equals(id))).write(_withAnchorDay(entry));
+  /// Writes [entry]. Two things the schema alone can't express:
+  ///
+  /// - Saving a rule whose date didn't change (an amount or note edit)
+  ///   keeps its stored anchor. Re-deriving it from `nextRunAt` would turn a
+  ///   "31st" rule edited while it sits on Feb 28 into a "28th" rule for
+  ///   good.
+  /// - Switching a paused rule back on without moving its date skips past
+  ///   the paused stretch instead of back-posting one row per missed period
+  ///   at the next catch-up: a subscription paused for three months owes
+  ///   nothing for those months. A date the caller chose on purpose stands.
+  Future<int> updateRecurringRule(
+    int id,
+    RecurringRulesCompanion entry,
+  ) => transaction(() async {
+    final existing = await getById(id);
+    var next = entry;
+    final keepsDate =
+        existing != null &&
+        (!entry.nextRunAt.present ||
+            entry.nextRunAt.value == existing.nextRunAt);
+    if (keepsDate) {
+      final resumed =
+          entry.active.present && entry.active.value && !existing.active;
+      final resumeAt = resumed
+          ? _firstOccurrenceAfter(existing, appNow())
+          : null;
+      next = entry.copyWith(
+        nextRunAt: resumeAt == null ? null : Value(resumeAt),
+        anchorDay: entry.anchorDay.present
+            ? null
+            : Value(existing.anchorDay ?? existing.nextRunAt.day),
+      );
+    }
+    return (update(
+      recurringRules,
+    )..where((r) => r.id.equals(id))).write(_withAnchorDay(next));
+  });
 
   /// Derives [RecurringRules.anchorDay] from the companion's own
   /// `nextRunAt` whenever the caller sets a date but not an anchor - which
@@ -46,7 +81,7 @@ class RecurringRuleRepository extends DatabaseAccessor<AppDatabase>
 
   /// Active rules whose [RecurringRules.nextRunAt] has arrived.
   Future<List<RecurringRule>> dueRules({DateTime? asOf}) {
-    final now = asOf ?? DateTime.now();
+    final now = asOf ?? appNow();
     return (select(recurringRules)..where(
       (r) => r.active.equals(true) & r.nextRunAt.isSmallerOrEqualValue(now),
     )).get();
@@ -68,11 +103,17 @@ class RecurringRuleRepository extends DatabaseAccessor<AppDatabase>
   /// Called on app start and on resume/midnight (see `_StaxAppState`);
   /// this repository knows how to catch a rule up, not when to do so.
   Future<List<int>> generateDueTransactions({DateTime? asOf}) async {
-    final now = asOf ?? DateTime.now();
-    final due = await dueRules(asOf: now);
+    final now = asOf ?? appNow();
     final createdIds = <int>[];
 
     await transaction(() async {
+      // Read inside the transaction, not before it. Cold start, resume, the
+      // midnight tick and the Recurring screen can all call this within the
+      // same moment, and drift runs their transactions one after another: a
+      // list read up front would hand the second caller rules the first one
+      // had already posted and advanced, and every occurrence would land
+      // twice.
+      final due = await dueRules(asOf: now);
       for (final rule in due) {
         var runAt = rule.nextRunAt;
         var posted = 0;
@@ -127,6 +168,24 @@ class RecurringRuleRepository extends DatabaseAccessor<AppDatabase>
     });
 
     return createdIds;
+  }
+
+  /// The first occurrence of [rule] strictly after [now], walking its own
+  /// schedule so the anchor day survives. Null when the rule has no
+  /// occurrence left to skip (its date is already ahead of [now]).
+  DateTime? _firstOccurrenceAfter(RecurringRule rule, DateTime now) {
+    var runAt = rule.nextRunAt;
+    if (runAt.isAfter(now)) return null;
+    for (var i = 0; i < _maxCatchUpPerRule * 4 && !runAt.isAfter(now); i++) {
+      final next = _nextOccurrence(
+        runAt,
+        rule.frequency,
+        rule.interval,
+        anchorDay: rule.anchorDay,
+      );
+      runAt = next.isAfter(runAt) ? next : runAt.add(const Duration(days: 1));
+    }
+    return runAt;
   }
 
   /// Ceiling on how many occurrences one rule can post in a single

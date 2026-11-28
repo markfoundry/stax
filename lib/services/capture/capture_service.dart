@@ -101,6 +101,7 @@ class CaptureService {
     )..where((p) => p.fingerprint.equals(fingerprint))).getSingleOrNull();
     if (seen != null) return _Outcome.duplicate;
     final duplicateOf = await _possibleDuplicate(parsed);
+    final twin = await _hasInboxTwin(parsed);
     // Parsed fields only: the raw SMS text is never stored.
     final row = PendingCapturesCompanion.insert(
       fingerprint: fingerprint,
@@ -118,9 +119,11 @@ class CaptureService {
       possibleDuplicateOf: Value(duplicateOf),
     );
     final categoryId = rule?.categoryId;
-    final held = rule != null && rule.autoAdd
-        ? _heldReason(rule, sms, parsed)
-        : null;
+    final held =
+        (rule != null && rule.autoAdd
+            ? await _heldReason(rule, sms, parsed)
+            : null) ??
+        (twin ? _twinReason : null);
     if (!autoAdd ||
         rule == null ||
         !rule.autoAdd ||
@@ -157,7 +160,11 @@ class CaptureService {
   /// Sender IDs are spoofable, so a trusted merchant auto-adds only from
   /// the sender it was trusted on, with an operator route prefix (AX-, VM-)
   /// as real bank alerts carry, and at a familiar size.
-  String? _heldReason(MerchantRule rule, RawSms sms, ParsedCapture parsed) {
+  Future<String?> _heldReason(
+    MerchantRule rule,
+    RawSms sms,
+    ParsedCapture parsed,
+  ) async {
     if (rule.trustedSender != senderHeader(sms.sender) ||
         !_routedSender.hasMatch(sms.sender.trim())) {
       return 'New sender for this merchant';
@@ -165,8 +172,21 @@ class CaptureService {
     if (parsed.amountPaise > rule.maxConfirmedPaise * 10) {
       return 'Much larger than usual';
     }
+    // The rule was trusted on one direction: a refund or a friend paying
+    // back must not be filed under an expense-only category unseen.
+    final categoryId = rule.categoryId;
+    final category = categoryId == null
+        ? null
+        : await _db.categoryRepository.getById(categoryId);
+    if (category != null && !_fits(category.kind, parsed.type)) {
+      return 'Not the usual direction for this merchant';
+    }
     return null;
   }
+
+  bool _fits(CategoryKind kind, TransactionType type) =>
+      kind == CategoryKind.both ||
+      (kind == CategoryKind.expense) == (type == TransactionType.expense);
 
   /// Clears raw SMS text left by older builds, which stored it on Pending
   /// rows. Cheap: touches only rows that still have it, and wakes no
@@ -411,6 +431,32 @@ class CaptureService {
           updatedAt: Value(DateTime.now()),
         ),
       );
+
+  static const _twinWindow = Duration(minutes: 5);
+  static const _twinReason = 'Matches another alert here';
+
+  /// An inbox alert for the same amount and direction within minutes, on a
+  /// compatible account: the same payment reported by two senders (a bank
+  /// and a wallet) or by live capture and the inbox import. Flagged, never
+  /// dropped, since two real purchases can look alike.
+  Future<bool> _hasInboxTwin(ParsedCapture parsed) async {
+    final near =
+        await (_db.select(_db.pendingCaptures)..where(
+              (p) =>
+                  p.status.isInValues(_inbox) &
+                  p.amountPaise.equals(parsed.amountPaise) &
+                  p.type.equalsValue(parsed.type) &
+                  p.occurredAt.isBetweenValues(
+                    parsed.occurredAt.subtract(_twinWindow),
+                    parsed.occurredAt.add(_twinWindow),
+                  ),
+            ))
+            .get();
+    final last4 = parsed.accountLast4;
+    return near.any(
+      (p) => last4 == null || p.accountLast4 == null || p.accountLast4 == last4,
+    );
+  }
 
   /// An existing transaction with the same amount and type within a day.
   Future<int?> _possibleDuplicate(ParsedCapture parsed) async {
