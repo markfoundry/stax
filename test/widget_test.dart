@@ -48,9 +48,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    // No display name was set, so the header falls back to a generic
+    // No display name was set, so the header falls back to a time-of-day
     // greeting rather than any hardcoded name.
-    expect(find.text('Hi there'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp(r'^Good (morning|afternoon|evening)$')),
+      findsOneWidget,
+    );
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Activity'), findsOneWidget);
     expect(find.text('Add'), findsOneWidget);
