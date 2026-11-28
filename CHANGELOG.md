@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.3.1+5 - 2026-11-28
+
+A UX pass: faster adding, month browsing, clearer Home, a denser Activity list and a few
+accessibility fixes. No schema change.
+
+### Added
+- Add screen: an in-app amount pad with + − × ÷ and a live "= ₹165" preview (sums are exact to the
+  paise), and a Save key that is always on screen. The old number keyboard hid Save behind it.
+- Add screen: a new entry starts on the category of your latest entry, with one chip row (the
+  selected category first, then your frequent ones, then More). Payee suggestions fill the
+  category and account from that payee's last entry, unless you already picked them.
+- Add screen: Today, Yesterday and Pick date chips plus a time chip, in place of two dialogs.
+- Browse earlier months on Home, Budgets and Insights with the month switcher (back to your first
+  transaction). Past months show how they ended (Under by, Over by, On budget) and are read-only.
+  The home-screen widgets always show the current month.
+- Swipe-delete in Activity is immediate and shows Undo, which restores the entry with its tags.
+- Suggest budgets (Budgets): proposes per-category budgets from your last complete months.
+- Long-press the app icon for Add expense and Add income.
+
+### Changed
+- Activity: titled Activity, one compact card per day with the day's total, and the Spent and
+  Received summary says what it covers (All time, a date range, or the filters). Spent and
+  Received now follow the filters and search.
+- Insights: one top toggle, Spending | Income inside the chart card, a value on every bar, and
+  the running month marked "so far". The donut centre shows the full amount.
+- Home: the header scrolls away, a time-of-day greeting replaces "Hi there", the pace line reads
+  "On track" or "Over pace" with the amount per day, the back-up reminder sits below the main
+  number, an empty Savings goals block is one line, and Recent shows signed amounts.
+- Budgets: a labelled Edit button and tappable category rows.
+
+### Fixed
+- Undo on snackbars was dark green on dark grey and nearly unreadable.
+- The bottom tabs and Add button now announce as buttons, with the current tab selected.
+- Amounts above ₹999,999,999,999.99 are refused on Add instead of wrapping.
+
 ## 1.3.0+4 - 2026-11-28
 
 Backup restore, subscription suggestions, a Quick add widget, widget fixes for Samsung phones,
