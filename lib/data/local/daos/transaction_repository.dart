@@ -79,6 +79,19 @@ class TransactionRepository extends DatabaseAccessor<AppDatabase>
       ..orderBy([(t) => OrderingTerm.desc(t.occurredAt)])).watch();
   }
 
+  /// Expense rows that occurred on or after [since], oldest first. Read-only
+  /// input for subscription detection; every row here is already confirmed
+  /// (pending SMS captures live in their own table).
+  Stream<List<Transaction>> watchExpensesSince(DateTime since) {
+    return (select(transactions)
+      ..where(
+        (t) =>
+            t.type.equalsValue(TransactionType.expense) &
+            t.occurredAt.isBiggerOrEqualValue(since),
+      )
+      ..orderBy([(t) => OrderingTerm.asc(t.occurredAt)])).watch();
+  }
+
   /// Most recent transactions across all months, for a "recent activity"
   /// list on Home.
   Stream<List<Transaction>> recentTransactions(int limit) {
