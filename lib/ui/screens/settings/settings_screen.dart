@@ -13,6 +13,7 @@ import '../../../state/capture_providers.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
+import '../../../utils/app_info.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/type.dart';
 import '../../widgets/confirm_dialog.dart';
@@ -582,9 +583,6 @@ class _SettingsSwitchTile extends StatelessWidget {
   }
 }
 
-// Hardcoded to match pubspec.yaml's version: field - bump both together.
-const _appVersion = '1.2.0';
-
 Future<void> _openCreatorProfile() => launchUrl(
   Uri.parse('https://github.com/Priyans-hu'),
   mode: LaunchMode.externalApplication,
@@ -618,7 +616,7 @@ class _PrivacyFooter extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Stax v$_appVersion · created by ', style: mutedStyle),
+            Text('Stax v$kAppVersion · created by ', style: mutedStyle),
             GestureDetector(
               onTap: _openCreatorProfile,
               child: Text(
@@ -733,11 +731,7 @@ void _showBackupSheet(BuildContext context, WidgetRef ref) {
 Future<void> _backupJson(BuildContext context, WidgetRef ref) async {
   try {
     await const BackupService().shareBackup(
-      transactionRepository: ref.read(transactionRepositoryProvider),
-      categoryRepository: ref.read(categoryRepositoryProvider),
-      accountRepository: ref.read(accountRepositoryProvider),
-      budgetRepository: ref.read(budgetRepositoryProvider),
-      recurringRuleRepository: ref.read(recurringRuleRepositoryProvider),
+      database: ref.read(databaseProvider),
     );
   } catch (e) {
     if (context.mounted) _toast(context, 'Backup failed: $e');

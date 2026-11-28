@@ -1,124 +1,75 @@
 import 'dart:convert';
 
+import 'package:drift/drift.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../data/local/daos/account_repository.dart';
-import '../data/local/daos/budget_repository.dart';
-import '../data/local/daos/category_repository.dart';
-import '../data/local/daos/recurring_rule_repository.dart';
-import '../data/local/daos/transaction_repository.dart';
+import '../data/local/app_database.dart';
+import '../utils/app_info.dart';
+import 'backup/backup_format.dart';
 
-/// Builds and shares a full JSON snapshot of every table (categories,
-/// accounts, transactions, budgets, recurring rules). Backs Settings >
-/// Data > "Backup & restore" > "Back up now" - a wider safety net than the
-/// transactions-only CSV export, for reinstalling Stax itself rather than
-/// migrating into another app.
+/// Builds and shares a full JSON backup of everything the user owns, enough
+/// to rebuild the app on a fresh install (see [BackupData] for the format
+/// and `BackupRestoreService` for the way back in). Backs Settings >
+/// Backup & restore > "Back up now".
+///
+/// Raw SMS text never goes in: the capture queue (pending_captures) is left
+/// out entirely, and so are the SMS capture switch and import marker, which
+/// belong to the phone rather than to the data.
 class BackupService {
   const BackupService();
+
+  /// Reads every backed-up table, ordered by id so two backups of the same
+  /// data are identical. No file IO.
+  Future<BackupData> collect(AppDatabase db) async {
+    Future<List<D>> all<T extends Table, D>(
+      TableInfo<T, D> table,
+      Expression<Object> Function(T) orderBy,
+    ) => (db.select(
+      table,
+    )..orderBy([(t) => OrderingTerm.asc(orderBy(t))])).get();
+
+    final settings = await db.settingsRepository.getSettingsOrNull();
+    return BackupData(
+      version: backupVersion,
+      categories: await all(db.categories, (t) => t.id),
+      accounts: await all(db.accounts, (t) => t.id),
+      transactions: await all(db.transactions, (t) => t.id),
+      budgets: await all(db.budgets, (t) => t.id),
+      recurringRules: await all(db.recurringRules, (t) => t.id),
+      tags: await all(db.tags, (t) => t.id),
+      transactionTags:
+          await (db.select(db.transactionTags)..orderBy([
+                (t) => OrderingTerm.asc(t.transactionId),
+                (t) => OrderingTerm.asc(t.tagId),
+              ]))
+              .get(),
+      savingsGoals: await all(db.savingsGoals, (t) => t.id),
+      settings: settings == null ? null : BackupSettings.fromRow(settings),
+      merchantRules: await all(db.merchantRules, (t) => t.merchantKey),
+      captureAccountLinks: await all(db.captureAccountLinks, (t) => t.last4),
+    );
+  }
 
   /// Pure data assembly, no file IO - directly testable against an
   /// in-memory database.
   Future<Map<String, dynamic>> buildBackup({
-    required TransactionRepository transactionRepository,
-    required CategoryRepository categoryRepository,
-    required AccountRepository accountRepository,
-    required BudgetRepository budgetRepository,
-    required RecurringRuleRepository recurringRuleRepository,
+    required AppDatabase database,
+    DateTime? now,
   }) async {
-    final categories = await categoryRepository.getAll();
-    final accounts = await accountRepository.getAll();
-    final transactions = await transactionRepository.getAll();
-    final budgets = await budgetRepository.getAll();
-    final recurringRules = await recurringRuleRepository.getAll();
-
-    return {
-      'app': 'stax',
-      'version': 1,
-      'exportedAt': DateTime.now().toIso8601String(),
-      'categories': [
-        for (final c in categories)
-          {
-            'id': c.id,
-            'name': c.name,
-            'color': c.color,
-            'icon': c.icon,
-            'kind': c.kind.name,
-            'sortOrder': c.sortOrder,
-            'archived': c.archived,
-          },
-      ],
-      'accounts': [
-        for (final a in accounts)
-          {
-            'id': a.id,
-            'name': a.name,
-            'type': a.type,
-            'color': a.color,
-            'archived': a.archived,
-          },
-      ],
-      'transactions': [
-        for (final t in transactions)
-          {
-            'id': t.id,
-            'amountPaise': t.amountPaise,
-            'type': t.type.name,
-            'categoryId': t.categoryId,
-            'accountId': t.accountId,
-            'payee': t.payee,
-            'note': t.note,
-            'occurredAt': t.occurredAt.toIso8601String(),
-            'createdAt': t.createdAt.toIso8601String(),
-            'updatedAt': t.updatedAt.toIso8601String(),
-            'source': t.source.name,
-          },
-      ],
-      'budgets': [
-        for (final b in budgets)
-          {
-            'id': b.id,
-            'categoryId': b.categoryId,
-            'amountPaise': b.amountPaise,
-            'periodType': b.periodType.name,
-            'periodStart': b.periodStart.toIso8601String(),
-            'createdAt': b.createdAt.toIso8601String(),
-          },
-      ],
-      'recurringRules': [
-        for (final r in recurringRules)
-          {
-            'id': r.id,
-            'amountPaise': r.amountPaise,
-            'type': r.type.name,
-            'categoryId': r.categoryId,
-            'accountId': r.accountId,
-            'payee': r.payee,
-            'note': r.note,
-            'frequency': r.frequency.name,
-            'interval': r.interval,
-            'nextRunAt': r.nextRunAt.toIso8601String(),
-            'endAt': r.endAt?.toIso8601String(),
-            'active': r.active,
-          },
-      ],
-    };
+    final data = await collect(database);
+    return data.toJson(
+      appVersion: kAppVersion,
+      schemaVersion: database.schemaVersion,
+      exportedAt: now ?? DateTime.now(),
+    );
   }
 
   /// [buildBackup], pretty-printed to a JSON string.
   Future<String> buildBackupJson({
-    required TransactionRepository transactionRepository,
-    required CategoryRepository categoryRepository,
-    required AccountRepository accountRepository,
-    required BudgetRepository budgetRepository,
-    required RecurringRuleRepository recurringRuleRepository,
+    required AppDatabase database,
+    DateTime? now,
   }) async {
-    final backup = await buildBackup(
-      transactionRepository: transactionRepository,
-      categoryRepository: categoryRepository,
-      accountRepository: accountRepository,
-      budgetRepository: budgetRepository,
-      recurringRuleRepository: recurringRuleRepository,
-    );
+    final backup = await buildBackup(database: database, now: now);
     return const JsonEncoder.withIndent('  ').convert(backup);
   }
 
@@ -128,22 +79,13 @@ class BackupService {
   /// platform share_plus supports, web included, since there's no
   /// filesystem to stage a temp file on there. Platform-channel call - not
   /// unit-tested, exercised manually.
-  Future<void> shareBackup({
-    required TransactionRepository transactionRepository,
-    required CategoryRepository categoryRepository,
-    required AccountRepository accountRepository,
-    required BudgetRepository budgetRepository,
-    required RecurringRuleRepository recurringRuleRepository,
-  }) async {
-    final json = await buildBackupJson(
-      transactionRepository: transactionRepository,
-      categoryRepository: categoryRepository,
-      accountRepository: accountRepository,
-      budgetRepository: budgetRepository,
-      recurringRuleRepository: recurringRuleRepository,
-    );
+  ///
+  /// Returns false when the user closed the share sheet without picking a
+  /// destination, so the caller does not count that as a backup.
+  Future<bool> shareBackup({required AppDatabase database}) async {
+    final json = await buildBackupJson(database: database);
 
-    await SharePlus.instance.share(
+    final result = await SharePlus.instance.share(
       ShareParams(
         files: [
           XFile.fromData(
@@ -155,5 +97,6 @@ class BackupService {
         subject: 'Stax backup',
       ),
     );
+    return result.status != ShareResultStatus.dismissed;
   }
 }
