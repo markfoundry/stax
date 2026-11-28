@@ -67,6 +67,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   Future<void> _deleteTransaction(Transaction transaction) async {
     final repo = ref.read(transactionRepositoryProvider);
     final messenger = ScaffoldMessenger.of(context);
+    final screenReader = MediaQuery.accessibleNavigationOf(context);
     final category = ref
         .read(categoriesProvider)
         .value
@@ -105,8 +106,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             overflow: TextOverflow.ellipsis,
           ),
           duration: const Duration(seconds: 5),
-          // An action would otherwise keep the snackbar up until tapped.
-          persist: false,
+          // An action keeps a snackbar up until tapped by default. Sighted
+          // users get the 5s; a screen reader user, who needs longer to reach
+          // Undo, keeps it until they act.
+          persist: screenReader,
           action: SnackBarAction(
             label: 'Undo',
             onPressed: () => _undoDelete(messenger, repo, undoable),

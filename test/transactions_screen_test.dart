@@ -4,6 +4,7 @@
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -313,6 +314,78 @@ void main() {
     expect(find.text('Undo'), findsNothing);
     expect(await db.transactionRepository.getById(txId), isNull);
 
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('with a screen reader on, the Undo snackbar stays until acted '
+      'on', (tester) async {
+    db = openTestDatabase(seed: true);
+    final foodId = await foodCategoryId();
+    final txId = await addTx(foodId, 'Cafe');
+
+    tester.view.physicalSize = const Size(1080, 7200);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [databaseProvider.overrideWithValue(db)],
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(accessibleNavigation: true),
+            child: child!,
+          ),
+          home: const TransactionsScreen(),
+        ),
+      ),
+    );
+    await settle(tester);
+    await swipeDelete(tester, 'Cafe');
+
+    await tester.pump(const Duration(seconds: 30));
+    expect(find.text('Undo'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await settle(tester);
+    expect(await db.transactionRepository.getById(txId), isNotNull);
+
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('the row offers Delete as a screen reader action', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    db = openTestDatabase(seed: true);
+    final foodId = await foodCategoryId();
+    final txId = await addTx(foodId, 'Cafe');
+
+    await pumpTransactionsScreen(tester);
+
+    final row = find.byKey(ValueKey('txn-row-$txId'));
+    final data = tester.getSemantics(row).getSemanticsData();
+    final actions = data.customSemanticsActionIds!
+        .map(CustomSemanticsAction.getAction)
+        .map((a) => a!.label)
+        .toList();
+    expect(actions, ['Delete']);
+
+    final node = tester.getSemantics(row);
+    node.owner!.performAction(
+      node.id,
+      SemanticsAction.customAction,
+      CustomSemanticsAction.getIdentifier(
+        const CustomSemanticsAction(label: 'Delete'),
+      ),
+    );
+    await settle(tester);
+
+    expect(await db.transactionRepository.getById(txId), isNull);
+    expect(find.text('Cafe'), findsNothing);
+    expect(find.text('Undo'), findsOneWidget);
+
+    handle.dispose();
     await drainPendingTimers(tester);
   });
 
