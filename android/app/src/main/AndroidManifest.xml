@@ -141,6 +141,17 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/spend_trend_compact_widget_info"/>
         </receiver>
+        <receiver android:name=".QuickAddWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_quick_add_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quick_add_widget_info"/>
+        </receiver>
+
         <!-- SMS auto-capture: only the system (BROADCAST_SMS) can deliver here;
              inert until the opt-in flag is on. -->
         <receiver android:name=".sms.SmsCaptureReceiver"
