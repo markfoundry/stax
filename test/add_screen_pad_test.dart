@@ -223,6 +223,134 @@ void main() {
     });
   });
 
+  group('leaving the screen', () {
+    testWidgets(
+      'Back puts the pad away first, keeping the amount, then leaves',
+      (tester) async {
+        await pumpAdd(tester);
+        await press(tester, ['4', '8']);
+
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('New entry'), findsOneWidget);
+        expect(key('7'), findsNothing);
+        expect(find.text('Save expense'), findsOneWidget);
+        expect(amountText(tester), '48');
+
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text('New entry'), findsNothing);
+        expect(await db.transactionRepository.getAll(), isEmpty);
+
+        await drainPendingTimers(tester);
+      },
+    );
+
+    testWidgets('the pad comes back after Back when the amount is tapped', (
+      tester,
+    ) async {
+      await pumpAdd(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(key('7'), findsNothing);
+
+      await tester.tap(amountField());
+      await tester.pump();
+      expect(key('7'), findsOneWidget);
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('the close icon leaves at once, with the pad up', (
+      tester,
+    ) async {
+      await pumpAdd(tester);
+      expect(key('7'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('New entry'), findsNothing);
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('with the payee keyboard up, Back leaves in one press', (
+      tester,
+    ) async {
+      await pumpAdd(tester);
+      await tapScrolled(tester, payeeField());
+      expect(key('7'), findsNothing);
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('New entry'), findsNothing);
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('an edit has no pad up, so Back leaves in one press', (
+      tester,
+    ) async {
+      final food = (await db.categoryRepository.getAll()).first.id;
+      final id = await db.transactionRepository.create(
+        TransactionsCompanion.insert(
+          amountPaise: 48000,
+          type: TransactionType.expense,
+          categoryId: food,
+          occurredAt: DateTime(2026, 7, 1),
+        ),
+      );
+      await pumpAdd(
+        tester,
+        editing: (await db.transactionRepository.getById(id))!,
+      );
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Edit'), findsNothing);
+
+      await drainPendingTimers(tester);
+    });
+  });
+
+  group('the light theme', () {
+    testWidgets('lays out and works', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [databaseProvider.overrideWithValue(db)],
+          child: MaterialApp(theme: AppTheme.light, home: const AddScreen()),
+        ),
+      );
+      await tester.pump();
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(tester.takeException(), isNull);
+
+      await press(tester, ['1', '2', 'times', '3']);
+      expect(captionText(tester), '= ₹36');
+      await tester.tap(saveKey());
+      await settle(tester);
+      expect(
+        (await db.transactionRepository.getAll()).single.amountPaise,
+        3600,
+      );
+
+      await drainPendingTimers(tester);
+    });
+  });
+
   group('on a small phone with large text', () {
     for (final (name, width, height, scale) in [
       // The test font is as wide as it is tall, far wider than the real one,

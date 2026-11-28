@@ -595,9 +595,25 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     return trimmed.isEmpty ? null : trimmed;
   }
 
+  /// The close icon leaves at once (not while a save is running), with or
+  /// without the pad up; only the system Back is held back for the pad.
+  void _close() {
+    if (_saving) return;
+    Navigator.of(context).pop();
+  }
+
   @override
-  Widget build(BuildContext context) =>
-      PopScope(canPop: !_saving, child: _buildScaffold(context));
+  Widget build(BuildContext context) => PopScope(
+    // The pad stands in for the keyboard, so the first Back puts it away, as
+    // it would a system keyboard, and the next one leaves.
+    canPop: !_saving && !_amountMode,
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop || _saving || !_amountMode) return;
+      _amountFocus.unfocus();
+      setState(() => _amountMode = false);
+    },
+    child: _buildScaffold(context),
+  );
 
   Widget _buildScaffold(BuildContext context) {
     final colors = context.colors;
@@ -634,10 +650,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
+        leading: IconButton(icon: const Icon(Icons.close), onPressed: _close),
         title: Text(_isEditing ? 'Edit' : 'New entry'),
       ),
       body: SafeArea(
