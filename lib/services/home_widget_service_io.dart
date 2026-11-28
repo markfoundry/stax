@@ -26,6 +26,8 @@ String widgetMonthStamp(({int year, int month}) m) =>
 ///   and 2x2 ([BudgetCompactSquareWidgetProvider][kt-budget-sq])
 /// - "Spend trend" sparkline, 4x2 ([SpendTrendWidgetProvider][kt-trend]) and
 ///   2x2 ([SpendTrendCompactWidgetProvider][kt-trend-cmp])
+/// - "Quick add", 4x1 ([QuickAddWidgetProvider][kt-quick]): the most-used
+///   expense categories of the last 30 days as one-tap chips
 ///
 /// All currency/percent formatting happens here, reusing the exact same
 /// [formatRupees]/[formatRupeesCompact] the in-app screens use, so the
@@ -39,6 +41,7 @@ String widgetMonthStamp(({int year, int month}) m) =>
 /// [kt-budget-sq]: android/app/src/main/kotlin/in/stax/stax/BudgetCompactSquareWidgetProvider.kt
 /// [kt-trend]: android/app/src/main/kotlin/in/stax/stax/SpendTrendWidgetProvider.kt
 /// [kt-trend-cmp]: android/app/src/main/kotlin/in/stax/stax/SpendTrendCompactWidgetProvider.kt
+/// [kt-quick]: android/app/src/main/kotlin/in/stax/stax/QuickAddWidgetProvider.kt
 class HomeWidgetService {
   const HomeWidgetService();
 
@@ -50,6 +53,11 @@ class HomeWidgetService {
   static const _budgetCompactSquareProvider = 'BudgetCompactSquareWidgetProvider';
   static const _spendTrendProvider = 'SpendTrendWidgetProvider';
   static const _spendTrendCompactProvider = 'SpendTrendCompactWidgetProvider';
+  static const _quickAddProvider = 'QuickAddWidgetProvider';
+
+  /// The "Quick add" chips rank categories by how often they were used in
+  /// this many trailing days.
+  static const _quickAddDays = 30;
 
   static const _trendLineColor = Color(0xFF8983F2); // stax_data
   static const _spark4x2Size = Size(220, 54);
@@ -87,15 +95,19 @@ class HomeWidgetService {
     final month = currentMonthKey();
 
     // Independent reads (none depends on another's result) - run together
-    // rather than as three sequential round-trips to the local database.
+    // rather than as four sequential round-trips to the local database.
     final results = await Future.wait([
       transactionRepository.totalSpentForMonth(month.year, month.month),
       budgetRepository.budgetVsSpentForMonth(month.year, month.month),
       transactionRepository.spendByCategoryForMonth(month.year, month.month),
+      transactionRepository.mostUsedExpenseCategories(
+        since: DateTime.now().subtract(const Duration(days: _quickAddDays)),
+      ),
     ]);
     final spentPaise = results[0] as int;
     final budgets = results[1] as List<BudgetVsSpent>;
     final topCategories = (results[2] as List<CategorySpend>).take(3).toList();
+    final quickCategories = results[3] as List<CategoryUse>;
 
     BudgetVsSpent? overall;
     for (final b in budgets) {
@@ -172,6 +184,8 @@ class HomeWidgetService {
         ),
         HomeWidget.saveWidgetData<int>('category_count', topCategories.length),
         ..._categoryChipWrites(topCategories, spentPaise),
+        HomeWidget.saveWidgetData<int>('qa_count', quickCategories.length),
+        ..._quickAddWrites(quickCategories),
       ]);
 
       await Future.wait([
@@ -179,6 +193,7 @@ class HomeWidgetService {
         HomeWidget.updateWidget(androidName: _thisMonthCompactProvider),
         HomeWidget.updateWidget(androidName: _budgetCompactProvider),
         HomeWidget.updateWidget(androidName: _budgetCompactSquareProvider),
+        HomeWidget.updateWidget(androidName: _quickAddProvider),
       ]);
     } on Exception catch (e) {
       // Widgets are a best-effort surface fed from the main app; a
@@ -304,7 +319,7 @@ class HomeWidgetService {
         ),
         HomeWidget.saveWidgetData<String>(
           'category_${i + 1}_color',
-          cat != null ? _dotHex(cat) : '',
+          cat != null ? _dotHex(cat.categoryName, cat.categoryColor) : '',
         ),
         HomeWidget.saveWidgetData<String>(
           'category_${i + 1}_pct_text',
@@ -315,13 +330,30 @@ class HomeWidgetService {
     return writes;
   }
 
+  /// Builds the id/name/color writes for the Quick add chips, blanking any
+  /// slot past [categories] so the widget hides it (id 0 = none).
+  List<Future<bool?>> _quickAddWrites(List<CategoryUse> categories) {
+    final writes = <Future<bool?>>[];
+    for (var i = 0; i < 3; i++) {
+      final cat = i < categories.length ? categories[i] : null;
+      writes.addAll([
+        HomeWidget.saveWidgetData<int>('qa_cat_${i + 1}_id', cat?.categoryId ?? 0),
+        HomeWidget.saveWidgetData<String>(
+          'qa_cat_${i + 1}_name',
+          cat?.categoryName ?? '',
+        ),
+        HomeWidget.saveWidgetData<String>(
+          'qa_cat_${i + 1}_color',
+          cat != null ? _dotHex(cat.categoryName, cat.categoryColor) : '',
+        ),
+      ]);
+    }
+    return writes;
+  }
+
   /// Widgets are always dark-styled, so dots use the dark category palette
   /// (custom categories keep their stored hex).
-  static String _dotHex(CategorySpend cat) => colorToHex(
-    categoryVisualForNameAndColor(
-      cat.categoryName,
-      cat.categoryColor,
-      StaxColors.dark,
-    ).color,
+  static String _dotHex(String name, String storedColor) => colorToHex(
+    categoryVisualForNameAndColor(name, storedColor, StaxColors.dark).color,
   );
 }

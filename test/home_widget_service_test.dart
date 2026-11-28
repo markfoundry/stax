@@ -107,4 +107,58 @@ void main() {
 
     expect(pushed.containsKey('income_this_month_text'), isFalse);
   });
+
+  group('quick add chips', () {
+    Future<int> categoryId(String name) async => (await db.categoryRepository
+            .getAll())
+        .firstWhere((c) => c.name == name)
+        .id;
+
+    Future<void> log(String category, {int daysAgo = 0, int times = 1}) async {
+      final id = await categoryId(category);
+      for (var i = 0; i < times; i++) {
+        await db.transactionRepository.create(
+          TransactionsCompanion.insert(
+            amountPaise: 1000,
+            type: TransactionType.expense,
+            categoryId: id,
+            occurredAt: DateTime.now().subtract(Duration(days: daysAgo)),
+          ),
+        );
+      }
+    }
+
+    test('push id, name and color of the most-used categories, most first', () async {
+      await log('Transport', times: 3);
+      await log('Food & Dining', times: 2);
+
+      await sync();
+
+      expect(pushed['qa_count'], 2);
+      expect(pushed['qa_cat_1_name'], 'Transport');
+      expect(pushed['qa_cat_1_id'], await categoryId('Transport'));
+      expect(pushed['qa_cat_2_name'], 'Food & Dining');
+      expect(pushed['qa_cat_1_color'], matches(RegExp(r'^#[0-9A-Fa-f]{6,8}$')));
+    });
+
+    test('blank the unused slots so the widget hides them', () async {
+      await log('Transport');
+
+      await sync();
+
+      expect(pushed['qa_count'], 1);
+      expect(pushed['qa_cat_2_name'], '');
+      expect(pushed['qa_cat_2_id'], 0);
+      expect(pushed['qa_cat_3_color'], '');
+    });
+
+    test('ignore spend older than 30 days', () async {
+      await log('Transport', daysAgo: 45, times: 5);
+
+      await sync();
+
+      expect(pushed['qa_count'], 0);
+      expect(pushed['qa_cat_1_name'], '');
+    });
+  });
 }
