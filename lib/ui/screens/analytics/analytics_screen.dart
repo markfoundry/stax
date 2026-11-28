@@ -208,6 +208,7 @@ class _KindPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Semantics(
+      container: true,
       button: true,
       selected: selected,
       label: label,
@@ -260,6 +261,7 @@ class _Segment extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Semantics(
+      container: true,
       button: true,
       selected: selected,
       label: label,

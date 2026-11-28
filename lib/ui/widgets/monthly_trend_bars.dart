@@ -174,6 +174,7 @@ class _TrendBar extends StatelessWidget {
     // The whole column is the tap target (well over 48dp tall), not just the
     // bar, which can be a few dp for a quiet month.
     return Semantics(
+      container: true,
       button: true,
       selected: isSelected,
       label: _spoken,
