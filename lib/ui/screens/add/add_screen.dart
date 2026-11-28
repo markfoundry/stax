@@ -1238,12 +1238,16 @@ class _SettingsRow extends StatelessWidget {
                   ),
                 ),
               ),
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: colors.ink3,
+              Flexible(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: colors.ink3,
+                  ),
                 ),
               ),
               Icon(Icons.chevron_right, size: 16, color: colors.ink3),

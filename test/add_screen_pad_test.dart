@@ -10,6 +10,7 @@ import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/ui/screens/add/add_screen.dart';
+import 'package:stax/ui/screens/add/amount_pad.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 
 import 'test_utils.dart';
@@ -220,6 +221,61 @@ void main() {
 
       await drainPendingTimers(tester);
     });
+  });
+
+  group('on a small phone with large text', () {
+    for (final (name, width, height, scale) in [
+      // The test font is as wide as it is tall, far wider than the real one,
+      // so these sizes are roomier than a phone's worst case on purpose.
+      ('320x568 at 1x', 320.0, 568.0, 1.0),
+      ('360x640 at 1.15x', 360.0, 640.0, 1.15),
+    ]) {
+      testWidgets('$name: nothing overflows and Save stays reachable', (
+        tester,
+      ) async {
+        tester.view.physicalSize = Size(width * 3, height * 3);
+        tester.view.devicePixelRatio = 3.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [databaseProvider.overrideWithValue(db)],
+            child: MaterialApp(
+              theme: AppTheme.dark,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: const AddScreen(),
+            ),
+          ),
+        );
+        await tester.pump();
+        for (var i = 0; i < 3; i++) {
+          await tester.pump(const Duration(milliseconds: 300));
+        }
+
+        // A RenderFlex overflow would have been reported as an exception.
+        expect(tester.takeException(), isNull);
+        expect(key('7'), findsOneWidget);
+        expect(saveKey().hitTestable(), findsOneWidget);
+        final pad = tester.getRect(find.byType(AmountPad));
+        expect(pad.bottom, lessThanOrEqualTo(height));
+        expect(pad.left, greaterThanOrEqualTo(0));
+        expect(pad.right, lessThanOrEqualTo(width));
+
+        // The amount stays in view above the pad.
+        expect(
+          tester.getRect(amountField()).bottom,
+          lessThan(tester.getRect(find.byType(AmountPad)).top),
+        );
+
+        await drainPendingTimers(tester);
+      });
+    }
   });
 
   group('saving from the pad', () {
