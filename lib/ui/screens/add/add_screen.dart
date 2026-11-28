@@ -21,6 +21,7 @@ import '../../utils/formatters.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable_scale.dart';
 import '../settings/tags_screen.dart';
+import 'frequent_category_chips.dart';
 
 /// Full-screen "New entry" / "Edit" route (pushed from the bottom nav's Add
 /// button, or by tapping a transaction row on the Transactions screen - not
@@ -499,6 +500,14 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                 );
               },
             ),
+            if (!_isEditing)
+              FrequentCategoryChips(
+                type: _type,
+                selectedId: _resolvedCategoryId(
+                  categoriesAsync.value ?? const [],
+                ),
+                onSelect: (id) => setState(() => _selectedCategoryId = id),
+              ),
             const SizedBox(height: 12),
             Container(
               decoration: BoxDecoration(
