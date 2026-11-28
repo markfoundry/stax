@@ -131,10 +131,17 @@ final _transfer = _ci(
   r'\bcred\b|self transfer|own account|to self\b|between your accounts',
 );
 
+// "Transferred to your a/c" is money arriving; "transferred from a/c" is
+// money leaving. Plain "transferred to <name>" stays a debit.
 final _debit = _ci(
-  r'\b(debited|spent|paid|withdrawn|purchase|sent|transferred to|dr)\b',
+  r'\b(debited|spent|paid|withdrawn|purchase|sent|dr|'
+  r'transferred to(?! (?:your|ur|my)\b)|'
+  r'transferred from (?:(?:your|ur|my) )?(?:a/c|ac|acct|account))\b',
 );
-final _credit = _ci(r'\b(credited|received|deposited|cr|refund)\b');
+final _credit = _ci(
+  r'\b(credited|received|deposited|cr|refund|'
+  r'transferred to (?:your|ur|my) (?:a/c|ac|acct|account))\b',
+);
 final _refund = _ci(r'\b(refund(ed)?|reversal|reversed)\b');
 
 final _amount = _ci(

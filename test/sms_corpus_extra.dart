@@ -49,6 +49,16 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
     debit(1250000, null, '4567'),
   ),
   (
+    'AD-SBIINB',
+    'Rs.5,000.00 has been transferred to your A/c XX4567 by RAVI KUMAR via IMPS on 08-11-26.',
+    credit(500000, 'ravi kumar', '4567'),
+  ),
+  (
+    'VM-SBIINB',
+    'Rs.1,000.00 transferred from A/c XX4567 to ROHAN MEHTA on 08-11-26 via IMPS. Ref 600012340002',
+    debit(100000, 'rohan mehta', '4567'),
+  ),
+  (
     'VK-SBICRD',
     'Your SBI Card ending 7788 statement is generated. Total amount due Rs 8,450.00. Pay by 18/11/26.',
     null,
