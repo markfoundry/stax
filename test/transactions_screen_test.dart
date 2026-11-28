@@ -43,7 +43,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [databaseProvider.overrideWithValue(db), ...overrides],
-        child: MaterialApp(theme: AppTheme.dark, home: const TransactionsScreen()),
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: const TransactionsScreen(),
+        ),
       ),
     );
     await tester.pump();
@@ -58,6 +61,26 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   }
+
+  Future<int> foodCategoryId() async {
+    final categories = await db.categoryRepository.getAll();
+    return categories.firstWhere((c) => c.name == 'Food & Dining').id;
+  }
+
+  Future<int> addTx(
+    int categoryId,
+    String payee, {
+    int amountPaise = 12000,
+    DateTime? at,
+  }) => db.transactionRepository.create(
+    TransactionsCompanion.insert(
+      amountPaise: amountPaise,
+      type: TransactionType.expense,
+      categoryId: categoryId,
+      payee: Value(payee),
+      occurredAt: at ?? DateTime(2026, 7, 5),
+    ),
+  );
 
   testWidgets('shows the "Nothing here yet" empty state with no transactions', (
     tester,
@@ -100,7 +123,9 @@ void main() {
     await drainPendingTimers(tester);
   });
 
-  testWidgets('shows a chip for each tag attached to a transaction', (tester) async {
+  testWidgets('shows a chip for each tag attached to a transaction', (
+    tester,
+  ) async {
     db = openTestDatabase(seed: true);
     final categories = await db.categoryRepository.getAll();
     final foodId = categories.firstWhere((c) => c.name == 'Food & Dining').id;
@@ -133,7 +158,9 @@ void main() {
     db = openTestDatabase(seed: true);
     final categories = await db.categoryRepository.getAll();
     final foodId = categories.firstWhere((c) => c.name == 'Food & Dining').id;
-    await db.tagRepository.create(TagsCompanion.insert(name: 'Work', color: '#42A5F5'));
+    await db.tagRepository.create(
+      TagsCompanion.insert(name: 'Work', color: '#42A5F5'),
+    );
     await db.transactionRepository.create(
       TransactionsCompanion.insert(
         amountPaise: 12000,
@@ -183,6 +210,93 @@ void main() {
     await drainPendingTimers(tester);
   });
 
+  testWidgets('the app bar says Activity, matching the tab', (tester) async {
+    db = openTestDatabase(seed: true);
+    await pumpTransactionsScreen(tester);
+
+    expect(find.text('Activity'), findsOneWidget);
+    expect(find.text('Transactions'), findsNothing);
+
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('a day shares one card, with its net on the header and rows '
+      'sized for a thumb', (tester) async {
+    db = openTestDatabase(seed: true);
+    final foodId = await foodCategoryId();
+    final workId = await db.tagRepository.create(
+      TagsCompanion.insert(name: 'Work', color: '#42A5F5'),
+    );
+    await addTx(foodId, 'Cafe', at: DateTime(2026, 7, 5, 12));
+    final tagged = await addTx(foodId, 'Lunch', at: DateTime(2026, 7, 5, 11));
+    await db.tagRepository.setTagsForTransaction(tagged, [workId]);
+    await addTx(foodId, 'Taxi', at: DateTime(2026, 7, 4));
+
+    await pumpTransactionsScreen(tester);
+
+    // Two headers (one per day), not one per row.
+    expect(find.text('Sun, 5 July'), findsOneWidget);
+    expect(find.text('Sat, 4 July'), findsOneWidget);
+    expect(find.text('−₹240'), findsOneWidget); // the 5th: 2 x 120
+    // Cafe and Lunch sit in the same card; Taxi is in another.
+    expect(
+      find.ancestor(of: find.text('Cafe'), matching: find.byType(Divider)),
+      findsNothing,
+    );
+    final cafeCard = find
+        .ancestor(of: find.text('Cafe'), matching: find.byType(Container))
+        .evaluate()
+        .where((e) => (e.widget as Container).clipBehavior == Clip.antiAlias)
+        .single;
+    expect(
+      find.descendant(
+        of: find.byElementPredicate((e) => e == cafeCard),
+        matching: find.text('Lunch'),
+      ),
+      findsOneWidget,
+    );
+
+    for (final id in [1, tagged, 3]) {
+      final size = tester.getSize(find.byKey(ValueKey('txn-row-$id')));
+      expect(size.height, greaterThanOrEqualTo(48), reason: 'row $id');
+      expect(size.height, lessThanOrEqualTo(72), reason: 'row $id');
+    }
+    // A plain row is the compact 56dp; a tagged one only a little taller.
+    expect(tester.getSize(find.byKey(const ValueKey('txn-row-1'))).height, 56);
+
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('the summary says what it covers and adds up the listed rows', (
+    tester,
+  ) async {
+    db = openTestDatabase(seed: true);
+    final foodId = await foodCategoryId();
+    await addTx(foodId, 'Cafe');
+    await addTx(foodId, 'Bakery', amountPaise: 8000, at: DateTime(2026, 7, 4));
+
+    await pumpTransactionsScreen(tester);
+
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('txn-summary-scope'))).data,
+      'All time',
+    );
+    expect(find.text('₹200'), findsOneWidget); // 120 + 80
+
+    await tester.enterText(find.byType(TextField), 'bak');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('txn-summary-scope'))).data,
+      '1 filter',
+    );
+    expect(find.text('₹80'), findsOneWidget);
+    expect(find.text('₹200'), findsNothing);
+
+    await drainPendingTimers(tester);
+  });
+
   testWidgets('a failed swipe-to-delete brings the row back and says so', (
     tester,
   ) async {
@@ -202,9 +316,7 @@ void main() {
     await pumpTransactionsScreen(
       tester,
       overrides: [
-        transactionRepositoryProvider.overrideWithValue(
-          _FailingDeleteRepo(db),
-        ),
+        transactionRepositoryProvider.overrideWithValue(_FailingDeleteRepo(db)),
       ],
     );
 

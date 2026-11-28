@@ -102,7 +102,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       appBar: AppBar(
         // Tab root: never a back arrow, even if a route sits under the shell.
         automaticallyImplyLeading: false,
-        title: const Text('Transactions'),
+        title: const Text('Activity'),
         actions: [
           IconButton(
             tooltip: 'Filter',
@@ -192,13 +192,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   _pendingDeleteIds.retainWhere(liveIds.contains);
                 }
 
-                final spentTotal = all
-                    .where((t) => t.type == TransactionType.expense)
-                    .fold<int>(0, (sum, t) => sum + t.amountPaise);
-                final receivedTotal = all
-                    .where((t) => t.type == TransactionType.income)
-                    .fold<int>(0, (sum, t) => sum + t.amountPaise);
-
                 final filtered = all.where((t) {
                   if (!_filters.matches(t, tagsByTransaction)) return false;
                   final matchesFilter = switch (_filter) {
@@ -215,6 +208,20 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       (category?.name.toLowerCase().contains(q) ?? false);
                 }).toList();
 
+                // The summary card adds up exactly the rows listed below, and
+                // its label says what narrowed them.
+                final spentTotal = filtered
+                    .where((t) => t.type == TransactionType.expense)
+                    .fold<int>(0, (sum, t) => sum + t.amountPaise);
+                final receivedTotal = filtered
+                    .where((t) => t.type == TransactionType.income)
+                    .fold<int>(0, (sum, t) => sum + t.amountPaise);
+                final scopeLabel = summaryScopeLabel(
+                  _filters,
+                  typeChip: _filter != _TxnFilter.all,
+                  searching: _query.isNotEmpty,
+                );
+
                 final groups = <DateTime, List<Transaction>>{};
                 for (final t in filtered) {
                   final day = DateTime(
@@ -229,6 +236,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                   children: [
                     _SummaryStrip(
+                      scope: scopeLabel,
                       spent: spentTotal,
                       received: receivedTotal,
                       currency: currency,
@@ -287,11 +295,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 }
 
 class _SummaryStrip extends StatelessWidget {
+  /// What the two totals cover ("All time", "Nov 1 - 28", "3 filters").
+  final String scope;
   final int spent;
   final int received;
   final Currency currency;
 
   const _SummaryStrip({
+    required this.scope,
     required this.spent,
     required this.received,
     required this.currency,
@@ -300,52 +311,76 @@ class _SummaryStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.line2),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final spentText = formatRupees(spent, currency: currency);
+    final receivedText = formatRupees(received, currency: currency);
+    return Semantics(
+      container: true,
+      label: '$scope. Spent $spentText, received $receivedText',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        decoration: BoxDecoration(
+          color: colors.card,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: colors.line2),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              scope,
+              key: const ValueKey('txn-summary-scope'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: colors.ink2,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
               children: [
-                _label('Spent', colors),
-                const SizedBox(height: 3),
-                Text(
-                  formatRupees(spent, currency: currency),
-                  style: tabularFigures(
-                    TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: colors.ink,
-                    ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _label('Spent', colors),
+                      const SizedBox(height: 3),
+                      Text(
+                        spentText,
+                        style: tabularFigures(
+                          TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: colors.ink,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    _label('Received', colors),
+                    const SizedBox(height: 3),
+                    Text(
+                      receivedText,
+                      style: tabularFigures(
+                        TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: colors.goodInk,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              _label('Received', colors),
-              const SizedBox(height: 3),
-              Text(
-                formatRupees(received, currency: currency),
-                style: tabularFigures(
-                  TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: colors.goodInk,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -427,6 +462,7 @@ class _DayGroup extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Container(
+            clipBehavior: Clip.antiAlias,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
               color: colors.card,
@@ -459,6 +495,16 @@ class _DayGroup extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Row height floor: compact, and well over the 48dp tap-target minimum.
+const _rowMinHeight = 56.0;
+
+/// What a transaction is called in the list and in "Deleted ..." messages.
+String _txnTitle(Transaction t, Category? category) {
+  if (t.payee?.trim().isNotEmpty == true) return t.payee!;
+  return category?.name ??
+      (t.type == TransactionType.income ? 'Income' : 'Expense');
 }
 
 /// Wraps a [_TxnRow] with tap-to-edit and swipe-to-delete (left swipe
@@ -547,9 +593,7 @@ class _TxnRow extends StatelessWidget {
                   icon: Icons.category,
                 ));
 
-    final title = transaction.payee?.trim().isNotEmpty == true
-        ? transaction.payee!
-        : (category?.name ?? (isIncome ? 'Income' : 'Expense'));
+    final title = _txnTitle(transaction, category);
     final subtitleParts = [
       if (category != null) category!.name,
       if (account != null) account!.name,
@@ -559,68 +603,103 @@ class _TxnRow extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(
-            children: [
-              CategoryIconBubble(icon: visual.icon, color: visual.color),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: colors.ink,
-                      ),
-                    ),
-                    if (subtitleParts.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 1),
-                        child: Text(
-                          subtitleParts.join(' · '),
+        child: ConstrainedBox(
+          key: ValueKey('txn-row-${transaction.id}'),
+          constraints: const BoxConstraints(minHeight: _rowMinHeight),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: Row(
+                children: [
+                  CategoryIconBubble(
+                    icon: visual.icon,
+                    color: visual.color,
+                    size: 36,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: colors.ink3),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: colors.ink,
+                          ),
                         ),
-                      ),
-                    if (tags.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 5),
-                        child: Wrap(
-                          spacing: 5,
-                          runSpacing: 4,
-                          children: [
-                            for (final tag in tags) _RowTagChip(tag: tag),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Text(
-                formatSignedRupees(
-                  transaction.amountPaise,
-                  isIncome: isIncome,
-                  currency: currency,
-                ),
-                style: tabularFigures(
-                  TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w800,
-                    color: isIncome ? colors.goodInk : colors.ink,
+                        if (subtitleParts.isNotEmpty)
+                          Text(
+                            subtitleParts.join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: colors.ink3),
+                          ),
+                        if (tags.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 3),
+                            child: _RowTagChips(tags: tags),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Text(
+                    formatSignedRupees(
+                      transaction.amountPaise,
+                      isIncome: isIncome,
+                      currency: currency,
+                    ),
+                    style: tabularFigures(
+                      TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: isIncome ? colors.goodInk : colors.ink,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The tag pills under a row's subtitle: the first few, then "+N" for the
+/// rest, so a heavily tagged row stays one line tall.
+class _RowTagChips extends StatelessWidget {
+  static const _shown = 3;
+
+  final List<Tag> tags;
+
+  const _RowTagChips({required this.tags});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final more = tags.length - _shown;
+    return Wrap(
+      spacing: 5,
+      runSpacing: 3,
+      children: [
+        for (final tag in tags.take(_shown)) _RowTagChip(tag: tag),
+        if (more > 0)
+          Text(
+            '+$more',
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: colors.ink3,
+            ),
+          ),
+      ],
     );
   }
 }
@@ -638,7 +717,8 @@ class _RowTagChip extends StatelessWidget {
     final colors = context.colors;
     final color = colorFromHex(tag.color) ?? colors.categories.other;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      constraints: const BoxConstraints(maxWidth: 96),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
       decoration: BoxDecoration(
         color: tintOnCard(color, colors.card),
         borderRadius: BorderRadius.circular(999),
