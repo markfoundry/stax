@@ -45,13 +45,19 @@ Future<Currency?> showCurrencyPickerSheet(
                     for (final currency in supportedCurrencies)
                       ListTile(
                         leading: SizedBox(
-                          width: 28,
-                          child: Text(
-                            currency.symbol,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: colors.ink2,
+                          width: 40,
+                          // Scales down rather than clips, so a 3-letter
+                          // symbol like "AED" fits whatever the text scale.
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              currency.symbol,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: colors.ink2,
+                              ),
                             ),
                           ),
                         ),
