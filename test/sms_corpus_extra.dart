@@ -229,6 +229,11 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
     debit(500000, 'sbi atm mg road', '4567'),
   ),
   (
+    'VM-PNBSMS',
+    'A/c XX1414 debited 250.00 INR on 08-11-26 at CITY CAFE',
+    debit(25000, 'city cafe', '1414'),
+  ),
+  (
     'VM-AXISBK',
     'Flat Rs 500 off on your first order with Swiggy. Use code SAVE500. T&C apply.',
     null,

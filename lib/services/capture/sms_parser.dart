@@ -163,6 +163,9 @@ final _amount = _ci(
   r'(?:\brs\.?|\binr|\u20b9|(?:debited|credited) by)\s*'
   r'([\d,]{0,14}\d(?!\d)(?:\.\d{1,2})?)',
 );
+final _amountSuffix = _ci(
+  r'(?<![\w.,])([\d,]{0,14}\d(?!\d)(?:\.\d{1,2})?)\s*(?:inr|rs)\b',
+);
 final _balanceWord = _ci(
   r'\b(?:bal|balance|avl|avail\w*|limit|lmt|outstanding)\b',
 );
@@ -256,12 +259,15 @@ ParsedCapture? parseSms(RawSms sms) {
 }
 
 int? _extractAmount(String body) {
-  for (final m in _amount.allMatches(body)) {
-    if (_isBalanceFigure(body, m.start)) continue;
-    final value = double.tryParse(m.group(1)!.replaceAll(',', ''));
-    // A spoofed huge amount would overflow paise or SUM(); reject the SMS.
-    if (value == null || !value.isFinite || value >= _maxRupees) return null;
-    return (value * 100).round();
+  // "250.00 INR" is only tried when no "Rs 250" style amount is present.
+  for (final pattern in [_amount, _amountSuffix]) {
+    for (final m in pattern.allMatches(body)) {
+      if (_isBalanceFigure(body, m.start)) continue;
+      final value = double.tryParse(m.group(1)!.replaceAll(',', ''));
+      // A spoofed huge amount would overflow paise or SUM(); reject the SMS.
+      if (value == null || !value.isFinite || value >= _maxRupees) return null;
+      return (value * 100).round();
+    }
   }
   return null;
 }
