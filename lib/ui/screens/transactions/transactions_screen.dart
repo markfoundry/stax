@@ -37,7 +37,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   /// (the delete is async). Filtered out immediately so the row disappears
   /// on the same frame as the swipe, rather than racing the drift stream -
   /// leaving a dismissed row in the tree until then would trip Dismissible's
-  /// "still part of the tree" assertion.
+  /// "still part of the tree" assertion. Pruned once the stream drops the
+  /// row, or right away if the delete fails.
   final _pendingDeleteIds = <int>{};
 
   @override
@@ -52,9 +53,24 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     ).push(MaterialPageRoute(builder: (_) => AddScreen(editing: transaction)));
   }
 
-  void _deleteTransaction(Transaction transaction) {
+  Future<void> _deleteTransaction(Transaction transaction) async {
     setState(() => _pendingDeleteIds.add(transaction.id));
-    ref.read(transactionRepositoryProvider).deleteTransaction(transaction.id);
+    try {
+      await ref
+          .read(transactionRepositoryProvider)
+          .deleteTransaction(transaction.id);
+    } catch (_) {
+      // The row is still in the DB: un-hide it so this screen agrees with
+      // Home and Analytics, which keep counting it. Wait out a frame first so
+      // the dismissed row leaves the tree before it comes back, otherwise
+      // the same Dismissible element is reused and asserts.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      setState(() => _pendingDeleteIds.remove(transaction.id));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not delete that entry')),
+      );
+    }
   }
 
   Future<void> _openFilterSheet(
@@ -170,6 +186,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 final all = rawAll
                     .where((t) => !_pendingDeleteIds.contains(t.id))
                     .toList();
+                // Once the stream has dropped a row it no longer needs hiding.
+                if (_pendingDeleteIds.isNotEmpty) {
+                  final liveIds = {for (final t in rawAll) t.id};
+                  _pendingDeleteIds.retainWhere(liveIds.contains);
+                }
 
                 final spentTotal = all
                     .where((t) => t.type == TransactionType.expense)
