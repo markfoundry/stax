@@ -234,4 +234,20 @@ void main() {
     expect(cardText, findsOneWidget);
     await drain(tester);
   });
+
+  testWidgets('Home puts the card below the hero, not above it', (
+    tester,
+  ) async {
+    await seed(12);
+    await pump(tester, child: const HomeScreen());
+
+    final hero = tester.getTopLeft(find.text('Spent this month')).dy;
+    final figure = tester.getTopLeft(find.text('No budget set')).dy;
+    final card = tester.getTopLeft(cardText).dy;
+    expect(card, greaterThan(hero));
+    expect(card, greaterThan(figure));
+    // The whole hero (down to its Spent / Income row) comes first.
+    expect(card, greaterThan(tester.getBottomLeft(find.text('Income')).dy));
+    await drain(tester);
+  });
 }
