@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
+import 'package:stax/data/local/models/query_results.dart';
 import 'package:stax/services/receipt_scan/parsed_receipt.dart';
 import 'package:stax/services/receipt_scan/receipt_parser.dart';
 import 'package:stax/utils/amount_expression.dart';
@@ -24,6 +25,7 @@ import '../../widgets/pressable_scale.dart';
 import '../settings/tags_screen.dart';
 import 'amount_pad.dart';
 import 'category_chip_row.dart';
+import 'payee_suggestion_strip.dart';
 
 /// Full-screen "New entry" / "Edit" route (pushed from the bottom nav's Add
 /// button, or by tapping a transaction row on the Transactions screen - not
@@ -102,6 +104,13 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   bool _confirmingDelete = false;
   bool _saved = false;
   bool _accountTouched = false;
+
+  /// Whether the category / account on screen is the user's own say for this
+  /// entry (a pick, a prefill or the entry being edited) rather than a
+  /// default, a receipt guess, something carried over from the entry before
+  /// or a payee suggestion's. Payee suggestions only fill what is not.
+  bool _categoryExplicit = false;
+  bool _accountExplicit = false;
   Set<int> _selectedTagIds = {};
 
   /// Whether [_selectedTagIds] has been seeded from the transaction being
@@ -135,6 +144,8 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       _type = editing.type;
       _selectedCategoryId = editing.categoryId;
       _selectedAccountId = editing.accountId;
+      _categoryExplicit = true;
+      _accountExplicit = true;
       // A real prior choice (even "no account") - not the untouched
       // default, which would otherwise show "Add an account" instead of
       // "None".
@@ -147,9 +158,11 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final prefill = widget.prefill;
     if (prefill != null) _seedFromDraft(prefill);
     _selectedCategoryId = widget.prefillCategoryId;
+    _categoryExplicit = widget.prefillCategoryId != null;
     if (widget.prefillAccountId case final accountId?) {
       _selectedAccountId = accountId;
       _accountTouched = true;
+      _accountExplicit = true;
     }
   }
 
@@ -242,6 +255,31 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     _setAmountText(applyAmountKey(_amountController.text, key));
   }
 
+  /// A suggested payee was tapped: write it, then fill the category and
+  /// account from that payee's newest entry, but only the ones the user has
+  /// not chosen for this entry, and only if they still exist and fit.
+  void _pickPayee(PayeeUse use) {
+    final text = use.payee;
+    _payeeController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    final categories = ref.read(categoriesProvider).value ?? const [];
+    final accounts = ref.read(accountsProvider).value ?? const [];
+    setState(() {
+      final fits = _categoriesForType(
+        categories,
+      ).any((c) => c.id == use.categoryId && !c.archived);
+      if (!_categoryExplicit && fits) _selectedCategoryId = use.categoryId;
+
+      final accountId = use.accountId;
+      final exists =
+          accountId != null &&
+          accounts.any((a) => a.id == accountId && !a.archived);
+      if (!_accountExplicit && exists) _selectedAccountId = accountId;
+    });
+  }
+
   Future<void> _pickDateTime() async {
     final date = await showDatePicker(
       context: context,
@@ -314,6 +352,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     setState(() {
       _selectedAccountId = selected;
       _accountTouched = true;
+      _accountExplicit = true;
     });
   }
 
@@ -443,6 +482,8 @@ class _AddScreenState extends ConsumerState<AddScreen> {
         // The next entry starts on the category just used, whether it was
         // picked, guessed from a receipt or the default.
         _selectedCategoryId = categoryId;
+        _categoryExplicit = false;
+        _accountExplicit = false;
       });
       _amountFocus.requestFocus();
       _showMessage('Saved');
@@ -526,6 +567,8 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final currency = ref.watch(activeCurrencyProvider);
     final isExpense = _type == TransactionType.expense;
     final lastUsedAsync = ref.watch(lastUsedCategoryIdsProvider);
+    // Read ahead so the payee suggestions are there the moment the field is.
+    ref.watch(payeeHistoryProvider(_type));
     final awaitingDefault =
         !_isEditing &&
         _selectedCategoryId == null &&
@@ -572,6 +615,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                 // grid at all (see _categoriesForType below) - reset it
                 // rather than silently saving to a hidden, off-kind category.
                 _selectedCategoryId = null;
+                _categoryExplicit = false;
               }),
             ),
             const SizedBox(height: 14),
@@ -614,7 +658,10 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                   categories: categoriesForType,
                   selected: matches.isEmpty ? null : matches.first,
                   offerFrequent: !_isEditing,
-                  onSelect: (id) => setState(() => _selectedCategoryId = id),
+                  onSelect: (id) => setState(() {
+                    _selectedCategoryId = id;
+                    _categoryExplicit = true;
+                  }),
                 );
               },
             ),
@@ -658,6 +705,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                     label: 'Paid to',
                     controller: _payeeController,
                     focusNode: _payeeFocus,
+                    fieldKey: const ValueKey('add-payee-field'),
                     hint: 'Add a name or place',
                   ),
                   Divider(height: 1, color: colors.line2),
@@ -666,6 +714,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                     label: 'Note',
                     controller: _noteController,
                     focusNode: _noteFocus,
+                    fieldKey: const ValueKey('add-note-field'),
                     hint: 'Add a note (optional)',
                   ),
                 ],
@@ -718,15 +767,34 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                   onSave: () => _save(addAnother: false),
                   onSaveAndAddAnother: () => _save(addAnother: true),
                 )
-              : _BottomActionBar(
-                  saveLabel: _isEditing
-                      ? 'Save changes'
-                      : (isExpense ? 'Save expense' : 'Save income'),
-                  saving: _saving,
-                  saved: _saved,
-                  showAddAnother: showAddAnother,
-                  onSave: () => _save(addAnother: false),
-                  onSaveAndAddAnother: () => _save(addAnother: true),
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Only while the payee itself is being typed in.
+                    ListenableBuilder(
+                      listenable: Listenable.merge([
+                        _payeeFocus,
+                        _payeeController,
+                      ]),
+                      builder: (context, _) => _payeeFocus.hasFocus
+                          ? PayeeSuggestionStrip(
+                              type: _type,
+                              typed: _payeeController.text,
+                              onPick: _pickPayee,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                    _BottomActionBar(
+                      saveLabel: _isEditing
+                          ? 'Save changes'
+                          : (isExpense ? 'Save expense' : 'Save income'),
+                      saving: _saving,
+                      saved: _saved,
+                      showAddAnother: showAddAnother,
+                      onSave: () => _save(addAnother: false),
+                      onSaveAndAddAnother: () => _save(addAnother: true),
+                    ),
+                  ],
                 ),
         ),
       ),
@@ -1104,6 +1172,7 @@ class _InlineField extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final String hint;
+  final Key fieldKey;
 
   const _InlineField({
     required this.icon,
@@ -1111,6 +1180,7 @@ class _InlineField extends StatelessWidget {
     required this.controller,
     required this.focusNode,
     required this.hint,
+    required this.fieldKey,
   });
 
   @override
@@ -1132,6 +1202,7 @@ class _InlineField extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: TextField(
+              key: fieldKey,
               controller: controller,
               focusNode: focusNode,
               textAlign: TextAlign.right,

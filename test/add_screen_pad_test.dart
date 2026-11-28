@@ -2,6 +2,7 @@
 // the amount, evaluates sums, and gives way to the real keyboard for payee
 // and note.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,7 +78,7 @@ void main() {
   Finder key(String name) => find.byKey(ValueKey('add-pad-key-$name'));
   Finder saveKey() => find.byKey(const ValueKey('add-save-btn'));
   Finder amountField() => find.byType(TextField).first;
-  Finder payeeField() => find.byType(TextField).at(1);
+  Finder payeeField() => find.byKey(const ValueKey('add-payee-field'));
   Finder caption() => find.byKey(const ValueKey('add-amount-caption'));
 
   String amountText(WidgetTester tester) =>
@@ -98,6 +99,9 @@ void main() {
   Future<void> tapScrolled(WidgetTester tester, Finder field) async {
     await tester.ensureVisible(field);
     await tester.pump();
+    await tester.pump(
+      const Duration(milliseconds: 300),
+    ); // a moving list ignores taps
     await tester.tap(field);
     await tester.pump();
   }
@@ -357,7 +361,7 @@ void main() {
 
       await tester.drag(find.byType(ListView), const Offset(0, -400));
       await tester.pump();
-      await tester.tap(find.byType(TextField).last); // note
+      await tester.tap(find.byKey(const ValueKey('add-note-field'))); // note
       await tester.pump();
       expect(key('7'), findsNothing);
 
@@ -407,6 +411,29 @@ void main() {
         lessThanOrEqualTo(screenHeight - 300),
       );
 
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('a key press does not count as a tap outside the amount', (
+      tester,
+    ) async {
+      // Desktop and web drop a field's focus on any tap outside it.
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      try {
+        await pumpAdd(tester);
+        final finger = await tester.startGesture(tester.getCenter(key('7')));
+        await tester.pump(const Duration(milliseconds: 50));
+        await finger.up();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(amountText(tester), '7');
+        expect(
+          tester.widget<TextField>(amountField()).focusNode!.hasFocus,
+          isTrue,
+        );
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
       await drainPendingTimers(tester);
     });
 
