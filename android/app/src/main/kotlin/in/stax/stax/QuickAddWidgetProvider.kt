@@ -45,8 +45,8 @@ class QuickAddWidgetProvider : StaxWidgetProvider() {
         setOnClickPendingIntent(R.id.quick_income, addIntent(ctx, "income"))
 
         val names = chips.indices.map { data.getString("qa_cat_${it + 1}_name", "").orEmpty() }
-        val wanted = minOf(data.getInt("qa_count", 0), names.takeWhile { it.isNotBlank() }.size)
-        val plan = WidgetSizing.quickAdd(env.metrics.box, env.metrics.ratio, wanted, env.em)
+        val shown = names.takeWhile { it.isNotBlank() }.take(data.getInt("qa_count", 0).coerceAtLeast(0))
+        val plan = WidgetSizing.quickAdd(env.metrics.box, env.metrics.ratio, shown, env.em)
 
         setPaddingDp(ctx, R.id.widget_root, plan.pad)
         setTextViewText(

@@ -24,9 +24,17 @@ class WidgetSizingTest {
     @Test
     fun ownersTwoByTwoFillsTheCard() {
         // Reported 201x227 on a Galaxy S24, shown at 0.8333 of that.
-        val plan = WidgetSizing.stack(Box(201f, 227f), samsung, "₹0", "0% · ₹21k left", 0.20f, em)
+        val plan = WidgetSizing.stack(
+            Box(201f, 227f),
+            samsung,
+            "₹0",
+            "0% · ₹21k left",
+            WidgetSizing.HERO_FRAC_THIS_MONTH_COMPACT,
+            em,
+        )
+        // Shown at 167x189: the hero is 18-22% of the shorter on-screen side.
         val heroOnScreen = plan.hero * samsung
-        assertTrue("hero $heroOnScreen", heroOnScreen in 32f..36f)
+        assertTrue("hero $heroOnScreen", heroOnScreen in (0.18f * 167f)..(0.22f * 167f + 0.5f))
         assertTrue(plan.caption * samsung >= 11.9f)
         assertTrue(plan.label * samsung >= 11f)
     }
@@ -50,7 +58,7 @@ class WidgetSizingTest {
     fun stackContentFitsTheMinimumSize() {
         for (ratio in listOf(1f, samsung)) {
             val box = Box(110f, 110f)
-            val p = WidgetSizing.stack(box, ratio, "₹1,21,500", "100% · ₹21k over", 0.20f, em)
+            val p = WidgetSizing.stack(box, ratio, "₹1,21,500", "100% · ₹21k over", WidgetSizing.HERO_FRAC_THIS_MONTH_COMPACT, em)
             val need = 1.2f * p.label + 1.2f * p.hero + 8f + p.bar + 6f + 1.2f * p.caption
             assertTrue("need $need of ${box.h - 2 * p.pad}", need <= box.h - 2 * p.pad + 0.5f)
             assertTrue(p.caption * ratio >= 10.99f)
@@ -59,15 +67,15 @@ class WidgetSizingTest {
 
     @Test
     fun stripGoesToOneLineWhenTooShort() {
-        assertTrue(WidgetSizing.strip(Box(160f, 58f), 1f, "41% · ₹21k left", em).twoLine)
-        val tight = WidgetSizing.strip(Box(160f, 30f), 1f, "41% · ₹21k left", em)
+        assertTrue(WidgetSizing.strip(Box(160f, 58f), 1f, "₹8.6k left", "41% · ₹8.6k left", em).twoLine)
+        val tight = WidgetSizing.strip(Box(160f, 30f), 1f, "₹8.6k left", "41% · ₹8.6k left", em)
         assertFalse(tight.twoLine)
         assertTrue(tight.oneLine >= 11f)
     }
 
     @Test
     fun stripCaptionStaysReadable() {
-        val p = WidgetSizing.strip(Box(110f, 40f), 1f, "41% · ₹21k left", em)
+        val p = WidgetSizing.strip(Box(110f, 40f), 1f, "₹8.6k left", "41% · ₹8.6k left", em)
         assertTrue(p.caption >= 11f)
         assertTrue(1.2f * p.hero + 1.25f * p.caption <= 40f - 2 * p.padV + 0.5f)
     }
@@ -88,26 +96,58 @@ class WidgetSizingTest {
         assertTrue(p.caption >= 11f)
     }
 
+    private val names = listOf("Food", "Transport", "Shopping")
+
     @Test
     fun quickAddKeepsPillsAndFitsChipsByWidth() {
-        val wide = WidgetSizing.quickAdd(Box(480f, 58f), 1f, 3, em)
+        val wide = WidgetSizing.quickAdd(Box(600f, 58f), 1f, names, em)
         assertEquals(3, wide.chips)
         assertTrue(wide.showPlus)
-        val typical = WidgetSizing.quickAdd(Box(330f, 58f), 1f, 3, em)
+        val typical = WidgetSizing.quickAdd(Box(330f, 58f), 1f, names, em)
         assertTrue("chips ${typical.chips}", typical.chips in 1..2)
-        val few = WidgetSizing.quickAdd(Box(480f, 58f), 1f, 1, em)
-        assertEquals(1, few.chips)
+        assertEquals(1, WidgetSizing.quickAdd(Box(480f, 58f), 1f, names.take(1), em).chips)
+        assertEquals(0, WidgetSizing.quickAdd(Box(480f, 58f), 1f, emptyList(), em).chips)
+    }
+
+    @Test
+    fun quickAddShowsFewerChipsRatherThanCutNamesShort() {
+        val long = listOf("Food & Dining", "Entertainment", "Transportation")
+        val p = WidgetSizing.quickAdd(Box(400f, 58f), 1f, long, em)
+        assertTrue("chips ${p.chips}", p.chips in 1..2)
+    }
+
+    @Test
+    fun quickAddPillsFillTheirCell() {
+        // Roughly a Galaxy S24 4x1: reported 400x105, shown at 0.8333.
+        val box = Box(400f, 105f)
+        val p = WidgetSizing.quickAdd(box, samsung, names, em)
+        val room = box.h - 2 * p.pad
+        val pillHeight = 1.2f * p.pillText + 2 * p.pillPadV
+        assertTrue("pill $pillHeight of $room", pillHeight >= 0.55f * room)
+        // At the guaranteed minimum height nothing grows.
+        val min = WidgetSizing.quickAdd(Box(250f, 40f), 1f, names, em)
+        val minRoom = 40f - 2 * min.pad
+        assertTrue(1.2f * min.pillText + 2 * min.pillPadV <= minRoom + 0.5f)
     }
 
     @Test
     fun quickAddPillsFitTheNarrowestStrip() {
         val box = Box(130f, 40f)
-        val p = WidgetSizing.quickAdd(box, 1f, 3, em)
+        val p = WidgetSizing.quickAdd(box, 1f, names, em)
         assertEquals(0, p.chips)
         assertTrue(p.pillText >= 11f)
         val labels = (em.of("Expense") + em.of("Income")) * p.pillText * WidgetSizing.SLACK
         val inner = box.w - 2 * p.pad
         assertTrue("need ${labels + 4 * p.pillPadH} of $inner", labels + 4 * p.pillPadH + WidgetSizing.QUICK_GAP <= inner + 0.5f)
+    }
+
+    @Test
+    fun stripCaptionFitFlagsAnOverlongStaleCaption() {
+        val tight = WidgetSizing.strip(Box(110f, 40f), 1f, "Open Stax to update", "Open Stax to update", em)
+        assertFalse(tight.captionFits)
+        val roomy = WidgetSizing.strip(Box(201f, 105f), samsung, "Open Stax to update", "Open Stax to update", em)
+        assertTrue(roomy.captionFits)
+        assertTrue(WidgetSizing.strip(Box(110f, 40f), 1f, "to update", "Open Stax to update", em).captionFits)
     }
 
     @Test

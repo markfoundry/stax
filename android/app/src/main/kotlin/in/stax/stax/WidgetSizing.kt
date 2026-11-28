@@ -26,6 +26,10 @@ object WidgetSizing {
     /** Measured text widths are padded by this much to absorb font differences. */
     const val SLACK = 1.1f
 
+    /** Hero number as a fraction of the shorter side, per widget (the brief asks for roughly 18-22%). */
+    const val HERO_FRAC_THIS_MONTH_COMPACT = 0.22f
+    const val HERO_FRAC_BUDGET_SQUARE = 0.22f
+
     private const val MIN_RATIO = 0.5f
     private const val MAX_RATIO = 1.2f
 
@@ -100,19 +104,22 @@ object WidgetSizing {
         val hero: Float,
         val caption: Float,
         val oneLine: Float,
+        /** Whether [captionText] fits one line at [caption]; false means the provider should shorten it. */
+        val captionFits: Boolean,
     )
 
-    fun strip(box: Box, ratio: Float, oneLineText: String, em: Em): StripPlan {
+    fun strip(box: Box, ratio: Float, captionText: String, oneLineText: String, em: Em): StripPlan {
         val m = Metrics(box, ratio)
         val padV = clamp(0.1f * m.h, 3f, m.abs(8f))
         val padH = clamp(0.06f * m.w, 8f, m.abs(14f))
         val room = m.h - 2 * padV
-        val caption = clamp(0.22f * room, m.abs(11f), m.abs(14f))
+        val caption = fit(captionText, clamp(0.22f * room, m.abs(11f), m.abs(14f)), m.w - 2 * padH, m.abs(11f), em)
         var hero = clamp(0.45f * room, m.abs(14f), m.abs(28f))
         if (LINE * hero + 1.25f * caption > room) hero = (room - 1.25f * caption) / LINE
         val twoLine = hero >= m.abs(14f) - 0.01f
         val oneLine = fit(oneLineText, clamp(0.4f * room, m.abs(11f), m.abs(16f)), m.w - 2 * padH, m.abs(11f), em)
-        return StripPlan(twoLine, padV, padH, max(hero, 0f), caption, oneLine)
+        val captionFits = em.of(captionText) * caption * SLACK <= m.w - 2 * padH
+        return StripPlan(twoLine, padV, padH, max(hero, 0f), caption, oneLine, captionFits)
     }
 
     /** The 4x2 "This month" card. [catRows] is how many of the 3 category rows fit. */
@@ -198,15 +205,17 @@ object WidgetSizing {
     )
 
     const val QUICK_GAP = 6f
-    private const val CHIP_MIN_WIDTH = 76f
+    private const val CHIP_MIN_WIDTH = 50f
+    private const val CHIP_CHROME = 33f
+    private const val PILL_HEIGHT_FRAC = 0.62f
     private const val PILL_MIN_PAD = 4f
 
-    fun quickAdd(box: Box, ratio: Float, wanted: Int, em: Em): QuickAddPlan {
+    fun quickAdd(box: Box, ratio: Float, names: List<String>, em: Em): QuickAddPlan {
         val m = Metrics(box, ratio)
         val pad = clamp(0.09f * m.h, 3f, m.abs(8f))
         val room = m.h - 2 * pad
         val inner = m.w - 2 * pad
-        var pillText = clamp(0.27f * room, m.abs(11f), m.abs(13f))
+        var pillText = clamp(0.27f * room, m.abs(11f), m.abs(14f))
         fun labelsWidth(text: Float, plus: Boolean): Float {
             val expense = if (plus) "+ Expense" else "Expense"
             val income = if (plus) "+ Income" else "Income"
@@ -220,13 +229,14 @@ object WidgetSizing {
             pillText = max(m.abs(11f), pillText * room2 / labelsWidth(pillText, true))
             if (!fitsTight(pillText, true)) showPlus = false
         }
+        val chipText = clamp(0.26f * room, m.abs(11f), m.abs(13f))
         val roomy = labelsWidth(pillText, showPlus) + 4 * 0.8f * pillText + QUICK_GAP
         val left = inner - roomy
-        val chips = clamp(floor(left / (m.abs(CHIP_MIN_WIDTH) + QUICK_GAP)), 0f, wanted.toFloat()).toInt()
+        val chips = chipsThatFit(names, left, chipText, m, em)
         val padH = if (chips > 0) 0.8f * pillText
         else clamp((inner - QUICK_GAP - labelsWidth(pillText, showPlus)) / 4, PILL_MIN_PAD, 0.8f * pillText)
-        val pillPadV = 0.5f * pillText
-        val chipText = clamp(0.26f * room, m.abs(11f), m.abs(13f))
+        // Tall cells get tall pills: padding grows, so no width is spent on it.
+        val pillPadV = max(0.5f * pillText, (PILL_HEIGHT_FRAC * room - LINE * pillText) / 2)
         return QuickAddPlan(
             pad = pad,
             pillText = pillText,
@@ -237,6 +247,20 @@ object WidgetSizing {
             chips = chips,
             showPlus = showPlus,
         )
+    }
+
+    /**
+     * How many of [names] to show in [left] dp: the most whose full names fit
+     * their share, or a single (ellipsized) chip when only that much room is left.
+     */
+    private fun chipsThatFit(names: List<String>, left: Float, chipText: Float, m: Metrics, em: Em): Int {
+        if (names.isEmpty() || left < m.abs(CHIP_MIN_WIDTH) + QUICK_GAP) return 0
+        for (k in names.size downTo 1) {
+            val share = (left - k * QUICK_GAP) / k
+            val fits = names.take(k).all { CHIP_CHROME + em.of(it) * chipText * SLACK <= share }
+            if (fits) return k
+        }
+        return 1
     }
 }
 

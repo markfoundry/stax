@@ -37,7 +37,7 @@ class ThisMonthCompactWidgetProvider : StaxWidgetProvider() {
             env.metrics.ratio,
             hero,
             if (fresh) percent + separator + left else percent,
-            0.22f,
+            WidgetSizing.HERO_FRAC_THIS_MONTH_COMPACT,
             env.em,
         )
 

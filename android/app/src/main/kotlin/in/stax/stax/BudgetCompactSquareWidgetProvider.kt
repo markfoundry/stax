@@ -28,7 +28,14 @@ class BudgetCompactSquareWidgetProvider : StaxWidgetProvider() {
         val over = fresh && env.data.getBoolean("over_budget", false)
         val hero = if (fresh) env.string("budget_percent_text", "") else env.staleHero()
         val caption = if (fresh) env.string("left_compact_text", "") else env.staleCaption()
-        val plan = WidgetSizing.stack(env.metrics.box, env.metrics.ratio, hero, caption, 0.22f, env.em)
+        val plan = WidgetSizing.stack(
+            env.metrics.box,
+            env.metrics.ratio,
+            hero,
+            caption,
+            WidgetSizing.HERO_FRAC_BUDGET_SQUARE,
+            env.em,
+        )
 
         setPaddingDp(ctx, R.id.widget_root, plan.pad)
         setTextViewText(R.id.month_label, env.headerLabel())

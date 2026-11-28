@@ -21,6 +21,15 @@ class BudgetCompactWidgetProvider : StaxWidgetProvider() {
     override val layoutId = R.layout.widget_budget_compact
     override val fallbackBox = WidgetSizing.Box(160f, 58f)
 
+    private fun plan(env: WidgetEnv, hero: String, caption: String): WidgetSizing.StripPlan {
+        val oneLine = if (env.month.fresh) {
+            hero + env.context.getString(R.string.widget_dot_separator) + caption
+        } else {
+            env.context.getString(R.string.widget_stale_update)
+        }
+        return WidgetSizing.strip(env.metrics.box, env.metrics.ratio, caption, oneLine, env.em)
+    }
+
     override fun RemoteViews.bind(env: WidgetEnv) {
         val ctx = env.context
         setOnClickPendingIntent(
@@ -30,11 +39,17 @@ class BudgetCompactWidgetProvider : StaxWidgetProvider() {
 
         val fresh = env.month.fresh
         val over = fresh && env.data.getBoolean("over_budget", false)
-        val hero = if (fresh) env.string("budget_percent_text", "") else env.staleHero()
-        val caption = if (fresh) env.string("left_compact_text", "") else env.staleCaption()
-        val oneLine = ctx.getString(R.string.widget_stale_update).takeIf { !fresh }
-            ?: (hero + ctx.getString(R.string.widget_dot_separator) + caption)
-        val plan = WidgetSizing.strip(env.metrics.box, env.metrics.ratio, oneLine, env.em)
+        var hero = if (fresh) env.string("budget_percent_text", "") else env.staleHero()
+        var caption = if (fresh) env.string("left_compact_text", "") else env.staleCaption()
+        var plan = plan(env, hero, caption)
+        if (!fresh && !plan.captionFits) {
+            // Too narrow for "<budget> / Open Stax to update": say just the prompt.
+            hero = ctx.getString(R.string.widget_stale_open)
+            caption = ctx.getString(R.string.widget_stale_to_update)
+            plan = plan(env, hero, caption)
+        }
+        val oneLine = if (fresh) hero + ctx.getString(R.string.widget_dot_separator) + caption
+        else ctx.getString(R.string.widget_stale_update)
 
         setPaddingDp(ctx, R.id.widget_root, plan.padH, plan.padV, plan.padH, plan.padV)
         show(R.id.two_line, plan.twoLine)
