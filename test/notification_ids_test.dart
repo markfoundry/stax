@@ -131,7 +131,10 @@ void main() {
         leadDays: 2,
         notifications: notifications,
       );
-      expect(notifications.scheduled.single.scheduledAt, DateTime(2027, 2, 26));
+      expect(
+        notifications.scheduled.single.scheduledAt,
+        DateTime(2027, 2, 26, 9),
+      );
     });
 
     test('a reminder crossing a month start lands in the old month', () async {
@@ -141,7 +144,10 @@ void main() {
         leadDays: 3,
         notifications: notifications,
       );
-      expect(notifications.scheduled.single.scheduledAt, DateTime(2027, 2, 26));
+      expect(
+        notifications.scheduled.single.scheduledAt,
+        DateTime(2027, 2, 26, 9),
+      );
     });
 
     test(
@@ -155,7 +161,7 @@ void main() {
         );
         expect(
           notifications.scheduled.single.scheduledAt,
-          DateTime(2027, 3, 30),
+          DateTime(2027, 3, 30, 9),
         );
         expect(
           notifications.cancelled,

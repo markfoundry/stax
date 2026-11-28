@@ -102,7 +102,7 @@ class BillReminderService {
     NotificationService notifications,
   ) async {
     final id = _idFor(rule.id);
-    final fireAt = rule.nextRunAt.subtract(Duration(days: leadDays));
+    final fireAt = _fireAt(rule.nextRunAt, leadDays);
     final billable = rule.active && rule.type == TransactionType.expense;
 
     if (!billable || !fireAt.isAfter(appNow())) {
@@ -119,6 +119,17 @@ class BillReminderService {
       scheduledAt: fireAt,
       channel: NotificationService.billChannel,
     );
+  }
+
+  /// Hour a date-only reminder goes out. The recurring form only stores a
+  /// date (midnight), and counting leadDays back from midnight would put the
+  /// notification at 12:00 AM.
+  static const _morningHour = 9;
+
+  DateTime _fireAt(DateTime due, int leadDays) {
+    final dateOnly = due.hour == 0 && due.minute == 0 && due.second == 0;
+    if (!dateOnly) return due.subtract(Duration(days: leadDays));
+    return DateTime(due.year, due.month, due.day - leadDays, _morningHour);
   }
 
   int _idFor(int ruleId) => billReminderNotificationId(ruleId);
