@@ -8,12 +8,12 @@ import 'package:stax/services/receipt_scan/parsed_receipt.dart';
 import 'package:stax/services/receipt_scan/receipt_parser.dart';
 import 'package:stax/utils/amount_expression.dart';
 
+import '../../../state/add_suggestion_providers.dart';
 import '../../../state/capture_providers.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/category_visuals.dart';
 import '../../theme/motion.dart';
 import '../../theme/type.dart';
 import '../../utils/currency.dart';
@@ -23,7 +23,7 @@ import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable_scale.dart';
 import '../settings/tags_screen.dart';
 import 'amount_pad.dart';
-import 'frequent_category_chips.dart';
+import 'category_chip_row.dart';
 
 /// Full-screen "New entry" / "Edit" route (pushed from the bottom nav's Add
 /// button, or by tapping a transaction row on the Transactions screen - not
@@ -187,17 +187,21 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     _receiptPath = draft.receiptPath;
   }
 
-  /// Resolves the effective category: an explicit user pick always wins,
-  /// then the scan/share guess (if it matches a real category for [_type]),
-  /// then the generic default.
+  /// Resolves the effective category, strongest first: an explicit user pick
+  /// (or a prefilled one), then the scan/share guess if it matches a real
+  /// category for [_type], then the category the newest entry of this kind
+  /// used, and only with no history the first one in the list.
   int? _resolvedCategoryId(List<Category> categories) {
     final selected = _selectedCategoryId;
     if (selected != null) return selected;
-    final guessed = resolveCategoryId(
-      _categoryGuess,
-      _categoriesForType(categories),
-    );
-    return guessed ?? _firstValidCategory(categories);
+    final forType = _categoriesForType(categories);
+    final guessed = resolveCategoryId(_categoryGuess, forType);
+    if (guessed != null) return guessed;
+    final lastUsed = ref.read(lastUsedCategoryIdsProvider).value?[_type];
+    if (lastUsed != null && forType.any((c) => c.id == lastUsed)) {
+      return lastUsed;
+    }
+    return _firstValidCategory(categories);
   }
 
   /// The amount took focus: show the pad and make sure the system keyboard
@@ -342,6 +346,16 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       return;
     }
 
+    // The default category is read once when Add opens; a very quick Save
+    // must not slip past it and land on the first category in the list.
+    if (_selectedCategoryId == null) {
+      try {
+        await ref.read(lastUsedCategoryIdsProvider.future);
+      } catch (_) {
+        // No history to learn from; the fallback below still applies.
+      }
+      if (!mounted) return;
+    }
     final categories = ref.read(categoriesProvider).value ?? const [];
     final categoryId = _resolvedCategoryId(categories);
     if (categoryId == null) {
@@ -426,6 +440,9 @@ class _AddScreenState extends ConsumerState<AddScreen> {
         _categoryGuess = null;
         _selectedTagIds = {};
         _amountMode = true;
+        // The next entry starts on the category just used, whether it was
+        // picked, guessed from a receipt or the default.
+        _selectedCategoryId = categoryId;
       });
       _amountFocus.requestFocus();
       _showMessage('Saved');
@@ -472,8 +489,8 @@ class _AddScreenState extends ConsumerState<AddScreen> {
 
   /// Categories usable for [_type]: kind-agnostic ("both") categories plus
   /// ones matching the current Spend/Income toggle exactly. Backs both the
-  /// category grid (so an off-kind category can't be selected) and
-  /// [_firstValidCategory]'s default pick.
+  /// category row and menu (so an off-kind category can't be selected) and
+  /// [_firstValidCategory]'s fallback pick.
   List<Category> _categoriesForType(List<Category> categories) {
     final wantedKind = _type == TransactionType.expense
         ? CategoryKind.expense
@@ -486,7 +503,10 @@ class _AddScreenState extends ConsumerState<AddScreen> {
 
   int? _firstValidCategory(List<Category> categories) {
     final matching = _categoriesForType(categories);
-    return matching.isEmpty ? null : matching.first.id;
+    if (matching.isEmpty) return null;
+    return matching
+        .firstWhere((c) => !c.archived, orElse: () => matching.first)
+        .id;
   }
 
   String? _nullIfBlank(String value) {
@@ -505,6 +525,12 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final tagsAsync = ref.watch(tagsProvider);
     final currency = ref.watch(activeCurrencyProvider);
     final isExpense = _type == TransactionType.expense;
+    final lastUsedAsync = ref.watch(lastUsedCategoryIdsProvider);
+    final awaitingDefault =
+        !_isEditing &&
+        _selectedCategoryId == null &&
+        _categoryGuess == null &&
+        lastUsedAsync.isLoading;
     // An SMS review edit saves exactly one entry, then drops the capture.
     final showAddAnother =
         !_isEditing && widget.prefill?.source != TransactionSource.sms;
@@ -570,26 +596,28 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                 style: TextStyle(color: colors.crit),
               ),
               data: (categories) {
+                // Wait for the default (a fraction of a second) rather than
+                // showing the first category and then switching it.
+                if (awaitingDefault) {
+                  return const SizedBox(
+                    height: 48,
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
                 final categoriesForType = _categoriesForType(categories);
                 final resolvedId = _resolvedCategoryId(categories);
                 final matches = categoriesForType.where(
                   (c) => c.id == resolvedId,
                 );
-                return _CategoryField(
+                return CategoryChipRow(
+                  type: _type,
                   categories: categoriesForType,
                   selected: matches.isEmpty ? null : matches.first,
+                  offerFrequent: !_isEditing,
                   onSelect: (id) => setState(() => _selectedCategoryId = id),
                 );
               },
             ),
-            if (!_isEditing)
-              FrequentCategoryChips(
-                type: _type,
-                selectedId: _resolvedCategoryId(
-                  categoriesAsync.value ?? const [],
-                ),
-                onSelect: (id) => setState(() => _selectedCategoryId = id),
-              ),
             const SizedBox(height: 12),
             Container(
               decoration: BoxDecoration(
@@ -994,199 +1022,6 @@ class _AmountCaption extends StatelessWidget {
           style: style,
         ),
       ),
-    );
-  }
-}
-
-/// The category select field: a tappable closed row (tinted-circle icon +
-/// name + chevron) that opens a floating [MenuAnchor] listing every category
-/// for the current type - a native "form select" instead of the old
-/// always-visible grid, freeing up space above the fold.
-class _CategoryField extends StatelessWidget {
-  final List<Category> categories;
-  final Category? selected;
-  final ValueChanged<int> onSelect;
-
-  const _CategoryField({
-    required this.categories,
-    required this.selected,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (categories.isEmpty) return const SizedBox.shrink();
-    final colors = context.colors;
-    const panelPadding = 6.0;
-
-    // A LayoutBuilder rather than a fixed width - the menu panel otherwise
-    // sizes to its widest row instead of matching the field it hangs off.
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return MenuAnchor(
-          alignmentOffset: const Offset(0, 8),
-          style: MenuStyle(
-            backgroundColor: WidgetStatePropertyAll(colors.card),
-            surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-            shape: WidgetStatePropertyAll(
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-            ),
-            padding: const WidgetStatePropertyAll(EdgeInsets.all(panelPadding)),
-          ),
-          menuChildren: [
-            for (final category in categories)
-              SizedBox(
-                width: constraints.maxWidth - panelPadding * 2,
-                child: _CategoryMenuItem(
-                  category: category,
-                  selected: category.id == selected?.id,
-                  colors: colors,
-                  onSelect: () => onSelect(category.id),
-                ),
-              ),
-          ],
-          builder: (context, controller, _) {
-            final isOpen = controller.isOpen;
-            return PressableScale(
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  key: const ValueKey('add-category-field'),
-                  onTap: () => isOpen ? controller.close() : controller.open(),
-                  borderRadius: BorderRadius.circular(16),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 15,
-                      vertical: 13,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.card,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: isOpen ? colors.brand : colors.line2,
-                        width: isOpen ? 2 : 1,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        _CategoryIcon(category: selected, colors: colors),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            selected?.name ?? 'Select category',
-                            style: TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
-                              color: selected == null
-                                  ? colors.ink3
-                                  : colors.ink,
-                            ),
-                          ),
-                        ),
-                        AnimatedRotation(
-                          turns: isOpen ? 0.5 : 0,
-                          duration: const Duration(milliseconds: 200),
-                          child: Icon(
-                            Icons.keyboard_arrow_down,
-                            color: isOpen ? colors.brand : colors.ink3,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-}
-
-/// One row in the open category menu: tinted-circle icon + name, with a
-/// checkmark and brand-soft highlight on whichever category is selected.
-class _CategoryMenuItem extends StatelessWidget {
-  final Category category;
-  final bool selected;
-  final StaxColors colors;
-  final VoidCallback onSelect;
-
-  const _CategoryMenuItem({
-    required this.category,
-    required this.selected,
-    required this.colors,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return MenuItemButton(
-      onPressed: onSelect,
-      style: ButtonStyle(
-        backgroundColor: WidgetStatePropertyAll(
-          selected ? colors.brandSoft : Colors.transparent,
-        ),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-        padding: const WidgetStatePropertyAll(
-          EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        ),
-        alignment: Alignment.centerLeft,
-      ),
-      child: Row(
-        children: [
-          _CategoryIcon(category: category, colors: colors),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              category.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: selected ? colors.brand : colors.ink,
-              ),
-            ),
-          ),
-          if (selected) Icon(Icons.check, size: 18, color: colors.brand),
-        ],
-      ),
-    );
-  }
-}
-
-/// The tinted-circle category glyph shared by the closed field and every
-/// menu row - a neutral card2 circle when [category] is null (nothing
-/// resolved yet, e.g. no categories exist for the current type).
-class _CategoryIcon extends StatelessWidget {
-  final Category? category;
-  final StaxColors colors;
-
-  const _CategoryIcon({required this.category, required this.colors});
-
-  @override
-  Widget build(BuildContext context) {
-    final category = this.category;
-    if (category == null) {
-      return Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(color: colors.card2, shape: BoxShape.circle),
-        child: Icon(Icons.category_outlined, size: 18, color: colors.ink3),
-      );
-    }
-    final visual = categoryVisual(category, colors);
-    return Container(
-      width: 36,
-      height: 36,
-      decoration: BoxDecoration(
-        color: tintOnCard(visual.color, colors.card),
-        shape: BoxShape.circle,
-      ),
-      child: Icon(visual.icon, size: 18, color: visual.color),
     );
   }
 }

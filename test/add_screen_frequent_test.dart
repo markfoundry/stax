@@ -5,6 +5,7 @@ import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/ui/screens/add/add_screen.dart';
+import 'package:stax/ui/screens/add/category_chip_row.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 
 import 'test_utils.dart';
@@ -91,13 +92,57 @@ void main() {
   Finder checkOn(String category) =>
       find.descendant(of: chip(category), matching: find.byIcon(Icons.check));
 
-  Finder categoryField() => find.byKey(const ValueKey('add-category-field'));
+  Finder selectedChip(String category) =>
+      find.byKey(ValueKey('add-selected-chip-${ids[category]}'));
 
-  testWidgets('shows nothing without history', (tester) async {
+  Finder moreChip() => find.byKey(const ValueKey('add-category-more-chip'));
+
+  /// The row scrolls sideways and a phone shows about two chips, so reach a
+  /// chip the way a user would.
+  Future<void> tapChip(WidgetTester tester, Finder chip) async {
+    await tester.ensureVisible(chip);
+    await tester.pump();
+    await tester.tap(chip);
+    await tester.pump();
+  }
+
+  /// Chips left to right as they read.
+  List<String> chipOrder(WidgetTester tester) {
+    final names = [
+      for (final name in ids.keys)
+        if (chip(name).evaluate().isNotEmpty ||
+            selectedChip(name).evaluate().isNotEmpty)
+          name,
+    ];
+    double left(String name) => tester
+        .getTopLeft(
+          chip(name).evaluate().isNotEmpty ? chip(name) : selectedChip(name),
+        )
+        .dx;
+    return names..sort((a, b) => left(a).compareTo(left(b)));
+  }
+
+  testWidgets('without history the row is the first category and More', (
+    tester,
+  ) async {
     await pumpAdd(tester);
 
     expect(find.text('Frequent'), findsNothing);
-    expect(find.byKey(const ValueKey('add-category-field')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Frequent category')), findsNothing);
+    expect(selectedChip('Food & Dining'), findsOneWidget);
+    expect(
+      checkOn('Food & Dining'),
+      findsNothing,
+    ); // selected chips are keyed apart
+    expect(
+      find.descendant(
+        of: selectedChip('Food & Dining'),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+    expect(moreChip(), findsOneWidget);
+    expect(find.byKey(const ValueKey('add-category-field')), findsNothing);
 
     await drainPendingTimers(tester);
   });
@@ -110,49 +155,52 @@ void main() {
     await seedHistory();
     await pumpAdd(tester);
 
-    expect(find.text('Frequent'), findsOneWidget);
+    expect(find.text('Frequent'), findsNothing);
     expect(chip('Transport'), findsOneWidget);
     expect(chip('Food & Dining'), findsOneWidget);
     expect(chip('Bills'), findsOneWidget);
     expect(chip('Shopping'), findsNothing);
-    // Reading order: a later chip sits lower, or on the same line to the right.
-    bool before(String a, String b) {
-      final pa = tester.getTopLeft(chip(a));
-      final pb = tester.getTopLeft(chip(b));
-      return pa.dy < pb.dy || (pa.dy == pb.dy && pa.dx < pb.dx);
-    }
+    expect(selectedChip('Shopping'), findsNothing);
 
-    expect(before('Transport', 'Food & Dining'), isTrue);
-    expect(before('Food & Dining', 'Bills'), isTrue);
-    for (final name in ['Transport', 'Food & Dining', 'Bills']) {
+    // The chosen category (the newest entry's, Bills) leads, the rest keep
+    // their rank, and each appears once.
+    expect(checkOn('Bills'), findsOneWidget);
+    expect(chipOrder(tester), ['Bills', 'Transport', 'Food & Dining']);
+    expect(
+      find.descendant(
+        of: find.byType(CategoryChipRow),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+
+    for (final name in ['Bills', 'Transport', 'Food & Dining']) {
+      await tester.ensureVisible(chip(name));
+      await tester.pump();
       expect(tester.getSize(chip(name)).height, greaterThanOrEqualTo(48));
       expect(find.bySemanticsLabel('Frequent category, $name'), findsOneWidget);
     }
+    expect(tester.getSize(moreChip()).height, greaterThanOrEqualTo(48));
+    expect(find.bySemanticsLabel('More categories'), findsOneWidget);
 
     semantics.dispose();
     await drainPendingTimers(tester);
   });
 
-  testWidgets('tapping a chip selects that category in the dropdown', (
+  testWidgets('tapping a chip selects it and moves it to the front', (
     tester,
   ) async {
     await seedHistory();
     await pumpAdd(tester);
 
-    expect(
-      find.descendant(of: categoryField(), matching: find.text('Transport')),
-      findsNothing,
-    );
+    expect(checkOn('Transport'), findsNothing);
+    expect(chipOrder(tester).first, 'Bills');
 
-    await tester.tap(chip('Transport'));
-    await tester.pump();
+    await tapChip(tester, chip('Transport'));
 
-    expect(
-      find.descendant(of: categoryField(), matching: find.text('Transport')),
-      findsOneWidget,
-    );
     expect(checkOn('Transport'), findsOneWidget);
-    expect(checkOn('Food & Dining'), findsNothing);
+    expect(checkOn('Bills'), findsNothing);
+    expect(chipOrder(tester), ['Transport', 'Food & Dining', 'Bills']);
 
     await drainPendingTimers(tester);
   });
@@ -164,45 +212,70 @@ void main() {
     await pumpAdd(tester);
 
     await tester.enterText(find.byType(TextField).first, '120');
-    await tester.tap(chip('Bills'));
-    await tester.pump();
+    await tapChip(tester, chip('Food & Dining'));
     await tester.tap(find.byKey(const ValueKey('add-save-btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
     final saved = (await db.transactionRepository.getAll()).first;
     expect(saved.amountPaise, 12000);
-    expect(saved.categoryId, ids['Bills']);
+    expect(saved.categoryId, ids['Food & Dining']);
 
     await drainPendingTimers(tester);
   });
 
-  testWidgets('a chip follows a category picked in the dropdown', (
+  testWidgets('More opens every category and a pick becomes the chosen chip', (
     tester,
   ) async {
     await seedHistory();
     await pumpAdd(tester);
 
-    await tester.tap(categoryField());
+    await tester.tap(moreChip());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.widgetWithText(MenuItemButton, 'Bills'));
+    for (final name in ['Shopping', 'Bills', 'Transport', 'Food & Dining']) {
+      expect(find.widgetWithText(MenuItemButton, name), findsOneWidget);
+    }
+    // The menu stays on screen even though More sits at the right edge.
+    final menu = tester.getRect(
+      find.widgetWithText(MenuItemButton, 'Shopping'),
+    );
+    expect(menu.left, greaterThanOrEqualTo(0));
+    expect(menu.right, lessThanOrEqualTo(360));
+
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Shopping'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(checkOn('Bills'), findsOneWidget);
-    expect(checkOn('Transport'), findsNothing);
+    expect(selectedChip('Shopping'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: selectedChip('Shopping'),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+    expect(checkOn('Bills'), findsNothing);
+    expect(chipOrder(tester).first, 'Shopping');
+
+    await tester.enterText(find.byType(TextField).first, '10');
+    await tester.tap(find.byKey(const ValueKey('add-save-btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      (await db.transactionRepository.getAll()).first.categoryId,
+      ids['Shopping'],
+    );
 
     await drainPendingTimers(tester);
   });
 
-  testWidgets('Save and add another keeps the pick in sync', (tester) async {
+  testWidgets('Save and add another keeps the pick', (tester) async {
     await seedHistory();
     await pumpAdd(tester);
 
     await tester.enterText(find.byType(TextField).first, '75');
-    await tester.tap(chip('Food & Dining'));
-    await tester.pump();
+    await tapChip(tester, chip('Food & Dining'));
     await tester.tap(
       find.byKey(const ValueKey('add-save-and-add-another-btn')),
     );
@@ -214,13 +287,7 @@ void main() {
 
     expect(await db.transactionRepository.getAll(), hasLength(7));
     expect(checkOn('Food & Dining'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: categoryField(),
-        matching: find.text('Food & Dining'),
-      ),
-      findsOneWidget,
-    );
+    expect(chipOrder(tester).first, 'Food & Dining');
 
     await tester.enterText(find.byType(TextField).first, '80');
     await tester.tap(find.byKey(const ValueKey('add-save-btn')));
@@ -228,13 +295,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     final all = await db.transactionRepository.getAll();
-    expect(
-      all.where((t) => t.amountPaise == 7500 || t.amountPaise == 8000),
-      hasLength(2),
-    );
-    for (final t in all.where(
+    final added = all.where(
       (t) => t.amountPaise == 7500 || t.amountPaise == 8000,
-    )) {
+    );
+    expect(added, hasLength(2));
+    for (final t in added) {
       expect(t.categoryId, ids['Food & Dining']);
     }
 
@@ -260,27 +325,34 @@ void main() {
     expect(chip('Other'), findsOneWidget);
     expect(chip('Transport'), findsNothing);
     expect(chip('Food & Dining'), findsNothing);
+    // Other is the newest income entry's, so it is the one chosen.
+    expect(checkOn('Other'), findsOneWidget);
 
-    await tester.tap(chip('Other'));
-    await tester.pump();
-    expect(
-      find.descendant(of: categoryField(), matching: find.text('Other')),
-      findsOneWidget,
-    );
-
-    await drainPendingTimers(tester);
-  });
-
-  testWidgets('is not offered when editing an existing entry', (tester) async {
-    await seedHistory();
-    final tx = (await db.transactionRepository.getAll()).first;
-    await pumpAdd(tester, editing: tx);
-
-    expect(find.text('Frequent'), findsNothing);
-    expect(chip('Transport'), findsNothing);
+    await tapChip(tester, chip('Income'));
+    expect(checkOn('Income'), findsOneWidget);
+    expect(checkOn('Other'), findsNothing);
 
     await drainPendingTimers(tester);
   });
+
+  testWidgets(
+    'editing shows the entry\'s category and More, no frequent chips',
+    (tester) async {
+      await seedHistory();
+      final tx = (await db.transactionRepository.getAll()).first;
+      await pumpAdd(tester, editing: tx);
+
+      expect(chip('Transport'), findsNothing);
+      expect(chip('Food & Dining'), findsNothing);
+      expect(
+        find.byKey(ValueKey('add-selected-chip-${tx.categoryId}')),
+        findsOneWidget,
+      );
+      expect(moreChip(), findsOneWidget);
+
+      await drainPendingTimers(tester);
+    },
+  );
 
   testWidgets('ignores charges older than 30 days', (tester) async {
     await use('Transport', 4, daysAgo: 45);
@@ -289,6 +361,7 @@ void main() {
 
     expect(chip('Bills'), findsOneWidget);
     expect(chip('Transport'), findsNothing);
+    expect(selectedChip('Transport'), findsNothing);
 
     await drainPendingTimers(tester);
   });
