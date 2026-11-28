@@ -110,7 +110,7 @@ void main() {
     await tester.tap(find.text('Calendar'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('November'), findsOneWidget);
+    expect(find.text('November 2026'), findsOneWidget);
 
     appNow = () => DateTime(2026, 12, 1, 0, 0, 5);
     final container = ProviderScope.containerOf(
@@ -120,7 +120,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('December'), findsOneWidget);
+    expect(find.text('December 2026'), findsOneWidget);
     await drain(tester);
   });
 
@@ -134,10 +134,10 @@ void main() {
     await tester.tap(find.text('Calendar'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byKey(const ValueKey('month-switcher-prev')));
+    await tester.tap(find.byKey(const ValueKey('heatmap-nav-prev')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('October'), findsOneWidget);
+    expect(find.text('October 2026'), findsOneWidget);
 
     appNow = () => DateTime(2026, 12, 1, 0, 0, 5);
     ProviderScope.containerOf(
@@ -146,8 +146,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('December'), findsOneWidget);
-    expect(find.text('October'), findsNothing);
+    expect(find.text('December 2026'), findsOneWidget);
+    expect(find.text('October 2026'), findsNothing);
     await drain(tester);
   });
 
@@ -157,10 +157,13 @@ void main() {
     appNow = () => DateTime(2026, 11, 20, 9);
     await spend(100, DateTime(2026, 10, 2));
     await pump(tester);
-    await tester.tap(find.byKey(const ValueKey('month-switcher-prev')));
+    await tester.tap(find.text('Calendar'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('October'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('heatmap-nav-prev')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('October 2026'), findsOneWidget);
 
     appNow = () => DateTime(2026, 11, 21, 8);
     ProviderScope.containerOf(
@@ -169,7 +172,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('October'), findsOneWidget);
+    expect(find.text('October 2026'), findsOneWidget);
     await drain(tester);
   });
 

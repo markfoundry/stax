@@ -18,7 +18,7 @@ import '../../widgets/calendar_heatmap.dart';
 import '../../widgets/category_donut.dart';
 import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/empty_state.dart';
-import '../../widgets/month_switcher.dart';
+import '../../widgets/pressable_scale.dart';
 import '../../widgets/progress_bar.dart';
 
 enum _AnalyticsView { charts, calendar }
@@ -69,8 +69,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
             : ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 children: [
-                  const MonthSwitcher(),
-                  const SizedBox(height: 4),
                   _ViewToggle(
                     view: _view,
                     onChanged: (v) => setState(() => _view = v),
@@ -756,8 +754,9 @@ class _Card extends StatelessWidget {
   }
 }
 
-/// The Calendar view: a month heatmap for the month the [MonthSwitcher] at
-/// the top of Insights has selected, the same one the Charts view shows.
+/// The Calendar view: a month heatmap with its own prev/next month nav. It
+/// pages [selectedMonthProvider], so it moves the month Home, Budgets and
+/// the Charts view are showing too.
 class _CalendarSection extends ConsumerStatefulWidget {
   const _CalendarSection({super.key});
 
@@ -766,8 +765,13 @@ class _CalendarSection extends ConsumerStatefulWidget {
 }
 
 class _CalendarSectionState extends ConsumerState<_CalendarSection> {
-  void _openDay(MonthKey month, int day) {
-    final date = DateTime(month.year, month.month, day);
+  MonthKey get _month => ref.read(selectedMonthProvider);
+
+  void _shiftMonth(int delta) =>
+      ref.read(selectedMonthProvider.notifier).shift(delta);
+
+  void _openDay(int day) {
+    final date = DateTime(_month.year, _month.month, day);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -781,28 +785,149 @@ class _CalendarSectionState extends ConsumerState<_CalendarSection> {
     final colors = context.colors;
     final month = ref.watch(selectedMonthProvider);
     final dailyAsync = ref.watch(dailySpendForMonthProvider(month));
+    final bounds = ref.watch(monthBoundsProvider);
+    // Nothing before the first transaction, and no data for a month that
+    // hasn't happened yet.
+    final canGoBack = compareMonths(month, bounds.min) > 0;
+    final canGoForward = compareMonths(month, bounds.max) < 0;
 
     return _Card(
-      child: dailyAsync.when(
-        loading: () => const SizedBox(
-          height: 240,
-          child: Center(child: CircularProgressIndicator()),
-        ),
-        error: (err, st) => SizedBox(
-          height: 90,
-          child: Center(
-            child: Text(
-              'Could not load calendar',
-              style: TextStyle(color: colors.crit),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _MonthNavHeader(
+            month: month,
+            canGoBack: canGoBack,
+            canGoForward: canGoForward,
+            onPrev: () => _shiftMonth(-1),
+            onNext: () => _shiftMonth(1),
+          ),
+          const SizedBox(height: 14),
+          dailyAsync.when(
+            loading: () => const SizedBox(
+              height: 240,
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (err, st) => SizedBox(
+              height: 90,
+              child: Center(
+                child: Text(
+                  'Could not load calendar',
+                  style: TextStyle(color: colors.crit),
+                ),
+              ),
+            ),
+            data: (daily) => CalendarHeatmap(
+              year: month.year,
+              month: month.month,
+              dailySpendPaise: daily,
+              currency: ref.watch(activeCurrencyProvider),
+              onDayTap: _openDay,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MonthNavHeader extends StatelessWidget {
+  final MonthKey month;
+  final bool canGoBack;
+  final bool canGoForward;
+  final VoidCallback onPrev;
+  final VoidCallback onNext;
+
+  const _MonthNavHeader({
+    required this.month,
+    required this.canGoBack,
+    required this.canGoForward,
+    required this.onPrev,
+    required this.onNext,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        _NavButton(
+          key: const ValueKey('heatmap-nav-prev'),
+          icon: Icons.chevron_left,
+          label: 'Previous month',
+          onTap: canGoBack ? onPrev : null,
         ),
-        data: (daily) => CalendarHeatmap(
-          year: month.year,
-          month: month.month,
-          dailySpendPaise: daily,
-          currency: ref.watch(activeCurrencyProvider),
-          onDayTap: (day) => _openDay(month, day),
+        Text(
+          '${monthFullName(month.month)} ${month.year}',
+          style: TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w800,
+            color: colors.ink,
+          ),
+        ),
+        _NavButton(
+          key: const ValueKey('heatmap-nav-next'),
+          icon: Icons.chevron_right,
+          label: 'Next month',
+          onTap: canGoForward ? onNext : null,
+        ),
+      ],
+    );
+  }
+}
+
+class _NavButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  const _NavButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final enabled = onTap != null;
+    // The drawn button stays 32dp; the outer 48dp box is its tap target.
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: PressableScale(
+              child: Material(
+                color: colors.card2,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  onTap: onTap,
+                  customBorder: const CircleBorder(),
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Icon(
+                      icon,
+                      size: 20,
+                      color: enabled
+                          ? colors.ink2
+                          : colors.ink3.withValues(alpha: 0.4),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

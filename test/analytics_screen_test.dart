@@ -1,6 +1,6 @@
 // Dedicated widget test for AnalyticsScreen's Calendar view: the heatmap
 // grid renders and tinting reflects real spend, tapping a day opens that
-// day's transactions, and the month switcher at the top pages the calendar.
+// day's transactions, and the prev/next arrows navigate months.
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
@@ -122,67 +122,96 @@ void main() {
     await drainPendingTimers(tester);
   });
 
-  testWidgets('the month switcher pages the calendar between months', (
-    tester,
-  ) async {
+  testWidgets('the prev/next arrows navigate between months', (tester) async {
     db = openTestDatabase(seed: true);
     await seedBaselineTransaction(await seedFoodCategory());
     await pumpAnalyticsScreen(tester);
     await openCalendarView(tester);
 
     final now = DateTime.now();
-    String label(DateTime d) =>
-        formatMonthLabel(d.year, d.month, currentYear: now.year);
-    expect(find.text(label(now)), findsOneWidget);
+    expect(
+      find.text('${monthFullName(now.month)} ${now.year}'),
+      findsOneWidget,
+    );
 
-    await tester.tap(find.byKey(const ValueKey('month-switcher-prev')));
+    await tester.tap(find.byKey(const ValueKey('heatmap-nav-prev')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
     final prev = DateTime(now.year, now.month - 1);
-    expect(find.text(label(prev)), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('month-switcher-next')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.text(label(now)), findsOneWidget);
-
-    await drainPendingTimers(tester);
-  });
-
-  testWidgets('the Charts view follows the same month switcher', (
-    tester,
-  ) async {
-    db = openTestDatabase(seed: true);
-    await seedBaselineTransaction(await seedFoodCategory());
-    await pumpAnalyticsScreen(tester);
-    final c = ProviderScope.containerOf(
-      tester.element(find.byType(AnalyticsScreen)),
+    expect(
+      find.text('${monthFullName(prev.month)} ${prev.year}'),
+      findsOneWidget,
     );
 
-    await tester.tap(find.byKey(const ValueKey('month-switcher-prev')));
+    await tester.tap(find.byKey(const ValueKey('heatmap-nav-next')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    final shown = c.read(selectedMonthProvider);
-    final now = DateTime.now();
-    expect(shown, (
-      year: DateTime(now.year, now.month - 1).year,
-      month: DateTime(now.year, now.month - 1).month,
-    ));
 
-    await openCalendarView(tester);
     expect(
-      find.text(
-        formatMonthLabel(shown.year, shown.month, currentYear: now.year),
-      ),
+      find.text('${monthFullName(now.month)} ${now.year}'),
       findsOneWidget,
     );
 
     await drainPendingTimers(tester);
   });
 
-  testWidgets('the month controls have 48dp targets and spoken labels', (
+  testWidgets('the calendar pages the shared selected month', (tester) async {
+    db = openTestDatabase(seed: true);
+    await seedBaselineTransaction(await seedFoodCategory());
+    await pumpAnalyticsScreen(tester);
+    await openCalendarView(tester);
+    final c = ProviderScope.containerOf(
+      tester.element(find.byType(AnalyticsScreen)),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('heatmap-nav-prev')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final now = DateTime.now();
+    final prev = DateTime(now.year, now.month - 1);
+    expect(c.read(selectedMonthProvider), (year: prev.year, month: prev.month));
+
+    // And a month chosen elsewhere (Home, Budgets) shows here.
+    c.read(selectedMonthProvider.notifier).select((year: 2024, month: 3));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('March 2024'), findsOneWidget);
+
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('prev stops at the month of the first transaction', (
+    tester,
+  ) async {
+    db = openTestDatabase(seed: true);
+    final foodId = await seedFoodCategory();
+    final now = DateTime.now();
+    await db.transactionRepository.create(
+      TransactionsCompanion.insert(
+        amountPaise: 100,
+        type: TransactionType.expense,
+        categoryId: foodId,
+        occurredAt: DateTime(now.year, now.month, 1, 12),
+      ),
+    );
+    await pumpAnalyticsScreen(tester);
+    await openCalendarView(tester);
+
+    await tester.tap(find.byKey(const ValueKey('heatmap-nav-prev')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      find.text('${monthFullName(now.month)} ${now.year}'),
+      findsOneWidget,
+    );
+
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('month nav buttons have 48dp targets and spoken labels', (
     tester,
   ) async {
     final handle = tester.ensureSemantics();
@@ -191,22 +220,18 @@ void main() {
     await pumpAnalyticsScreen(tester);
     await openCalendarView(tester);
 
-    for (final key in const ['month-switcher-prev', 'month-switcher-label']) {
+    for (final key in const ['heatmap-nav-prev', 'heatmap-nav-next']) {
       final size = tester.getSize(find.byKey(ValueKey(key)));
       expect(size.width, greaterThanOrEqualTo(48), reason: key);
       expect(size.height, greaterThanOrEqualTo(48), reason: key);
     }
     expect(
-      tester
-          .getSemantics(find.byKey(const ValueKey('month-switcher-prev')))
-          .label,
+      tester.getSemantics(find.byKey(const ValueKey('heatmap-nav-prev'))).label,
       'Previous month',
     );
     expect(
-      tester
-          .getSemantics(find.byKey(const ValueKey('month-switcher-label')))
-          .label,
-      'Select month',
+      tester.getSemantics(find.byKey(const ValueKey('heatmap-nav-next'))).label,
+      'Next month',
     );
 
     handle.dispose();
