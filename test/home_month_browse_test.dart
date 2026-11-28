@@ -292,6 +292,34 @@ void main() {
     });
   });
 
+  testWidgets('the light theme renders live and closed months', (tester) async {
+    await budget(5000000, 2026, 10);
+    await tx(4120000, DateTime(2026, 10, 10));
+    await tx(1000000, DateTime(2026, 11, 3));
+    tester.view.physicalSize = const Size(1080, 9000);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [databaseProvider.overrideWithValue(db)],
+        child: MaterialApp(theme: AppTheme.light, home: const HomeScreen()),
+      ),
+    );
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('On track'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tap(tester, find.byKey(prev));
+    expect(find.text('Under by ${formatRupees(880000)}'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await drain(tester);
+  });
+
   group('large text on a narrow phone', () {
     for (final scale in [1.3, 2.0]) {
       testWidgets('the switcher and hero fit at ${scale}x', (tester) async {
