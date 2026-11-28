@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../data/local/enums.dart';
 import '../../utils/clock.dart';
 import 'currency.dart';
 
@@ -40,6 +41,13 @@ String monthFullName(int month) => _monthsFull[month - 1];
 /// Short month name, 1-indexed (1 = January), e.g. for the Analytics trend
 /// chart's x-axis labels ("Feb", "Mar", ...).
 String monthShortName(int month) => _monthsShort[month - 1];
+
+/// The month switcher's label: "November" inside [currentYear], "November
+/// 2025" in any other year, where the bare name would be ambiguous.
+String formatMonthLabel(int year, int month, {required int currentYear}) =>
+    year == currentYear
+    ? monthFullName(month)
+    : '${monthFullName(month)} $year';
 
 /// `minorUnits` (paise, cents, ...) -> whole units of [currency] with its
 /// digit grouping, e.g. 4238000 paise of INR -> "₹42,380" (Indian 2-2-3),
@@ -83,6 +91,20 @@ String formatSignedRupees(
   final sign = isIncome ? '+' : '−'; // U+2212 minus sign, not a hyphen.
   return '$sign${formatRupees(minorUnits.abs(), currency: currency)}';
 }
+
+/// [formatSignedRupees] keyed by a transaction's [type]: an expense reads
+/// "−₹1,560", income "+₹95,000". Every place a single transaction's amount
+/// is shown (Activity rows, Home's Recent tiles) goes through this so the
+/// two never disagree about the sign.
+String formatSignedAmount(
+  int minorUnits,
+  TransactionType type, {
+  Currency currency = defaultCurrency,
+}) => formatSignedRupees(
+  minorUnits,
+  isIncome: type == TransactionType.income,
+  currency: currency,
+);
 
 /// Abbreviated form for tight spaces (budget ring, safe/day, donut center):
 /// under 1,000 units shows the full amount, then "k" (thousands) and, for
