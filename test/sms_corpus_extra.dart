@@ -34,6 +34,11 @@ final List<(String, String, Expect?)> smsCorpusExtra = [
     debit(50000, 'city cafe', '1234'),
   ),
   (
+    'AX-HDFCBK',
+    'Rs.649.00 debited from a/c **1234 on 08-11-26 towards NETFLIX via UPI Mandate (UMN: nf1234567@hdfcbank).',
+    debit(64900, 'netflix', '1234'),
+  ),
+  (
     'VM-HDFCBK',
     'Payment Alert: We have received payment of Rs. 15,000.00 on your HDFC Bank Credit Card ending 4321 on 08-NOV-2026. Thank you.',
     transfer(1500000, _i, '4321'),

@@ -120,8 +120,10 @@ final _reject = [
   ),
   _ci(r'\bfailed\b|\bdeclined\b|unsuccessful|could not be processed'),
   _ci(
-    r'will be (debited|deducted|charged)|mandate|\bis due\b|due date|'
-    r'minimum (amount )?due|\bdue on\b|\bdue by\b|scheduled for',
+    r'(will|to|going to) be (debited|deducted|charged)|'
+    r'mandate (?:\w+ ){0,3}(created|registered|set ?up|approved|revoked|'
+    r'cancel\w*|paused|modified|activated)|\bis due\b|due date|'
+    r'minimum (amount )?due|\bdue on\b|\bdue by\b|scheduled (for|to)',
   ),
   _ci(r'collect request|has requested|requested (money|rs|inr)|request money'),
 ];
@@ -163,7 +165,9 @@ final _account = _ci(
   r'\s*[:\-]?\s*[x*]*\d*?(\d{3,4})(?!\d)',
 );
 
-final _vpa = _ci(r'(?:vpa\s*:?\s*)?\b([a-z0-9][\w.\-]*@[a-z][\w.\-]*[a-z])');
+final _vpa = _ci(
+  r'(?:\b(vpa|umn)\s*:?\s*)?\b([a-z0-9][\w.\-]*@[a-z][\w.\-]*[a-z])',
+);
 final _info = _ci(r'info\s*:?\s*([^\n]+?)(?:\.\s|\.$|$)');
 const _stop =
     r'(?=\s+(?:on|dated|using|via|for|txn|avl|upi|from|has|is|was|to|and|'
@@ -278,7 +282,7 @@ TransactionType? _extractType(String body) {
 }
 
 String? _extractMerchant(String body, TransactionType type) {
-  final vpa = _vpa.firstMatch(body)?.group(1);
+  final vpa = _extractVpa(body);
   if (vpa != null) return vpa;
   final info = _info.firstMatch(body)?.group(1);
   if (info != null) {
@@ -293,6 +297,16 @@ String? _extractMerchant(String body, TransactionType type) {
       final hit = m.group(1)!.trim();
       if (_isName(hit)) return hit;
     }
+  }
+  return null;
+}
+
+/// The first VPA in [body]. A UPI mandate number (`UMN: abc@bank`) is a
+/// reference, not a counterparty.
+String? _extractVpa(String body) {
+  for (final m in _vpa.allMatches(body)) {
+    if (m.group(1)?.toLowerCase() == 'umn') continue;
+    return m.group(2);
   }
   return null;
 }
