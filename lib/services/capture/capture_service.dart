@@ -121,7 +121,7 @@ class CaptureService {
     final categoryId = rule?.categoryId;
     final held =
         (rule != null && rule.autoAdd
-            ? _heldReason(rule, sms, parsed)
+            ? await _heldReason(rule, sms, parsed)
             : null) ??
         (twin ? _twinReason : null);
     if (!autoAdd ||
@@ -160,7 +160,11 @@ class CaptureService {
   /// Sender IDs are spoofable, so a trusted merchant auto-adds only from
   /// the sender it was trusted on, with an operator route prefix (AX-, VM-)
   /// as real bank alerts carry, and at a familiar size.
-  String? _heldReason(MerchantRule rule, RawSms sms, ParsedCapture parsed) {
+  Future<String?> _heldReason(
+    MerchantRule rule,
+    RawSms sms,
+    ParsedCapture parsed,
+  ) async {
     if (rule.trustedSender != senderHeader(sms.sender) ||
         !_routedSender.hasMatch(sms.sender.trim())) {
       return 'New sender for this merchant';
@@ -168,8 +172,21 @@ class CaptureService {
     if (parsed.amountPaise > rule.maxConfirmedPaise * 10) {
       return 'Much larger than usual';
     }
+    // The rule was trusted on one direction: a refund or a friend paying
+    // back must not be filed under an expense-only category unseen.
+    final categoryId = rule.categoryId;
+    final category = categoryId == null
+        ? null
+        : await _db.categoryRepository.getById(categoryId);
+    if (category != null && !_fits(category.kind, parsed.type)) {
+      return 'Not the usual direction for this merchant';
+    }
     return null;
   }
+
+  bool _fits(CategoryKind kind, TransactionType type) =>
+      kind == CategoryKind.both ||
+      (kind == CategoryKind.expense) == (type == TransactionType.expense);
 
   /// Clears raw SMS text left by older builds, which stored it on Pending
   /// rows. Cheap: touches only rows that still have it, and wakes no

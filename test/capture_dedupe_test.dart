@@ -205,6 +205,30 @@ void main() {
       final rule = (await service.watchRules().first).single;
       expect(rule.maxConfirmedPaise, 25000);
     });
+
+    test('an expense-only category is not auto-filled for a credit', () async {
+      await setRule();
+      final result = await service.ingest([
+        _sms(
+          'Rs 100.00 credited to A/c XX1234 on 10-11-26 from VPA '
+          'swiggy.store@axisbank (UPI Ref No 600011113333).',
+          at: later,
+        ),
+      ]);
+      expect((result.autoAdded, result.pending), (0, 1));
+    });
+
+    test('an income category still auto-adds a matching credit', () async {
+      await setRule(category: incomeId);
+      final result = await service.ingest([
+        _sms(
+          'Rs 100.00 credited to A/c XX1234 on 10-11-26 from VPA '
+          'swiggy.store@axisbank (UPI Ref No 600011113333).',
+          at: later,
+        ),
+      ]);
+      expect(result.autoAdded, 1);
+    });
   });
 
   test(
