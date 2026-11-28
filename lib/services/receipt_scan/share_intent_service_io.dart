@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:path/path.dart' as p;
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/ui/screens/add/add_screen.dart';
@@ -46,9 +45,6 @@ class ShareIntentService {
   void dispose() => unawaited(_subscription?.cancel());
 
   Future<void> _handle(List<SharedMediaFile> media) async {
-    // TODO: remove once we know what CRED/GPay actually send
-    await _debugShowSharePayload(media);
-
     final shared = media.first;
     final draft = switch (shared.type) {
       SharedMediaType.text => buildDraftFromText(
@@ -77,8 +73,7 @@ class ShareIntentService {
 
   /// Waits one frame for the navigator to attach on a cold start (the first
   /// frame may not have done so yet) rather than silently dropping the
-  /// share. Shared by [_pushAddScreen] and the debug snackbar below, since
-  /// both need a live [BuildContext] to do anything.
+  /// share.
   Future<NavigatorState?> _readyNavigator() async {
     var navigator = navigatorKey.currentState;
     if (navigator == null) {
@@ -86,39 +81,5 @@ class ShareIntentService {
       navigator = navigatorKey.currentState;
     }
     return navigator;
-  }
-
-  /// TEMPORARY DEBUG: dumps every shared item's type, and a text preview or
-  /// image file name, to an on-screen SnackBar - there's no other easy way
-  /// to see on-device exactly what a payment app's share sheet hands us.
-  /// TODO: remove once we know what CRED/GPay actually send
-  Future<void> _debugShowSharePayload(List<SharedMediaFile> media) async {
-    final context = (await _readyNavigator())?.context;
-    if (context == null || !context.mounted) return;
-
-    final lines = media
-        .map((item) {
-          switch (item.type) {
-            case SharedMediaType.text:
-            case SharedMediaType.url:
-              final text = item.path;
-              final preview = text.length > 200
-                  ? '${text.substring(0, 200)}…'
-                  : text;
-              return '${item.type.name}: $preview';
-            case SharedMediaType.image:
-            case SharedMediaType.video:
-            case SharedMediaType.file:
-              return '${item.type.name}: ${p.basename(item.path)}';
-          }
-        })
-        .join('\n');
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Share received -\n$lines'),
-        duration: const Duration(seconds: 10),
-      ),
-    );
   }
 }
