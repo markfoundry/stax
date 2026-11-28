@@ -6,7 +6,9 @@ import '../theme/category_visuals.dart';
 /// Swatch grid for a color palette - "the app palette" the category and
 /// goal create/edit forms both offer (see CategoriesScreen, GoalFormSheet).
 /// The selected swatch gets a ring border plus a checkmark in whichever of
-/// black/white reads better on it.
+/// black/white reads better on it. A [selected] color that isn't in
+/// [swatches] (a palette hex was retuned after it was saved) rings the
+/// nearest swatch instead of showing no selection at all.
 class ColorSwatchPicker extends StatelessWidget {
   final List<Color> swatches;
   final Color selected;
@@ -22,6 +24,7 @@ class ColorSwatchPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final active = nearestSwatch(swatches, selected);
     return Wrap(
       spacing: 12,
       runSpacing: 12,
@@ -35,11 +38,11 @@ class ColorSwatchPicker extends StatelessWidget {
               decoration: BoxDecoration(
                 color: swatch,
                 shape: BoxShape.circle,
-                border: _sameColor(swatch, selected)
+                border: swatch == active
                     ? Border.all(color: colors.ink, width: 2.5)
                     : null,
               ),
-              child: _sameColor(swatch, selected)
+              child: swatch == active
                   ? Icon(
                       Icons.check,
                       size: 18,
@@ -55,7 +58,24 @@ class ColorSwatchPicker extends StatelessWidget {
   }
 }
 
-bool _sameColor(Color a, Color b) => a.toARGB32() == b.toARGB32();
+/// The swatch matching [color] exactly, else the closest one by RGB
+/// distance; null only for an empty palette.
+Color? nearestSwatch(List<Color> swatches, Color color) {
+  Color? best;
+  var bestDistance = double.infinity;
+  for (final swatch in swatches) {
+    if (swatch.toARGB32() == color.toARGB32()) return swatch;
+    final dr = swatch.r - color.r;
+    final dg = swatch.g - color.g;
+    final db = swatch.b - color.b;
+    final distance = dr * dr + dg * dg + db * db;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = swatch;
+    }
+  }
+  return best;
+}
 
 /// Icon grid for [curatedCategoryIcons] - shared by the category and goal
 /// create/edit forms. The selected icon is shown tinted in the currently
