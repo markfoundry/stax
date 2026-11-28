@@ -19,7 +19,7 @@ phone. No account, no cloud, minimal permissions.
 - Budgets (overall and per category) with progress tracking
 - Analytics: monthly trends, category breakdown, spending vs income
 - Recurring entries
-- CSV import / export and backup
+- Full backup and restore (JSON, never includes SMS text), CSV import / export
 - Home-screen widgets (this month, budget, spend trend)
 - Share a payment receipt or text into Stax to log it
 - Opt-in auto-capture of bank SMS into a To review inbox
