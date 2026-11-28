@@ -31,6 +31,9 @@
     <string name="widget_quick_add_income">+ Income</string>
     <string name="widget_quick_add_expense_plain">Expense</string>
     <string name="widget_quick_add_income_plain">Income</string>
+    <string name="widget_quick_add_sample_1">Food</string>
+    <string name="widget_quick_add_sample_2">Transport</string>
+    <string name="widget_quick_add_sample_3">Shopping</string>
     <string name="widget_quick_add_expense_description">Add an expense</string>
     <string name="widget_quick_add_income_description">Add income</string>
 

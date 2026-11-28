@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The dark rounded card both widgets sit on - mirrors the in-app _Card
+<!-- The dark rounded card every widget sits on - mirrors the in-app _Card
      decoration (colors.card + colors.line2 border, 20dp radius) used by
      home_screen.dart and budgets_screen.dart. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"

@@ -81,7 +81,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-            android:text="Food"
+            android:text="@string/widget_quick_add_sample_1"
                 android:textColor="@color/stax_ink2"
                 android:textSize="12dp" />
         </LinearLayout>
@@ -119,7 +119,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-            android:text="Transport"
+            android:text="@string/widget_quick_add_sample_2"
                 android:textColor="@color/stax_ink2"
                 android:textSize="12dp" />
         </LinearLayout>
@@ -157,7 +157,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-            android:text="Shopping"
+            android:text="@string/widget_quick_add_sample_3"
                 android:textColor="@color/stax_ink2"
                 android:textSize="12dp" />
         </LinearLayout>
