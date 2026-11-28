@@ -7,6 +7,13 @@ import '../data/local/app_database.dart';
 import '../utils/app_info.dart';
 import 'backup/backup_format.dart';
 
+/// `stax-backup-2026-11-28.json`: dated, so backups saved over time do not
+/// overwrite each other.
+String backupFileName(DateTime at) {
+  String p(int v) => v.toString().padLeft(2, '0');
+  return 'stax-backup-${at.year}-${p(at.month)}-${p(at.day)}.json';
+}
+
 /// Builds and shares a full JSON backup of everything the user owns, enough
 /// to rebuild the app on a fresh install (see [BackupData] for the format
 /// and `BackupRestoreService` for the way back in). Backs Settings >
@@ -83,14 +90,15 @@ class BackupService {
   /// Returns false when the user closed the share sheet without picking a
   /// destination, so the caller does not count that as a backup.
   Future<bool> shareBackup({required AppDatabase database}) async {
-    final json = await buildBackupJson(database: database);
+    final now = DateTime.now();
+    final json = await buildBackupJson(database: database, now: now);
 
     final result = await SharePlus.instance.share(
       ShareParams(
         files: [
           XFile.fromData(
             utf8.encode(json),
-            name: 'stax_backup.json',
+            name: backupFileName(now),
             mimeType: 'application/json',
           ),
         ],

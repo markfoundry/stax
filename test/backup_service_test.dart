@@ -90,6 +90,10 @@ void main() {
     expect(parsed.dateRange!.last, DateTime(2026, 11, 8, 21, 40));
   });
 
+  test('backup files are named by date', () {
+    expect(backupFileName(DateTime(2026, 3, 5)), 'stax-backup-2026-03-05.json');
+  });
+
   test('two backups of the same data are identical', () async {
     await populate(db);
     final at = DateTime.utc(2026, 11, 28);

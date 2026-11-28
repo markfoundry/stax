@@ -69,17 +69,7 @@ class BackupSettings {
     'billRemindersEnabled': billRemindersEnabled,
     'billReminderLeadDays': billReminderLeadDays,
   };
-
-  @override
-  bool operator ==(Object other) =>
-      other is BackupSettings && _sameJson(toJson(), other.toJson());
-
-  @override
-  int get hashCode => Object.hashAll(toJson().values);
 }
-
-bool _sameJson(Map<String, Object?> a, Map<String, Object?> b) =>
-    a.length == b.length && a.keys.every((k) => a[k] == b[k]);
 
 /// A whole backup in typed form. [parse] builds one from file bytes and
 /// validates everything up front; [toJson] writes one back out.
@@ -91,7 +81,6 @@ class BackupData {
   const BackupData({
     required this.version,
     this.exportedAt,
-    this.appVersion,
     required this.categories,
     required this.accounts,
     required this.transactions,
@@ -107,7 +96,6 @@ class BackupData {
 
   final int version;
   final DateTime? exportedAt;
-  final String? appVersion;
 
   final List<Category> categories;
   final List<Account> accounts;
@@ -276,12 +264,9 @@ BackupData _parseDecoded(Object? decoded) {
   final exportedAt = decoded['exportedAt'] is String
       ? DateTime.tryParse(decoded['exportedAt'] as String)
       : null;
-  final appVersion = decoded['appVersion'];
-
   final backup = BackupData(
     version: version,
     exportedAt: exportedAt,
-    appVersion: appVersion is String ? appVersion : null,
     categories: categories,
     accounts: accounts,
     transactions: transactions,
