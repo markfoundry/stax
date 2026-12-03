@@ -158,7 +158,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('add-category-more-chip')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.widgetWithText(MenuItemButton, name));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('add-category-sheet-grid')),
+        matching: find.text(name),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
   }

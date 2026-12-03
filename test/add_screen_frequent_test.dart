@@ -181,7 +181,7 @@ void main() {
       expect(find.bySemanticsLabel('Frequent category, $name'), findsOneWidget);
     }
     expect(tester.getSize(moreChip()).height, greaterThanOrEqualTo(48));
-    expect(find.bySemanticsLabel('More categories'), findsOneWidget);
+    expect(find.bySemanticsLabel('All categories'), findsOneWidget);
 
     semantics.dispose();
     await drainPendingTimers(tester);
@@ -227,7 +227,41 @@ void main() {
     await drainPendingTimers(tester);
   });
 
-  testWidgets('More opens every category and a pick becomes the chosen chip', (
+  Finder sheetGrid() => find.byKey(const ValueKey('add-category-sheet-grid'));
+  Finder sheetItem(String name) =>
+      find.descendant(of: sheetGrid(), matching: find.text(name));
+
+  testWidgets('a pick from All scrolls the row back so the choice is in view', (
+    tester,
+  ) async {
+    await seedHistory();
+    await pumpAdd(tester);
+
+    final scrollable = find.descendant(
+      of: find.byType(CategoryChipRow),
+      matching: find.byType(Scrollable),
+    );
+    await tester.drag(scrollable, const Offset(-400, 0));
+    await tester.pump();
+    expect(
+      tester.state<ScrollableState>(scrollable).position.pixels,
+      greaterThan(0),
+    );
+
+    await tester.tap(moreChip());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(sheetItem('Shopping'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(tester.state<ScrollableState>(scrollable).position.pixels, 0);
+    expect(selectedChip('Shopping').hitTestable(), findsOneWidget);
+
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('All opens every category and a pick becomes the chosen chip', (
     tester,
   ) async {
     await seedHistory();
@@ -237,18 +271,22 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     for (final name in ['Shopping', 'Bills', 'Transport', 'Food & Dining']) {
-      expect(find.widgetWithText(MenuItemButton, name), findsOneWidget);
+      expect(sheetItem(name), findsOneWidget, reason: name);
     }
-    // The menu stays on screen even though More sits at the right edge.
-    final menu = tester.getRect(
-      find.widgetWithText(MenuItemButton, 'Shopping'),
+    // A sheet, not an overlay: every tile sits inside the screen.
+    final tile = tester.getRect(sheetItem('Shopping'));
+    expect(tile.left, greaterThanOrEqualTo(0));
+    expect(tile.right, lessThanOrEqualTo(360));
+    // The chosen category is ticked in the sheet.
+    expect(
+      find.descendant(of: sheetGrid(), matching: find.byIcon(Icons.check)),
+      findsOneWidget,
     );
-    expect(menu.left, greaterThanOrEqualTo(0));
-    expect(menu.right, lessThanOrEqualTo(360));
 
-    await tester.tap(find.widgetWithText(MenuItemButton, 'Shopping'));
+    await tester.tap(sheetItem('Shopping'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+    expect(sheetGrid(), findsNothing);
 
     expect(selectedChip('Shopping'), findsOneWidget);
     expect(
