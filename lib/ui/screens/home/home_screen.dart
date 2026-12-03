@@ -18,8 +18,7 @@ import '../../utils/greeting.dart';
 import '../../utils/month_summary.dart';
 import '../../utils/pace.dart';
 import '../../widgets/budget_ring.dart';
-import '../../widgets/category_donut.dart';
-import '../../widgets/category_stack.dart';
+import '../../widgets/category_breakdown.dart';
 import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/month_switcher.dart';
@@ -30,9 +29,6 @@ import '../pending/pending_screen.dart';
 import '../profile/profile_screen.dart';
 import '../settings/settings_screen.dart';
 import 'backup_nudge_card.dart';
-
-/// Stack on Home (M4). False falls back to the donut card.
-const kHomeStack = true;
 
 class HomeScreen extends ConsumerWidget {
   /// Wired by [AppShell] so "See all"/"Details" can switch tabs instead of
@@ -82,7 +78,7 @@ class HomeScreen extends ConsumerWidget {
               action: 'Details',
               onTap: onOpenAnalytics,
             ),
-            _StackCard(month: month, settle: settle),
+            _BreakdownCard(month: month, settle: settle),
             _SectionHeader(
               title: 'Recent',
               action: 'See all',
@@ -833,18 +829,17 @@ class _MiniFigure extends StatelessWidget {
   }
 }
 
-/// "Where it went": the Stack (or the donut when [kHomeStack] is off).
-class _StackCard extends ConsumerWidget {
+/// "Where it went": a donut and its legend.
+class _BreakdownCard extends ConsumerWidget {
   final MonthKey month;
   final SettleSignal? settle;
 
-  const _StackCard({required this.month, this.settle});
+  const _BreakdownCard({required this.month, this.settle});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final spendAsync = ref.watch(spendByCategoryForMonthProvider(month));
-    final budgets = ref.watch(budgetVsSpentForMonthProvider(month)).value;
     final currency = ref.watch(activeCurrencyProvider);
     final emptyText = ref.watch(selectedMonthIsPastProvider)
         ? 'No spending in ${monthFullName(month.month)}'
@@ -872,19 +867,12 @@ class _StackCard extends ConsumerWidget {
         ),
       );
     }
-    if (!kHomeStack) {
-      return CategoryDonutCard(spend: spend, currency: currency);
-    }
-    final budget = _overallBudget(budgets ?? const <BudgetVsSpent>[]);
     return _Card(
-      child: _Held<List<StackSlab>>(
+      child: _Held<List<BreakdownSlice>>(
         signal: settle,
-        value: stackSlabs(spend, colors),
-        builder: (slabs) => CategoryStack(
-          slabs: slabs,
-          budget: budget > 0 ? budget : null,
-          currency: currency,
-        ),
+        value: breakdownSlices(spend, colors),
+        builder: (slices) =>
+            CategoryBreakdown(slices: slices, currency: currency),
       ),
     );
   }
