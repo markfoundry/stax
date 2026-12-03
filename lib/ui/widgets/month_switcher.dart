@@ -11,10 +11,21 @@ import '../utils/formatters.dart';
 /// share ([selectedMonthProvider]). The label opens a compact month sheet;
 /// "This month" appears while a past month is shown. Paging stops at the
 /// month of the oldest transaction and at the current month.
+///
+/// [trailing] sits after the controls on the same line (it wraps under them
+/// when there is no room). With [enabled] off the controls are dimmed and
+/// ignore touches, for a screen that is not showing one month right now.
 class MonthSwitcher extends ConsumerWidget {
-  const MonthSwitcher({super.key, this.padding = EdgeInsets.zero});
+  const MonthSwitcher({
+    super.key,
+    this.padding = EdgeInsets.zero,
+    this.trailing,
+    this.enabled = true,
+  });
 
   final EdgeInsetsGeometry padding;
+  final Widget? trailing;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -25,6 +36,7 @@ class MonthSwitcher extends ConsumerWidget {
     // The upper bound is the current month, so "can go forward" is also
     // "is showing a past month".
     final isPast = compareMonths(selected, bounds.max) < 0;
+    final showThisMonth = isPast && enabled;
     final label = formatMonthLabel(
       selected.year,
       selected.month,
@@ -44,32 +56,53 @@ class MonthSwitcher extends ConsumerWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: 4,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _ChevronButton(
-                key: const ValueKey('month-switcher-prev'),
-                icon: Icons.chevron_left_rounded,
-                label: 'Previous month',
-                onPressed: canGoBack ? () => page(-1) : null,
-              ),
-              Flexible(
-                child: _MonthLabel(
-                  text: label,
-                  onTap: () => showMonthSheet(context),
+          _Dimmed(
+            dimmed: !enabled,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _ChevronButton(
+                  key: const ValueKey('month-switcher-prev'),
+                  icon: Icons.chevron_left_rounded,
+                  label: 'Previous month',
+                  onPressed: canGoBack ? () => page(-1) : null,
                 ),
-              ),
-              _ChevronButton(
-                key: const ValueKey('month-switcher-next'),
-                icon: Icons.chevron_right_rounded,
-                label: 'Next month',
-                onPressed: isPast ? () => page(1) : null,
-              ),
-            ],
+                Flexible(
+                  child: _MonthLabel(
+                    text: label,
+                    onTap: () => showMonthSheet(context),
+                  ),
+                ),
+                _ChevronButton(
+                  key: const ValueKey('month-switcher-next'),
+                  icon: Icons.chevron_right_rounded,
+                  label: 'Next month',
+                  onPressed: isPast ? () => page(1) : null,
+                ),
+              ],
+            ),
           ),
-          if (isPast) _ThisMonthButton(onPressed: notifier.jumpToCurrent),
+          if (showThisMonth)
+            _ThisMonthButton(onPressed: notifier.jumpToCurrent),
+          ?trailing,
         ],
       ),
+    );
+  }
+}
+
+/// Dims [child] and hides it from touches and screen readers while [dimmed].
+class _Dimmed extends StatelessWidget {
+  const _Dimmed({required this.dimmed, required this.child});
+
+  final bool dimmed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!dimmed) return child;
+    return ExcludeSemantics(
+      child: IgnorePointer(child: Opacity(opacity: 0.4, child: child)),
     );
   }
 }
