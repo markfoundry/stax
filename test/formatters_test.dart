@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stax/data/local/enums.dart';
 import 'package:stax/ui/utils/currency.dart';
 import 'package:stax/ui/utils/formatters.dart';
 
@@ -58,6 +59,51 @@ void main() {
     });
   });
 
+  group('formatSignedAmount', () {
+    test('an expense reads with a minus, income with a plus', () {
+      expect(formatSignedAmount(156000, TransactionType.expense), '−₹1,560');
+      expect(formatSignedAmount(9500000, TransactionType.income), '+₹95,000');
+    });
+
+    test('is exactly formatSignedRupees for the same kind', () {
+      for (final paise in [0, 5, 50, 48000, 123456789]) {
+        expect(
+          formatSignedAmount(paise, TransactionType.expense),
+          formatSignedRupees(paise, isIncome: false),
+        );
+        expect(
+          formatSignedAmount(paise, TransactionType.income),
+          formatSignedRupees(paise, isIncome: true),
+        );
+      }
+    });
+
+    test('the type decides the sign, never the stored value', () {
+      expect(formatSignedAmount(-48000, TransactionType.expense), '−₹480');
+      expect(formatSignedAmount(-48000, TransactionType.income), '+₹480');
+    });
+
+    test('keeps sub-unit amounts and follows the currency', () {
+      expect(formatSignedAmount(50, TransactionType.expense), '−₹0.50');
+      expect(
+        formatSignedAmount(123456, TransactionType.income, currency: _usd),
+        '+\$1,235',
+      );
+    });
+  });
+
+  group('formatMonthLabel', () {
+    test('drops the year inside the current year', () {
+      expect(formatMonthLabel(2026, 11, currentYear: 2026), 'November');
+      expect(formatMonthLabel(2026, 1, currentYear: 2026), 'January');
+    });
+
+    test('keeps the year for any other year', () {
+      expect(formatMonthLabel(2025, 12, currentYear: 2026), 'December 2025');
+      expect(formatMonthLabel(2024, 2, currentYear: 2026), 'February 2024');
+    });
+  });
+
   group('formatRupeesCompact (INR default - existing behavior)', () {
     test('under 1,000 shows the full amount', () {
       expect(formatRupeesCompact(48000), '₹480');
@@ -107,6 +153,69 @@ void main() {
       expect(formatSignedRupees(-48000, isIncome: false), '−₹480');
       expect(formatSignedRupees(48000, isIncome: false), '−₹480');
       expect(formatSignedRupees(48000, isIncome: true), '+₹480');
+    });
+  });
+
+  group('amounts under one whole unit keep their decimals', () {
+    test('1 to 99 paise never read as zero or round up', () {
+      expect(formatRupees(1), '₹0.01');
+      expect(formatRupees(5), '₹0.05');
+      expect(formatRupees(49), '₹0.49');
+      expect(formatRupees(50), '₹0.50');
+      expect(formatRupees(99), '₹0.99');
+    });
+
+    test('negatives keep the minus', () {
+      expect(formatRupees(-1), '−₹0.01');
+      expect(formatRupees(-50), '−₹0.50');
+      expect(formatRupees(-99), '−₹0.99');
+    });
+
+    test('zero stays "₹0" and 100 paise stays "₹1"', () {
+      expect(formatRupees(0), '₹0');
+      expect(formatRupees(100), '₹1');
+      expect(formatRupees(-100), '−₹1');
+    });
+
+    test('everything from one unit up is unchanged', () {
+      expect(formatRupees(101), '₹1');
+      expect(formatRupees(149), '₹1');
+      expect(formatRupees(150), '₹2');
+      expect(formatRupees(4999), '₹50');
+      expect(formatRupees(123456700), '₹12,34,567');
+    });
+
+    test('uses the active currency symbol', () {
+      expect(formatRupees(5, currency: _usd), '\$0.05');
+    });
+
+    test('formatSignedRupees follows', () {
+      expect(formatSignedRupees(5, isIncome: true), '+₹0.05');
+      expect(formatSignedRupees(50, isIncome: false), '−₹0.50');
+    });
+  });
+
+  group('avatarInitial', () {
+    test('first letter, upper-cased', () {
+      expect(avatarInitial('priya'), 'P');
+      expect(avatarInitial('  aarav '), 'A');
+    });
+
+    test('blank or null has no initial', () {
+      expect(avatarInitial(null), isNull);
+      expect(avatarInitial(''), isNull);
+      expect(avatarInitial('   '), isNull);
+    });
+
+    test('an emoji is one initial, not half a surrogate pair', () {
+      expect(avatarInitial('😀 Aarav'), '😀');
+      expect(avatarInitial('👩‍💻 Dev'), '👩‍💻');
+      expect(avatarInitial('🇮🇳 India'), '🇮🇳');
+    });
+
+    test('a letter with a combining mark stays whole', () {
+      expect(avatarInitial('e\u0301lan'), 'E\u0301');
+      expect(avatarInitial('élan'), 'É');
     });
   });
 }

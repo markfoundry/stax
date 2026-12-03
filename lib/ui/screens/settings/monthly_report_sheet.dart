@@ -5,6 +5,7 @@ import '../../../services/monthly_report_service.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
+import '../../../utils/clock.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/pressable_scale.dart';
@@ -162,7 +163,7 @@ class _MonthlyReportSheetState extends ConsumerState<MonthlyReportSheet> {
 
 /// Trailing 12 calendar months ending at the current one, newest first.
 List<MonthKey> _recentMonths(int count) {
-  final now = DateTime.now();
+  final now = appNow();
   return [
     for (var i = 0; i < count; i++)
       () {

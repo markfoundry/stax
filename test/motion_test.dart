@@ -64,15 +64,19 @@ void main() {
 
     Haptics.success();
     Haptics.warning();
+    Haptics.error();
     Haptics.selection();
     Haptics.light();
+    Haptics.medium();
     await tester.pump();
 
     expect(calls, [
       'HapticFeedbackType.successNotification',
       'HapticFeedbackType.warningNotification',
+      'HapticFeedbackType.errorNotification',
       'HapticFeedbackType.selectionClick',
       'HapticFeedbackType.lightImpact',
+      'HapticFeedbackType.mediumImpact',
     ]);
   });
 }

@@ -1,8 +1,10 @@
 import 'package:drift/drift.dart';
 
 import '../app_database.dart';
+import '../enums.dart';
 import '../models/query_results.dart';
 import '../tables.dart';
+import 'unique_name.dart';
 
 part 'category_repository.g.dart';
 
@@ -25,8 +27,93 @@ class CategoryRepository extends DatabaseAccessor<AppDatabase>
       (select(categories)..orderBy([(c) => OrderingTerm.asc(c.sortOrder)]))
           .watch();
 
+  /// Window the Add screen's "Frequent" row counts transactions over.
+  static const frequentWindow = Duration(days: 30);
+
+  /// Up to [limit] live categories usable for [type], most used first.
+  ///
+  /// "Used" is the number of [type] transactions in the [frequentWindow]
+  /// before [now]; ties go to the most recent use, then the name. Archived
+  /// categories and ones of the wrong kind never appear. Empty when there is
+  /// no history. Read-only.
+  Stream<List<Category>> watchFrequentCategories(
+    TransactionType type, {
+    required DateTime now,
+    int limit = 3,
+  }) {
+    final uses = transactions.id.count();
+    final lastUsed = transactions.occurredAt.max();
+    final kindForType = type == TransactionType.expense
+        ? CategoryKind.expense
+        : CategoryKind.income;
+
+    final query = select(categories).join([
+      innerJoin(transactions, transactions.categoryId.equalsExp(categories.id)),
+    ])
+      ..addColumns([uses, lastUsed])
+      ..where(
+        categories.archived.equals(false) &
+            categories.kind.isInValues([kindForType, CategoryKind.both]) &
+            transactions.type.equalsValue(type) &
+            transactions.occurredAt.isBiggerOrEqualValue(
+              now.subtract(frequentWindow),
+            ),
+      )
+      ..groupBy([categories.id]);
+
+    return query.watch().map((rows) {
+      final ranked = [
+        for (final row in rows)
+          (
+            category: row.readTable(categories),
+            uses: row.read(uses) ?? 0,
+            lastUsed: row.read(lastUsed),
+          ),
+      ]..sort((a, b) {
+          if (a.uses != b.uses) return b.uses.compareTo(a.uses);
+          final byRecency = (b.lastUsed ?? DateTime.fromMillisecondsSinceEpoch(0))
+              .compareTo(a.lastUsed ?? DateTime.fromMillisecondsSinceEpoch(0));
+          if (byRecency != 0) return byRecency;
+          return a.category.name.toLowerCase().compareTo(
+            b.category.name.toLowerCase(),
+          );
+        });
+      return [for (final entry in ranked.take(limit)) entry.category];
+    });
+  }
+
   Future<int> updateCategory(int id, CategoriesCompanion entry) =>
       (update(categories)..where((c) => c.id.equals(id))).write(entry);
+
+  /// [create] that refuses a name another category already uses. The plain
+  /// [create] stays unchecked for seeding, CSV import and restore, which must
+  /// cope with whatever is already stored.
+  Future<int> createUnique(CategoriesCompanion entry) => transaction(() async {
+    await _requireFreeName(entry.name.value);
+    return create(entry);
+  });
+
+  /// [updateCategory] that refuses a *changed* name another category already
+  /// uses. Only a real rename is checked, so a legacy duplicate can still be
+  /// edited (recoloured, re-iconed) without being forced to rename it first.
+  Future<int> updateCategoryUnique(int id, CategoriesCompanion entry) =>
+      transaction(() async {
+        if (entry.name.present) {
+          final current = await getById(id);
+          if (current != null &&
+              nameKey(entry.name.value) != nameKey(current.name)) {
+            await _requireFreeName(entry.name.value);
+          }
+        }
+        return updateCategory(id, entry);
+      });
+
+  Future<void> _requireFreeName(String name) async {
+    final key = nameKey(name);
+    if ((await getAll()).any((c) => nameKey(c.name) == key)) {
+      throw DuplicateNameException('category', name.trim());
+    }
+  }
 
   /// Low-level delete with no guard - transactions/recurring_rules hold a
   /// restrict-on-delete FK to categories (tables.dart), so this throws if
@@ -44,9 +131,10 @@ class CategoryRepository extends DatabaseAccessor<AppDatabase>
     final txCount = (await (select(
       transactions,
     )..where((t) => t.categoryId.equals(categoryId))).get()).length;
-    final budgetCount = (await (select(
-      budgets,
-    )..where((b) => b.categoryId.equals(categoryId))).get()).length;
+    final budgetCount = (await (select(budgets)..where(
+      (b) =>
+          b.categoryId.equals(categoryId) & b.amountPaise.isBiggerThanValue(0),
+    )).get()).length;
     final ruleCount = (await (select(
       recurringRules,
     )..where((r) => r.categoryId.equals(categoryId))).get()).length;
@@ -104,6 +192,12 @@ class CategoryRepository extends DatabaseAccessor<AppDatabase>
         );
       }
       if (usage.budgetCount > 0) {
+        // A zero-amount row only means "this budget ended here" (see
+        // BudgetRepository.removeForMonth). Moved onto [fallbackId] it would
+        // end that category's own budget instead, so it goes with [id].
+        await (delete(budgets)..where(
+          (b) => b.categoryId.equals(id) & b.amountPaise.equals(0),
+        )).go();
         final staleBudgets = await (select(
           budgets,
         )..where((b) => b.categoryId.equals(id))).get();

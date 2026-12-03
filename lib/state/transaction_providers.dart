@@ -1,17 +1,17 @@
+import 'package:drift/drift.dart' show BaseAggregate;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/data/local/models/query_results.dart';
+import 'package:stax/utils/clock.dart';
 
 import 'database_providers.dart';
+import 'month_math.dart';
 
-/// A specific (year, month). Dart records get structural `==`/`hashCode`
-/// for free, which is exactly what Riverpod's `.family` needs to cache and
-/// dedupe provider instances by value.
-typedef MonthKey = ({int year, int month});
+export 'month_math.dart';
 
 MonthKey currentMonthKey() {
-  final now = DateTime.now();
+  final now = appNow();
   return (year: now.year, month: now.month);
 }
 
@@ -41,23 +41,82 @@ final currentMonthProvider = NotifierProvider<CurrentMonth, MonthKey>(
   CurrentMonth.new,
 );
 
+/// Today's date at midnight, as a provider so "days left this month" moves
+/// at midnight instead of at the next unrelated rebuild. Like
+/// [CurrentMonth], [syncToNow] is what re-reads the clock.
+class Today extends Notifier<DateTime> {
+  @override
+  DateTime build() => _dateOnly(appNow());
+
+  void syncToNow() {
+    final today = _dateOnly(appNow());
+    if (today != state) state = today;
+  }
+
+  static DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+}
+
+final todayProvider = NotifierProvider<Today, DateTime>(Today.new);
+
+/// The month of the oldest transaction, or null with none. One aggregate
+/// query (no rows loaded) that follows every write to the table.
+final earliestMonthProvider = StreamProvider<MonthKey?>((ref) {
+  final db = ref.watch(databaseProvider);
+  final first = db.transactions.occurredAt.min();
+  final query = db.selectOnly(db.transactions)..addColumns([first]);
+  return query.watchSingle().map((row) {
+    final at = row.read(first);
+    return at == null ? null : (year: at.year, month: at.month);
+  });
+});
+
+/// The months the user may browse: earliest transaction month to the current
+/// month. Until the first read lands (or with no transactions) that is just
+/// the current month.
+final monthBoundsProvider = Provider<MonthBounds>(
+  (ref) => monthBounds(
+    earliest: ref.watch(earliestMonthProvider).value,
+    current: ref.watch(currentMonthProvider),
+  ),
+);
+
 /// The month Home/Analytics/Budgets are currently looking at.
 ///
 /// Watches [currentMonthProvider], so a rollover rebuilds this back onto
-/// the new month instead of stranding every screen on the old one. [set]
-/// is for future month-navigation UI; a rollover deliberately resets that
-/// choice, since the alternative is silently leaving the user parked on a
-/// month that is no longer current.
+/// the new month instead of stranding every screen on the old one - a
+/// rollover deliberately resets the user's choice, since the alternative is
+/// silently leaving them parked on a month that is no longer current.
+/// [CurrentMonth.syncToNow] only writes when the month really changed, so
+/// the every-resume call leaves a browsed month alone.
+///
+/// Browsing is for reading only: budget alerts and the home-screen widgets
+/// key off [currentMonthProvider], never this.
 class SelectedMonth extends Notifier<MonthKey> {
   @override
   MonthKey build() => ref.watch(currentMonthProvider);
 
-  // ignore: unused_element
-  void set(MonthKey month) => state = month;
+  /// Jumps to [month], held inside [monthBoundsProvider].
+  void select(MonthKey month) =>
+      state = clampToBounds(month, ref.read(monthBoundsProvider));
+
+  /// Pages by [delta] months (negative = earlier), stopping at the bounds.
+  void shift(int delta) => select(shiftMonth(state, delta));
+
+  /// Back to the real current month.
+  void jumpToCurrent() => state = ref.read(currentMonthProvider);
 }
 
 final selectedMonthProvider = NotifierProvider<SelectedMonth, MonthKey>(
   SelectedMonth.new,
+);
+
+/// True while the user is looking at a finished month. Home and Budgets
+/// swap the "left to spend" / pace wording for a closed-month summary.
+final selectedMonthIsPastProvider = Provider<bool>(
+  (ref) => isPastMonth(
+    ref.watch(selectedMonthProvider),
+    ref.watch(currentMonthProvider),
+  ),
 );
 
 final categoriesProvider = StreamProvider<List<Category>>(

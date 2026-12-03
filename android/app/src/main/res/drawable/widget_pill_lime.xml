@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Solid lime circle behind the This Month widget's "+" quick-add button -
-     mirrors the in-app FAB/CTA treatment (stax_brand fill, dark text/icon
-     on top, see widget_this_month.xml's quick_add TextView). -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="oval">
-    <solid android:color="@color/stax_brand" />
-</shape>

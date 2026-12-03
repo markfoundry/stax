@@ -1,5 +1,126 @@
 # Changelog
 
+## 1.3.2+6 - 2026-12-03
+
+Add screen polish, a basic numpad option and a haptics pass. One small schema change (v6: a
+Calculator keys setting, on by default, kept in backups).
+
+### Added
+- Settings > Calculator keys: switch off the + − × ÷ = keys for a basic numpad (digits, point, 00).
+- Add screen: the amount is grouped as you type (12,34,567 or 1,234,567, by currency), sums too.
+- Add screen: All opens every category as a grid in a bottom sheet.
+- Haptics: one vocabulary (tick for a choice, light for armed, firm for a delete, success, warning,
+  error). New ticks on the Spend/Income toggle, account and tag picks, switches, theme and
+  currency pickers, onboarding steps and the swipe-to-delete threshold; a firm tap on delete,
+  success on saving goals, budgets, tags, categories and recurring entries, a warning on
+  refused input and an error when a delete or Undo fails.
+
+### Changed
+- Add screen: the title follows Spend or Income; the form rows share one layout (left-aligned,
+  the note wraps to three lines, "Paid to" becomes "Received from" for income); the date chips
+  lose their tick, Pick date is a calendar button and the time is a small pill, so all four fit
+  one line on a normal phone width (the time wraps on a narrow one); the segments are 48dp tall with no tick; "Save & add another" is a quiet text row
+  above the pad; more room under the pad for the gesture handle.
+- Category row: fades at the edges instead of cutting a chip mid-word, and scrolls back to the
+  start when you choose a category so the choice is never off-screen.
+- Calculator pad: operator keys get a hairline border; Save is larger.
+
+### Fixed
+- The More dropdown ran off the right edge of the screen, had no scrim and covered Save. It is
+  now a sheet.
+
+## 1.3.1+5 - 2026-11-28
+
+A UX pass: faster adding, month browsing, clearer Home, a denser Activity list and a few
+accessibility fixes. No schema change.
+
+### Added
+- Add screen: an in-app amount pad with + − × ÷ and a live "= ₹165" preview (sums are exact to the
+  paise), and a Save key that is always on screen. The old number keyboard hid Save behind it.
+- Add screen: a new entry starts on the category of your latest entry, with one chip row (the
+  selected category first, then your frequent ones, then More). Payee suggestions fill the
+  category and account from that payee's last entry, unless you already picked them.
+- Add screen: Today, Yesterday and Pick date chips plus a time chip, in place of two dialogs.
+- Browse earlier months on Home, Budgets and Insights with the month switcher (back to your first
+  transaction). Past months show how they ended (Under by, Over by, On budget) and are read-only.
+  The home-screen widgets always show the current month.
+- Swipe-delete in Activity is immediate and shows Undo, which restores the entry with its tags.
+- Suggest budgets (Budgets): proposes per-category budgets from your last complete months.
+- Long-press the app icon for Add expense and Add income.
+
+### Changed
+- Activity: titled Activity, one compact card per day with the day's total, and the Spent and
+  Received summary says what it covers (All time, a date range, or the filters). Spent and
+  Received now follow the filters and search.
+- Insights: one top toggle, Spending | Income inside the chart card, a value on every bar, and
+  the running month marked "so far". The donut centre shows the full amount.
+- Home: the header scrolls away, a time-of-day greeting replaces "Hi there", the pace line reads
+  "On track" or "Over pace" with the amount per day, the back-up reminder sits below the main
+  number, an empty Savings goals block is one line, and Recent shows signed amounts.
+- Budgets: a labelled Edit button and tappable category rows.
+
+### Fixed
+- Undo on snackbars was dark green on dark grey and nearly unreadable.
+- The bottom tabs and Add button now announce as buttons, with the current tab selected.
+- Amounts above ₹999,999,999,999.99 are refused on Add instead of wrapping.
+
+## 1.3.0+4 - 2026-11-28
+
+Backup restore, subscription suggestions, a Quick add widget, widget fixes for Samsung phones,
+a month-rollover and money audit, and the leftovers from the 08-16 audit. No schema change.
+
+### Added
+- Restore from a backup (Settings > Data > Backup & restore). The file is checked before anything changes, you
+  confirm what it holds, and your current data is saved as a safety copy first (the two newest
+  are kept). The swap is one transaction: if it fails, nothing on the phone changes. Backups now
+  carry tags, goals, settings, merchant rules and capture links, and never include SMS text.
+- Home nudges you to back up when you have not in a while.
+- Suggested subscriptions: repeating charges from the same merchant show up in Settings and as a
+  row on Home, each with Add as recurring or Not a subscription.
+- Frequent categories: the Add screen shows chips for the categories you use most.
+- Quick add widget (4x1): Expense and Income buttons plus chips for your most-used categories,
+  opening Add with the kind and category already set.
+- Home-screen widgets update after any change, in any month, and on resume and at midnight.
+
+### Changed
+- Widgets size their text from the space they really get, so the This month, Budget and Spend
+  trend widgets read properly on Samsung One UI and with a small system font. A widget whose
+  data is from an earlier month says so ("Open Stax to update") instead of showing a stale
+  amount. The 2x2 widgets show over-budget in the alert colour.
+- Category, tag and account names are unique ignoring case. Money under one unit shows its
+  paise (₹0.50, not ₹1).
+- Release build: R8 keep rules for notifications, home widgets and SMS capture.
+
+### Fixed
+- SMS capture: a bank message that says only "debited by 250" (no Rs or rupee sign) was dropped
+  before it was read.
+- Receipt text pasted or shared in bulk no longer freezes the parser; huge digit runs no longer
+  throw.
+- Savings goals cannot go below zero. Deleting a transaction by swipe says so and puts the row
+  back if the delete fails. Save and delete buttons ignore a second tap.
+- The temporary "shared text" snackbar that showed in release builds is gone.
+- Small things: 48dp tap targets on colour and icon pickers and the Insights month buttons,
+  spoken labels on the calendar heatmap, long profile names, the AED symbol in the currency
+  picker, the nearest swatch shown when a saved colour left the palette, and web no longer
+  offers notification switches it cannot honour.
+
+#### Month-rollover and money audit
+- Recurring entries: two triggers landing together (open, resume, midnight) no longer post the
+  same occurrence twice. Switching a paused rule back on skips the paused months instead of
+  back-posting them. Editing a rule on a short month no longer drops its "31st" anchor.
+- Budgets: removing a budget that carried forward from an earlier month ends it from that month
+  on and leaves past months alone. One overall budget per month, even on two quick saves.
+- Notifications: budget alerts and bill reminders no longer share ids above 10000. Reminders
+  scheduled under the old ids are cleared once. Turning bill reminders off, or changing the lead
+  time, applies at once. A reminder for a date-only bill goes out at 9 AM, not midnight.
+- Home pace line ("N days left") moves at midnight, and the Insights calendar follows the month
+  after a rollover. Home-screen widgets get a fresh push on every resume and midnight tick.
+- SMS capture: an available balance that comes before the amount is never the amount;
+  "transferred to your a/c" is a credit; autopay debits, loan EMIs and cash deposit/withdrawal
+  alerts are read; a do-not-share-OTP footer no longer hides a real alert; the same payment
+  reported twice is flagged in To review; a trusted merchant's refund is held instead of
+  auto-filed under an expense category.
+
 ## 1.2.0+3 - 2026-11-11
 
 Opt-in SMS auto-capture. Schema v5 (migrates from v4 on first open).

@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/daos/unique_name.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/data/local/models/query_results.dart';
 
@@ -15,6 +16,7 @@ import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable_scale.dart';
 import '../../widgets/swatch_icon_pickers.dart';
+import '../../theme/motion.dart';
 
 /// Categories screen, reached from Settings: browse, create, edit and
 /// delete categories. Deleting one that's still in use doesn't orphan
@@ -235,6 +237,7 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
   }
 
   void _showMessage(String message) {
+    Haptics.warning();
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
@@ -249,7 +252,7 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
     try {
       final repo = ref.read(categoryRepositoryProvider);
       if (_isEditing) {
-        await repo.updateCategory(
+        await repo.updateCategoryUnique(
           widget.editing!.id,
           CategoriesCompanion(
             name: Value(name),
@@ -259,7 +262,7 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
           ),
         );
       } else {
-        await repo.create(
+        await repo.createUnique(
           CategoriesCompanion.insert(
             name: name,
             color: colorToHex(_color),
@@ -269,10 +272,15 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
           ),
         );
       }
+    } on DuplicateNameException catch (e) {
+      _showMessage(e.message);
+      return;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    Haptics.success();
+    Navigator.of(context).pop();
   }
 
   Future<void> _delete() async {
@@ -307,7 +315,9 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    Haptics.medium();
+    Navigator.of(context).pop();
   }
 
   @override

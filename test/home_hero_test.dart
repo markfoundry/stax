@@ -162,7 +162,12 @@ void main() {
 
       expect(find.text('Left to spend'), findsOneWidget);
       expect(find.text(formatRupees(3750000)), findsOneWidget);
-      expect(find.textContaining(' pace.'), findsOneWidget);
+      // Real clock: where the month stands decides which, so accept either.
+      expect(
+        find.textContaining(RegExp(r'^(On track|Over pace)$')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('/day for'), findsOneWidget);
       expect(find.text('Safe/day'), findsNothing);
       expect(find.text('Days left'), findsNothing);
       expect(find.text('Spent'), findsOneWidget);
@@ -181,7 +186,7 @@ void main() {
           RegExp(
             '^${RegExp.escape(formatRupees(3750000))} left of '
             '${RegExp.escape(formatRupees(6000000))}, '
-            r'(\d+% (under|ahead of) pace|on pace)$',
+            r'(on track|over pace)$',
           ),
         ),
         findsOneWidget,
@@ -211,7 +216,8 @@ void main() {
       await pumpHome(tester, onOpenBudgets: () => opened = true);
 
       expect(find.text('Spent this month'), findsOneWidget);
-      expect(find.textContaining(' pace.'), findsNothing);
+      expect(find.textContaining('pace'), findsNothing);
+      expect(find.text('On track'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('home-hero-set-budget-btn')));
       expect(opened, isTrue);
 

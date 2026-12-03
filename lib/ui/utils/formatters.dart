@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../data/local/enums.dart';
+import '../../utils/clock.dart';
 import 'currency.dart';
 
 const _weekdaysShort = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -40,6 +42,13 @@ String monthFullName(int month) => _monthsFull[month - 1];
 /// chart's x-axis labels ("Feb", "Mar", ...).
 String monthShortName(int month) => _monthsShort[month - 1];
 
+/// The month switcher's label: "November" inside [currentYear], "November
+/// 2025" in any other year, where the bare name would be ambiguous.
+String formatMonthLabel(int year, int month, {required int currentYear}) =>
+    year == currentYear
+    ? monthFullName(month)
+    : '${monthFullName(month)} $year';
+
 /// `minorUnits` (paise, cents, ...) -> whole units of [currency] with its
 /// digit grouping, e.g. 4238000 paise of INR -> "₹42,380" (Indian 2-2-3),
 /// or 4238000 cents of USD -> "$42,380" (Western 3-3-3). No decimals: the
@@ -51,13 +60,18 @@ String monthShortName(int month) => _monthsShort[month - 1];
 /// indistinguishable from a genuine credit. Nothing prevents a negative
 /// reaching here (an over-withdrawal from a savings goal, a bad import), so
 /// the display has to show it rather than hide it.
+/// A non-zero amount under one whole unit keeps its decimals ("₹0.05",
+/// "−₹0.50") instead of rounding to "₹0" - or up to "₹1" - while still
+/// counting in full toward totals. Everything from one unit up is unchanged.
 String formatRupees(int minorUnits, {Currency currency = defaultCurrency}) {
+  if (minorUnits != 0 && minorUnits.abs() < 100) {
+    final sign = minorUnits < 0 ? '−' : ''; // U+2212 minus sign.
+    final fraction = minorUnits.abs().toString().padLeft(2, '0');
+    return '$sign${currency.symbol}0.$fraction';
+  }
   final rounded = (minorUnits / 100).round();
   final units = rounded.abs();
-  final grouped = switch (currency.grouping) {
-    CurrencyGrouping.indian => _groupIndian(units),
-    CurrencyGrouping.western => _groupWestern(units),
-  };
+  final grouped = groupDigits(units.toString(), currency.grouping);
   final sign = rounded < 0 ? '−' : ''; // U+2212 minus sign, not a hyphen.
   return '$sign${currency.symbol}$grouped';
 }
@@ -74,6 +88,20 @@ String formatSignedRupees(
   final sign = isIncome ? '+' : '−'; // U+2212 minus sign, not a hyphen.
   return '$sign${formatRupees(minorUnits.abs(), currency: currency)}';
 }
+
+/// [formatSignedRupees] keyed by a transaction's [type]: an expense reads
+/// "−₹1,560", income "+₹95,000". Every place a single transaction's amount
+/// is shown (Activity rows, Home's Recent tiles) goes through this so the
+/// two never disagree about the sign.
+String formatSignedAmount(
+  int minorUnits,
+  TransactionType type, {
+  Currency currency = defaultCurrency,
+}) => formatSignedRupees(
+  minorUnits,
+  isIncome: type == TransactionType.income,
+  currency: currency,
+);
 
 /// Abbreviated form for tight spaces (budget ring, safe/day, donut center):
 /// under 1,000 units shows the full amount, then "k" (thousands) and, for
@@ -103,6 +131,19 @@ String _trimTrailingZero(double value) {
   return fixed.endsWith('.0') ? fixed.substring(0, fixed.length - 2) : fixed;
 }
 
+/// Longest display name the name fields (onboarding, Profile) accept.
+const displayNameMaxLength = 30;
+
+/// The avatar letter for [name]: its first user-perceived character,
+/// upper-cased, or null when [name] is blank. Walks grapheme clusters, not
+/// UTF-16 code units, so an emoji or a letter with combining marks is never
+/// cut in half (`name[0]` turned "👩‍💻 Dev" into a lone surrogate).
+String? avatarInitial(String? name) {
+  final trimmed = name?.trim() ?? '';
+  if (trimmed.isEmpty) return null;
+  return trimmed.characters.first.toUpperCase();
+}
+
 /// Rounds [part] as a percentage of [whole], 0 if [whole] isn't positive
 /// rather than dividing by it - e.g. one category's share of this month's
 /// total spend, for the Home donut and the home-screen widgets' mini-cats.
@@ -119,9 +160,16 @@ String formatAmountInput(int amountPaise) {
       : units.toString();
 }
 
-/// 2-2-3 grouping from the right, e.g. 1234567 -> "12,34,567".
-String _groupIndian(int n) {
-  final digits = n.toString();
+/// [digits] (plain 0-9, no sign) with [grouping]'s separators: Indian 2-2-3,
+/// 1234567 -> "12,34,567", or Western 3-3-3, 1234567 -> "1,234,567". A string
+/// in and out, so an amount being typed never goes through an int.
+String groupDigits(String digits, CurrencyGrouping grouping) =>
+    switch (grouping) {
+      CurrencyGrouping.indian => _groupIndian(digits),
+      CurrencyGrouping.western => _groupWestern(digits),
+    };
+
+String _groupIndian(String digits) {
   if (digits.length <= 3) return digits;
 
   final last3 = digits.substring(digits.length - 3);
@@ -138,9 +186,7 @@ String _groupIndian(int n) {
   return '${groups.join(',')},$last3';
 }
 
-/// Plain 3-3-3 grouping from the right, e.g. 1234567 -> "1,234,567".
-String _groupWestern(int n) {
-  final digits = n.toString();
+String _groupWestern(String digits) {
   final buffer = StringBuffer();
   for (var i = 0; i < digits.length; i++) {
     if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');
@@ -158,7 +204,7 @@ String formatDayHeader(DateTime date) {
 /// Relative timestamp for Home's recent-activity row: time-of-day for
 /// today, "Yesterday" for the prior calendar day, else a short date.
 String formatRelativeTime(DateTime dt, {DateTime? now}) {
-  final today = now ?? DateTime.now();
+  final today = now ?? appNow();
   if (_isSameDay(dt, today)) return formatTimeOfDay(dt);
   return formatDayLabel(dt, now: today);
 }
@@ -167,7 +213,7 @@ String formatRelativeTime(DateTime dt, {DateTime? now}) {
 /// used by the Add screen's date row ("Today, 7:40 PM") alongside
 /// [formatTimeOfDay].
 String formatDayLabel(DateTime dt, {DateTime? now}) {
-  final today = now ?? DateTime.now();
+  final today = now ?? appNow();
   if (_isSameDay(dt, today)) return 'Today';
 
   final yesterday = today.subtract(const Duration(days: 1));

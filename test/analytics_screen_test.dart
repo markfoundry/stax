@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/state/database_providers.dart';
+import 'package:stax/state/transaction_providers.dart';
 import 'package:stax/ui/screens/analytics/analytics_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 import 'package:stax/ui/utils/formatters.dart';
@@ -152,6 +153,88 @@ void main() {
       findsOneWidget,
     );
 
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('the calendar pages the shared selected month', (tester) async {
+    db = openTestDatabase(seed: true);
+    await seedBaselineTransaction(await seedFoodCategory());
+    await pumpAnalyticsScreen(tester);
+    await openCalendarView(tester);
+    final c = ProviderScope.containerOf(
+      tester.element(find.byType(AnalyticsScreen)),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('heatmap-nav-prev')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final now = DateTime.now();
+    final prev = DateTime(now.year, now.month - 1);
+    expect(c.read(selectedMonthProvider), (year: prev.year, month: prev.month));
+
+    // And a month chosen elsewhere (Home, Budgets) shows here.
+    c.read(selectedMonthProvider.notifier).select((year: 2024, month: 3));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('March 2024'), findsOneWidget);
+
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('prev stops at the month of the first transaction', (
+    tester,
+  ) async {
+    db = openTestDatabase(seed: true);
+    final foodId = await seedFoodCategory();
+    final now = DateTime.now();
+    await db.transactionRepository.create(
+      TransactionsCompanion.insert(
+        amountPaise: 100,
+        type: TransactionType.expense,
+        categoryId: foodId,
+        occurredAt: DateTime(now.year, now.month, 1, 12),
+      ),
+    );
+    await pumpAnalyticsScreen(tester);
+    await openCalendarView(tester);
+
+    await tester.tap(find.byKey(const ValueKey('heatmap-nav-prev')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      find.text('${monthFullName(now.month)} ${now.year}'),
+      findsOneWidget,
+    );
+
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('month nav buttons have 48dp targets and spoken labels', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    db = openTestDatabase(seed: true);
+    await seedBaselineTransaction(await seedFoodCategory());
+    await pumpAnalyticsScreen(tester);
+    await openCalendarView(tester);
+
+    for (final key in const ['heatmap-nav-prev', 'heatmap-nav-next']) {
+      final size = tester.getSize(find.byKey(ValueKey(key)));
+      expect(size.width, greaterThanOrEqualTo(48), reason: key);
+      expect(size.height, greaterThanOrEqualTo(48), reason: key);
+    }
+    expect(
+      tester.getSemantics(find.byKey(const ValueKey('heatmap-nav-prev'))).label,
+      'Previous month',
+    );
+    expect(
+      tester.getSemantics(find.byKey(const ValueKey('heatmap-nav-next'))).label,
+      'Next month',
+    );
+
+    handle.dispose();
     await drainPendingTimers(tester);
   });
 }

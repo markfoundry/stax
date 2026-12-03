@@ -24,6 +24,12 @@ final activeCurrencyProvider = Provider<Currency>((ref) {
       : currencyForCode(settings.currencyCode);
 });
 
+/// Whether the Add pad shows the + - x / = keys (the default) or is a basic
+/// numpad. True while settings are still loading, so the pad never flips.
+final calculatorPadProvider = Provider<bool>(
+  (ref) => ref.watch(settingsProvider).value?.calculatorPad ?? true,
+);
+
 /// Named write operations on the settings row, so screens never build a raw
 /// [SettingsCompanion] themselves.
 class SettingsController {
@@ -45,6 +51,10 @@ class SettingsController {
 
   Future<void> updateBudgetAlertsEnabled(bool enabled) => _repo.updateSettings(
     SettingsCompanion(budgetAlertsEnabled: Value(enabled)),
+  );
+
+  Future<void> updateCalculatorPad(bool enabled) => _repo.updateSettings(
+    SettingsCompanion(calculatorPad: Value(enabled)),
   );
 
   Future<void> updateBillRemindersEnabled(bool enabled) => _repo.updateSettings(

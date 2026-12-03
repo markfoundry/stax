@@ -7,23 +7,29 @@ import 'package:stax/data/local/models/query_results.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/settle_signal.dart';
 import '../../../state/transaction_providers.dart';
+import '../../../utils/clock.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
 import '../../theme/motion.dart';
 import '../../theme/type.dart';
 import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
+import '../../utils/greeting.dart';
+import '../../utils/month_summary.dart';
 import '../../utils/pace.dart';
 import '../../widgets/budget_ring.dart';
 import '../../widgets/category_donut.dart';
 import '../../widgets/category_stack.dart';
 import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/month_switcher.dart';
 import '../../widgets/pressable_scale.dart';
+import 'subscription_suggestions_row.dart';
 import '../goals/goals_screen.dart';
 import '../pending/pending_screen.dart';
 import '../profile/profile_screen.dart';
 import '../settings/settings_screen.dart';
+import 'backup_nudge_card.dart';
 
 /// Stack on Home (M4). False falls back to the donut card.
 const kHomeStack = true;
@@ -49,46 +55,41 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final month = ref.watch(selectedMonthProvider);
+    final isPast = ref.watch(selectedMonthIsPastProvider);
 
+    // One scroll view, header included: the greeting and month row scroll
+    // away instead of staying pinned over the content.
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: Column(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
           children: [
-            _Header(month: month),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                children: [
-                  const PendingReviewCard(),
-                  _HeroCard(
-                    month: month,
-                    onSetBudget: onOpenBudgets,
-                    settle: settle,
-                  ),
-                  _SectionHeader(
-                    title: 'Where it went',
-                    action: 'Details',
-                    onTap: onOpenAnalytics,
-                  ),
-                  _StackCard(month: month, settle: settle),
-                  _SectionHeader(
-                    title: 'Recent',
-                    action: 'See all',
-                    onTap: onSeeAllTransactions,
-                  ),
-                  _RecentRow(),
-                  _SectionHeader(
-                    title: 'Savings goals',
-                    action: 'See all',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const GoalsScreen()),
-                    ),
-                  ),
-                  const _GoalsPeekCard(),
-                ],
-              ),
+            const _Header(),
+            const MonthSwitcher(padding: EdgeInsets.only(bottom: 4)),
+            const PendingReviewCard(),
+            _HeroCard(
+              month: month,
+              isPast: isPast,
+              // A past month's budget is read-only (see BudgetsScreen).
+              onSetBudget: isPast ? null : onOpenBudgets,
+              settle: settle,
             ),
+            const BackupNudgeCard(),
+            const SubscriptionSuggestionsRow(),
+            _SectionHeader(
+              title: 'Where it went',
+              action: 'Details',
+              onTap: onOpenAnalytics,
+            ),
+            _StackCard(month: month, settle: settle),
+            _SectionHeader(
+              title: 'Recent',
+              action: 'See all',
+              onTap: onSeeAllTransactions,
+            ),
+            _RecentRow(),
+            const _GoalsSection(),
           ],
         ),
       ),
@@ -96,10 +97,9 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
+/// Avatar, greeting and Settings. The first thing in the Home scroll view.
 class _Header extends ConsumerWidget {
-  final MonthKey month;
-
-  const _Header({required this.month});
+  const _Header();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -107,103 +107,57 @@ class _Header extends ConsumerWidget {
     final name = ref.watch(settingsProvider).value?.displayName?.trim();
     final hasName = name != null && name.isNotEmpty;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        'Money Manager',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: colors.ink3,
-                        ),
-                      ),
-                    ),
-                    Icon(Icons.chevron_right, size: 14, color: colors.ink3),
-                    Flexible(
-                      child: Text(
-                        monthFullName(month.month),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: colors.brand,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Row(
-                  children: [
-                    PressableScale(
-                      child: InkWell(
-                        key: const ValueKey('home-profile-avatar'),
-                        borderRadius: BorderRadius.circular(999),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const ProfileScreen(),
+    return Row(
+      children: [
+        PressableScale(
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: InkWell(
+              key: const ValueKey('home-profile-avatar'),
+              customBorder: const CircleBorder(),
+              onTap: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const ProfileScreen())),
+              child: Center(
+                child: CircleAvatar(
+                  radius: 16,
+                  backgroundColor: colors.brand,
+                  child: hasName
+                      ? Text(
+                          avatarInitial(name)!,
+                          style: TextStyle(
+                            color: colors.brandOn,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
                           ),
-                        ),
-                        child: CircleAvatar(
-                          radius: 15,
-                          backgroundColor: colors.brand,
-                          child: hasName
-                              ? Text(
-                                  name[0].toUpperCase(),
-                                  style: TextStyle(
-                                    color: colors.brandOn,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 13,
-                                  ),
-                                )
-                              : Icon(
-                                  Icons.person,
-                                  size: 15,
-                                  color: colors.brandOn,
-                                ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 9),
-                    Flexible(
-                      child: Text(
-                        hasName ? 'Hi, $name' : 'Hi there',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: colors.ink,
-                        ),
-                      ),
-                    ),
-                  ],
+                        )
+                      : Icon(Icons.person, size: 16, color: colors.brandOn),
                 ),
-              ],
+              ),
             ),
           ),
-          IconButton(
-            tooltip: 'Settings',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            greetingFor(appNow(), name: name),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.headline.copyWith(
+              fontWeight: FontWeight.w800,
+              color: colors.ink,
+            ),
           ),
-        ],
-      ),
+        ),
+        IconButton(
+          tooltip: 'Settings',
+          icon: const Icon(Icons.settings_outlined),
+          onPressed: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
+        ),
+      ],
     );
   }
 }
@@ -253,10 +207,19 @@ class _SectionHeader extends StatelessWidget {
 
 class _HeroCard extends ConsumerWidget {
   final MonthKey month;
+
+  /// True for a finished month: the hero then summarises it instead of
+  /// speaking about what is left to spend.
+  final bool isPast;
   final VoidCallback? onSetBudget;
   final SettleSignal? settle;
 
-  const _HeroCard({required this.month, this.onSetBudget, this.settle});
+  const _HeroCard({
+    required this.month,
+    required this.isPast,
+    this.onSetBudget,
+    this.settle,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -264,6 +227,7 @@ class _HeroCard extends ConsumerWidget {
     final incomeAsync = ref.watch(totalIncomeForMonthProvider(month));
     final budgetsAsync = ref.watch(budgetVsSpentForMonthProvider(month));
     final currency = ref.watch(activeCurrencyProvider);
+    ref.watch(todayProvider); // re-runs the pace line at midnight
 
     final firstLoad =
         (spentAsync.isLoading && !spentAsync.hasValue) ||
@@ -304,6 +268,7 @@ class _HeroCard extends ConsumerWidget {
               value: (spentAsync.value ?? 0, incomeAsync.value ?? 0),
               builder: (v) => _HeroCardContent(
                 month: month,
+                isPast: isPast,
                 spent: v.$1,
                 income: v.$2,
                 budgets: budgetsAsync.value ?? const <BudgetVsSpent>[],
@@ -358,6 +323,7 @@ int _overallBudget(List<BudgetVsSpent> budgets) =>
 /// sweeps (sweep, 800ms). A tap ends it; reduced motion jumps.
 class _HeroCardContent extends StatefulWidget {
   final MonthKey month;
+  final bool isPast;
   final int spent;
   final int income;
   final List<BudgetVsSpent> budgets;
@@ -367,6 +333,7 @@ class _HeroCardContent extends StatefulWidget {
 
   const _HeroCardContent({
     required this.month,
+    required this.isPast,
     required this.spent,
     required this.income,
     required this.budgets,
@@ -497,7 +464,7 @@ class _HeroCardContentState extends State<_HeroCardContent>
             budget: budget,
             year: month.year,
             month: month.month,
-            now: DateTime.now(),
+            now: appNow(),
           )
         : null;
     final shownLeft = budget - shownSpent;
@@ -505,61 +472,99 @@ class _HeroCardContentState extends State<_HeroCardContent>
     final String label;
     final String figure;
     final Color figureColor;
-    final _PaceLine? line;
+    final _HeroNote? line;
     final String semantics;
-    if (pace == null) {
+    if (widget.isPast) {
+      final summary = PastMonthSummary(spent: spent, budget: budget);
+      final monthName = monthFullName(month.month);
+      label = 'Spent in $monthName';
+      figure = money(shownSpent);
+      figureColor = colors.ink;
+      switch (summary.outcome) {
+        case MonthOutcome.noBudget:
+          line = _HeroNote(
+            icon: Icons.info_outline_rounded,
+            color: colors.ink3,
+            text: 'No budget set for $monthName',
+          );
+          semantics = '${money(spent)} spent in $monthName, no budget set';
+        case MonthOutcome.over:
+          line = _HeroNote(
+            icon: Icons.error_outline_rounded,
+            color: colors.crit,
+            chip: 'Over by ${money(summary.margin)}',
+            text: 'of ${money(budget)} budget',
+            textFirst: true,
+          );
+          semantics =
+              '${money(spent)} spent in $monthName, ${money(summary.margin)} '
+              'over the ${money(budget)} budget';
+        case MonthOutcome.under:
+          line = _HeroNote(
+            icon: Icons.check_circle_outline_rounded,
+            color: colors.goodInk,
+            chip: 'Under by ${money(summary.margin)}',
+            text: 'of ${money(budget)} budget',
+            textFirst: true,
+          );
+          semantics =
+              '${money(spent)} spent in $monthName, ${money(summary.margin)} '
+              'under the ${money(budget)} budget';
+        case MonthOutcome.onBudget:
+          line = _HeroNote(
+            icon: Icons.check_circle_outline_rounded,
+            color: colors.goodInk,
+            chip: 'On budget',
+            text: 'of ${money(budget)} budget',
+            textFirst: true,
+          );
+          semantics =
+              '${money(spent)} spent in $monthName, exactly the '
+              '${money(budget)} budget';
+      }
+    } else if (pace == null) {
       label = 'Spent this month';
       figure = money(shownSpent);
       figureColor = colors.ink;
-      line = _PaceLine(
+      line = _HeroNote(
         icon: Icons.info_outline_rounded,
         color: colors.ink3,
-        lead: '',
-        state: 'No budget set',
-        stateColor: colors.ink2,
+        text: 'No budget set',
       );
       semantics = '${money(spent)} spent, no budget set';
     } else if (pace.state == PaceState.over) {
       label = 'Budget used up';
       figure = shownLeft < 0 ? '${money(-shownLeft)} over' : money(shownLeft);
       figureColor = colors.crit;
-      line = _PaceLine(
+      line = _HeroNote(
         icon: Icons.error_outline_rounded,
         color: colors.crit,
-        lead: '',
-        state: pace.daysLeft == null
+        text: pace.daysLeft == null
             ? 'Month closed past budget.'
             : '${_days(pace.daysLeft!)} left in the month.',
-        stateColor: colors.ink2,
       );
       semantics = '${money(-pace.left)} past the ${money(budget)} budget';
     } else {
       label = 'Left to spend';
       figure = money(shownLeft < 0 ? 0 : shownLeft);
       figureColor = colors.ink;
-      final points = pace.points;
       final ahead = pace.state == PaceState.ahead;
-      final paceWords = points == null
+      final status = ahead ? 'Over pace' : 'On track';
+      line = pace.points == null
           ? null
-          : points == 0
-          ? 'On pace.'
-          : '${points.abs()}% ${ahead ? 'ahead of' : 'under'} pace.';
-      line = paceWords == null
-          ? null
-          : _PaceLine(
+          : _HeroNote(
               icon: ahead
                   ? Icons.trending_up_rounded
                   : Icons.check_circle_outline_rounded,
-              color: ahead ? colors.warn : colors.good,
-              lead: pace.left > 0
-                  ? '${money(pace.perDay!)} a day for ${_days(pace.daysLeft!)}. '
+              color: ahead ? colors.warn : colors.goodInk,
+              chip: status,
+              text: pace.left > 0
+                  ? '${money(pace.perDay!)}/day for ${_days(pace.daysLeft!)} left'
                   : '',
-              state: paceWords,
-              stateColor: ahead ? colors.warn : colors.goodInk,
             );
       semantics =
           '${money(pace.left)} left of ${money(budget)}'
-          '${paceWords == null ? '' : ', ${paceWords.replaceAll('.', '').toLowerCase()}'}';
+          '${line == null ? '' : ', ${status.toLowerCase()}'}';
     }
 
     final used = pace?.used ?? 0;
@@ -582,7 +587,7 @@ class _HeroCardContentState extends State<_HeroCardContent>
           child: line == null
               ? const SizedBox(width: double.infinity)
               : Padding(
-                  key: ValueKey('${line.lead}${line.state}'),
+                  key: ValueKey(line.signature),
                   padding: const EdgeInsets.only(top: 8),
                   child: line,
                 ),
@@ -700,52 +705,83 @@ class _HeroCardContentState extends State<_HeroCardContent>
 
 String _days(int n) => n == 1 ? '1 day' : '$n days';
 
-/// One pace sentence: a state icon plus words, never color alone.
-class _PaceLine extends StatelessWidget {
+/// What sits under the hero figure: a state icon plus words, never color
+/// alone. With a [chip] it reads as a status pill next to [text]; without
+/// one, as the icon leading a plain sentence.
+class _HeroNote extends StatelessWidget {
   final IconData icon;
   final Color color;
-  final String lead;
-  final String state;
-  final Color stateColor;
+  final String? chip;
+  final String text;
 
-  const _PaceLine({
+  /// Puts [text] before the chip instead of after it.
+  final bool textFirst;
+
+  const _HeroNote({
     required this.icon,
     required this.color,
-    required this.lead,
-    required this.state,
-    required this.stateColor,
+    this.chip,
+    required this.text,
+    this.textFirst = false,
   });
+
+  String get signature => '$chip|$text';
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 1),
-          child: Icon(icon, size: 18, color: color),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: lead),
-                TextSpan(
-                  text: state,
-                  style: TextStyle(
-                    color: stateColor,
-                    fontWeight: FontWeight.w700,
-                  ),
+    final style = tabularFigures(
+      AppType.secondary.copyWith(color: colors.ink2),
+    );
+    final chipText = chip;
+    if (chipText == null) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(icon, size: 18, color: color),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: style)),
+        ],
+      );
+    }
+
+    final pill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              chipText,
+              style: tabularFigures(
+                AppType.caption.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w700,
                 ),
-              ],
-            ),
-            style: tabularFigures(
-              AppType.secondary.copyWith(color: colors.ink2),
+              ),
             ),
           ),
-        ),
+        ],
+      ),
+    );
+    final sentence = text.isEmpty ? null : Text(text, style: style);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (textFirst && sentence != null) sentence,
+        pill,
+        if (!textFirst && sentence != null) sentence,
       ],
     );
   }
@@ -810,6 +846,9 @@ class _StackCard extends ConsumerWidget {
     final spendAsync = ref.watch(spendByCategoryForMonthProvider(month));
     final budgets = ref.watch(budgetVsSpentForMonthProvider(month)).value;
     final currency = ref.watch(activeCurrencyProvider);
+    final emptyText = ref.watch(selectedMonthIsPastProvider)
+        ? 'No spending in ${monthFullName(month.month)}'
+        : 'No spending yet this month';
 
     if (spendAsync.isLoading && !spendAsync.hasValue) {
       return const _Card(
@@ -826,7 +865,7 @@ class _StackCard extends ConsumerWidget {
           height: 90,
           child: Center(
             child: Text(
-              'No spending yet this month',
+              emptyText,
               style: AppType.secondary.copyWith(color: colors.ink3),
             ),
           ),
@@ -915,14 +954,17 @@ class _RecentRow extends ConsumerWidget {
                         title: tx.payee?.trim().isNotEmpty == true
                             ? tx.payee!
                             : (category?.name ?? 'Transaction'),
-                        paise: tx.amountPaise,
+                        amount: formatSignedAmount(
+                          tx.amountPaise,
+                          tx.type,
+                          currency: currency,
+                        ),
                         isIncome: isIncome,
                         time: formatRelativeTime(tx.occurredAt),
                         icon: isIncome
                             ? Icons.arrow_downward_rounded
                             : visual.icon,
                         iconColor: isIncome ? colors.good : visual.color,
-                        currency: currency,
                       );
                     },
                   ),
@@ -938,21 +980,21 @@ class _RecentRow extends ConsumerWidget {
 
 class _RecentCard extends StatelessWidget {
   final String title;
-  final int paise;
+
+  /// Signed, as on the Activity rows ("−₹1,560", "+₹95,000").
+  final String amount;
   final bool isIncome;
   final String time;
   final IconData icon;
   final Color iconColor;
-  final Currency currency;
 
   const _RecentCard({
     required this.title,
-    required this.paise,
+    required this.amount,
     required this.isIncome,
     required this.time,
     required this.icon,
     required this.iconColor,
-    required this.currency,
   });
 
   @override
@@ -986,36 +1028,21 @@ class _RecentCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 3),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                isIncome
-                    ? Icons.arrow_downward_rounded
-                    : Icons.arrow_upward_rounded,
-                size: 11,
-                color: isIncome ? colors.goodInk : colors.ink3,
-              ),
-              const SizedBox(width: 2),
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    formatRupees(paise, currency: currency),
-                    maxLines: 1,
-                    softWrap: false,
-                    style: tabularFigures(
-                      TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        color: isIncome ? colors.goodInk : colors.ink,
-                      ),
-                    ),
-                  ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              amount,
+              maxLines: 1,
+              softWrap: false,
+              style: tabularFigures(
+                TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: isIncome ? colors.goodInk : colors.ink,
                 ),
               ),
-            ],
+            ),
           ),
           const SizedBox(height: 2),
           Text(
@@ -1034,16 +1061,126 @@ class _RecentCard extends StatelessWidget {
   }
 }
 
+/// Home's "Savings goals" block. With no goal yet it is one slim row that
+/// opens the goals screen; once one exists, the section header plus the
+/// summary [_GoalsPeekCard].
+class _GoalsSection extends ConsumerWidget {
+  const _GoalsSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final goalsAsync = ref.watch(savingsGoalsProvider);
+    if (goalsAsync.isLoading && !goalsAsync.hasValue) {
+      return const SizedBox.shrink();
+    }
+    final goals = goalsAsync.value ?? const <SavingsGoal>[];
+    if (goals.isEmpty) return const _GoalsStartRow();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionHeader(
+          title: 'Savings goals',
+          action: 'See all',
+          onTap: () => _openGoals(context),
+        ),
+        _GoalsPeekCard(goals: goals),
+      ],
+    );
+  }
+}
+
+void _openGoals(BuildContext context) => Navigator.of(
+  context,
+).push(MaterialPageRoute(builder: (_) => const GoalsScreen()));
+
+/// "Savings goals · Start one": all Home shows until a goal exists.
+class _GoalsStartRow extends StatelessWidget {
+  const _GoalsStartRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final radius = BorderRadius.circular(AppRadius.control);
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Semantics(
+        button: true,
+        label: 'Savings goals, start one',
+        excludeSemantics: true,
+        onTap: () => _openGoals(context),
+        child: PressableScale(
+          child: Material(
+            color: colors.card,
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: BorderSide(color: colors.line2),
+            ),
+            child: InkWell(
+              key: const ValueKey('home-goals-start-row'),
+              borderRadius: radius,
+              onTap: () => _openGoals(context),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 14, right: 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.savings_outlined,
+                        size: 20,
+                        color: colors.ink3,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: 'Savings goals',
+                                style: TextStyle(color: colors.ink),
+                              ),
+                              TextSpan(
+                                text: ' · ',
+                                style: TextStyle(color: colors.ink3),
+                              ),
+                              TextSpan(
+                                text: 'Start one',
+                                style: TextStyle(color: colors.brand),
+                              ),
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.secondary.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Icon(Icons.chevron_right, color: colors.ink3),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Compact "Savings goals" peek: a count + total saved across every goal,
 /// tapping through to the full [GoalsScreen] - Home only ever shows a
 /// summary, never per-goal detail.
 class _GoalsPeekCard extends ConsumerWidget {
-  const _GoalsPeekCard();
+  final List<SavingsGoal> goals;
+
+  const _GoalsPeekCard({required this.goals});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final goalsAsync = ref.watch(savingsGoalsProvider);
     final currency = ref.watch(activeCurrencyProvider);
 
     Widget tappableCard(Widget child) {
@@ -1054,33 +1191,9 @@ class _GoalsPeekCard extends ConsumerWidget {
           child: InkWell(
             key: const ValueKey('home-goals-card'),
             borderRadius: BorderRadius.circular(20),
-            onTap: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const GoalsScreen())),
+            onTap: () => _openGoals(context),
             child: _Card(child: child),
           ),
-        ),
-      );
-    }
-
-    final firstLoad = goalsAsync.isLoading && !goalsAsync.hasValue;
-    if (firstLoad) {
-      return tappableCard(
-        const SizedBox(
-          height: 56,
-          child: Center(child: CircularProgressIndicator()),
-        ),
-      );
-    }
-
-    final goals = goalsAsync.value ?? const <SavingsGoal>[];
-    if (goals.isEmpty) {
-      return tappableCard(
-        const EmptyState(
-          icon: Icons.savings_outlined,
-          title: 'No savings goals yet',
-          subtitle: 'Tap to start one',
-          iconSize: 36,
         ),
       );
     }

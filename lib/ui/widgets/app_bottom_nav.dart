@@ -89,30 +89,38 @@ class _NavItem extends StatelessWidget {
     final colors = context.colors;
     final color = selected ? colors.brand : colors.ink3;
     return Expanded(
-      child: PressableScale(
-        child: InkWell(
-          onTap: onTap,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              TweenAnimationBuilder<Color?>(
-                tween: ColorTween(end: color),
-                duration: const Duration(milliseconds: 200),
-                builder: (context, animatedColor, _) =>
-                    Icon(icon, size: 22, color: animatedColor),
-              ),
-              const SizedBox(height: 3),
-              AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 200),
-                style: TextStyle(
-                  fontFamily: 'Nunito',
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  color: color,
+      child: Semantics(
+        container: true,
+        button: true,
+        selected: selected,
+        label: label,
+        excludeSemantics: true,
+        onTap: onTap,
+        child: PressableScale(
+          child: InkWell(
+            onTap: onTap,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                TweenAnimationBuilder<Color?>(
+                  tween: ColorTween(end: color),
+                  duration: const Duration(milliseconds: 200),
+                  builder: (context, animatedColor, _) =>
+                      Icon(icon, size: 22, color: animatedColor),
                 ),
-                child: Text(label),
-              ),
-            ],
+                const SizedBox(height: 3),
+                AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 200),
+                  style: TextStyle(
+                    fontFamily: 'Nunito',
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                  ),
+                  child: Text(label),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -155,37 +163,44 @@ class _AddNavItemState extends State<_AddNavItem>
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Expanded(
-      child: PressableScale(
-        scale: 0.90,
-        child: InkWell(
-          key: const ValueKey('nav-add-item'),
-          onTap: _onTap,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              ScaleTransition(
-                scale: _pop,
-                child: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: colors.brand,
-                    shape: BoxShape.circle,
+      child: Semantics(
+        container: true,
+        button: true,
+        label: 'Add entry',
+        excludeSemantics: true,
+        onTap: _onTap,
+        child: PressableScale(
+          scale: 0.90,
+          child: InkWell(
+            key: const ValueKey('nav-add-item'),
+            onTap: _onTap,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                ScaleTransition(
+                  scale: _pop,
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: colors.brand,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.add, size: 20, color: colors.brandOn),
                   ),
-                  child: Icon(Icons.add, size: 20, color: colors.brandOn),
                 ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                'Add',
-                style: TextStyle(
-                  fontFamily: 'Nunito',
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  color: colors.brand,
+                const SizedBox(height: 3),
+                Text(
+                  'Add',
+                  style: TextStyle(
+                    fontFamily: 'Nunito',
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: colors.brand,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

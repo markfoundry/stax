@@ -6,13 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../data/local/app_database.dart';
-import '../../../services/backup_service.dart';
 import '../../../services/csv_export_service.dart';
 import '../../../services/csv_import_service.dart';
 import '../../../state/capture_providers.dart';
 import '../../../state/database_providers.dart';
+import '../../../state/platform_support.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
+import '../../../utils/app_info.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/type.dart';
 import '../../widgets/confirm_dialog.dart';
@@ -20,10 +21,12 @@ import '../../widgets/currency_picker_sheet.dart';
 import '../../widgets/pressable_scale.dart';
 import '../profile/profile_screen.dart';
 import 'auto_capture_screen.dart';
+import 'backup_flow.dart';
 import 'categories_screen.dart';
 import 'monthly_report_sheet.dart';
 import 'recurring_entries_screen.dart';
 import 'tags_screen.dart';
+import '../../theme/motion.dart';
 
 /// Settings: a Profile entry, currency + month-start pickers, a working
 /// System/Light/Dark theme toggle, a Categories entry, Export/Backup
@@ -43,6 +46,7 @@ class SettingsScreen extends ConsumerWidget {
     final budgetAlertsEnabled = settings?.budgetAlertsEnabled ?? true;
     final billRemindersEnabled = settings?.billRemindersEnabled ?? true;
     final billReminderLeadDays = settings?.billReminderLeadDays ?? 1;
+    final calculatorPad = ref.watch(calculatorPadProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -74,6 +78,18 @@ class SettingsScreen extends ConsumerWidget {
                   label: 'Theme',
                   value: _themeLabel(themeMode),
                   onTap: () => _showThemeSheet(context, ref, themeMode),
+                ),
+                _SettingsSwitchTile(
+                  key: const ValueKey('settings-calculator-pad-switch'),
+                  icon: Icons.calculate_outlined,
+                  label: 'Calculator keys',
+                  caption: calculatorPad
+                      ? 'Add sums like 120+45 on the amount pad'
+                      : 'Basic numpad: digits only',
+                  value: calculatorPad,
+                  onChanged: (enabled) => ref
+                      .read(settingsControllerProvider)
+                      .updateCalculatorPad(enabled),
                 ),
                 _SettingsTile(
                   icon: Icons.category_outlined,
@@ -168,33 +184,38 @@ class SettingsScreen extends ConsumerWidget {
                     if (context.mounted) ref.invalidate(smsPermissionProvider);
                   },
                 ),
-                _SettingsSwitchTile(
-                  key: const ValueKey('settings-budget-alerts-switch'),
-                  icon: Icons.donut_large_outlined,
-                  label: 'Budget alerts',
-                  value: budgetAlertsEnabled,
-                  onChanged: (enabled) => ref
-                      .read(settingsControllerProvider)
-                      .updateBudgetAlertsEnabled(enabled),
-                ),
-                _SettingsSwitchTile(
-                  key: const ValueKey('settings-bill-reminders-switch'),
-                  icon: Icons.notifications_outlined,
-                  label: 'Bill reminders',
-                  value: billRemindersEnabled,
-                  onChanged: (enabled) => ref
-                      .read(settingsControllerProvider)
-                      .updateBillRemindersEnabled(enabled),
-                ),
-                if (billRemindersEnabled)
-                  _SettingsTile(
-                    key: const ValueKey('settings-bill-reminder-lead-days'),
-                    icon: Icons.schedule_outlined,
-                    label: 'Remind me',
-                    value: _leadDaysLabel(billReminderLeadDays),
-                    onTap: () =>
-                        _showLeadDaysSheet(context, ref, billReminderLeadDays),
+                if (ref.watch(notificationsSupportedProvider)) ...[
+                  _SettingsSwitchTile(
+                    key: const ValueKey('settings-budget-alerts-switch'),
+                    icon: Icons.donut_large_outlined,
+                    label: 'Budget alerts',
+                    value: budgetAlertsEnabled,
+                    onChanged: (enabled) => ref
+                        .read(settingsControllerProvider)
+                        .updateBudgetAlertsEnabled(enabled),
                   ),
+                  _SettingsSwitchTile(
+                    key: const ValueKey('settings-bill-reminders-switch'),
+                    icon: Icons.notifications_outlined,
+                    label: 'Bill reminders',
+                    value: billRemindersEnabled,
+                    onChanged: (enabled) => ref
+                        .read(settingsControllerProvider)
+                        .updateBillRemindersEnabled(enabled),
+                  ),
+                  if (billRemindersEnabled)
+                    _SettingsTile(
+                      key: const ValueKey('settings-bill-reminder-lead-days'),
+                      icon: Icons.schedule_outlined,
+                      label: 'Remind me',
+                      value: _leadDaysLabel(billReminderLeadDays),
+                      onTap: () => _showLeadDaysSheet(
+                        context,
+                        ref,
+                        billReminderLeadDays,
+                      ),
+                    ),
+                ],
               ],
             ),
             const SizedBox(height: 22),
@@ -265,6 +286,7 @@ void _showThemeSheet(BuildContext context, WidgetRef ref, ThemeMode current) {
               ? Icon(Icons.check, color: colors.brand)
               : null,
           onTap: () {
+            Haptics.selection();
             ref.read(themeModeProvider.notifier).set(mode);
             Navigator.of(sheetContext).pop();
           },
@@ -540,12 +562,16 @@ class _SettingsSwitchTile extends StatelessWidget {
   final bool value;
   final ValueChanged<bool> onChanged;
 
+  /// A line under the label saying what the current state does.
+  final String? caption;
+
   const _SettingsSwitchTile({
     super.key,
     required this.icon,
     required this.label,
     required this.value,
     required this.onChanged,
+    this.caption,
   });
 
   @override
@@ -566,24 +592,37 @@ class _SettingsSwitchTile extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: colors.ink,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: colors.ink,
+                  ),
+                ),
+                if (caption != null)
+                  Text(
+                    caption!,
+                    style: AppType.caption.copyWith(color: colors.ink3),
+                  ),
+              ],
             ),
           ),
-          Switch(value: value, onChanged: onChanged),
+          Switch(
+            value: value,
+            onChanged: (enabled) {
+              Haptics.selection();
+              onChanged(enabled);
+            },
+          ),
         ],
       ),
     );
   }
 }
-
-// Hardcoded to match pubspec.yaml's version: field - bump both together.
-const _appVersion = '1.2.0';
 
 Future<void> _openCreatorProfile() => launchUrl(
   Uri.parse('https://github.com/Priyans-hu'),
@@ -618,7 +657,7 @@ class _PrivacyFooter extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Stax v$_appVersion · created by ', style: mutedStyle),
+            Text('Stax v$kAppVersion · created by ', style: mutedStyle),
             GestureDetector(
               onTap: _openCreatorProfile,
               child: Text(
@@ -677,12 +716,14 @@ void _showBackupSheet(BuildContext context, WidgetRef ref) {
     builder: (sheetContext) {
       final colors = sheetContext.colors;
       Widget tile(
+        Key key,
         IconData icon,
         String label,
         String subtitle,
         VoidCallback onTap,
       ) {
         return ListTile(
+          key: key,
           leading: Icon(icon, color: colors.ink2),
           title: Text(label),
           subtitle: Text(subtitle),
@@ -711,16 +752,41 @@ void _showBackupSheet(BuildContext context, WidgetRef ref) {
                 ),
               ),
             ),
-            tile(
-              Icons.save_alt_rounded,
-              'Back up now',
-              'Save a full JSON snapshot',
-              () => _backupJson(context, ref),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'A backup holds your transactions, budgets, goals, '
+                  'categories, tags, recurring rules and settings. SMS text '
+                  'is never included.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: colors.ink3,
+                  ),
+                ),
+              ),
             ),
             tile(
+              const ValueKey('backup-sheet-backup-now'),
+              Icons.save_alt_rounded,
+              'Back up now',
+              'Share a full copy of your data as a JSON file',
+              () => runBackupNow(context, ref),
+            ),
+            tile(
+              const ValueKey('backup-sheet-restore-backup'),
+              Icons.settings_backup_restore_rounded,
+              'Restore from backup',
+              'Replaces everything on this phone with a backup file',
+              () => runRestoreFromBackup(context, ref),
+            ),
+            tile(
+              const ValueKey('backup-sheet-restore-csv'),
               Icons.file_upload_outlined,
               'Restore from CSV',
-              'Import transactions from a CSV file',
+              'Adds transactions from a CSV file and keeps what you have',
               () => _importCsv(context, ref),
             ),
           ],
@@ -728,20 +794,6 @@ void _showBackupSheet(BuildContext context, WidgetRef ref) {
       );
     },
   );
-}
-
-Future<void> _backupJson(BuildContext context, WidgetRef ref) async {
-  try {
-    await const BackupService().shareBackup(
-      transactionRepository: ref.read(transactionRepositoryProvider),
-      categoryRepository: ref.read(categoryRepositoryProvider),
-      accountRepository: ref.read(accountRepositoryProvider),
-      budgetRepository: ref.read(budgetRepositoryProvider),
-      recurringRuleRepository: ref.read(recurringRuleRepositoryProvider),
-    );
-  } catch (e) {
-    if (context.mounted) _toast(context, 'Backup failed: $e');
-  }
 }
 
 /// Picks a .csv, imports it, then shows a summary dialog - the picker

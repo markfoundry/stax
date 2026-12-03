@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
+import 'package:stax/data/local/daos/unique_name.dart';
 
 import '../../../state/database_providers.dart';
 import '../../../state/transaction_providers.dart';
@@ -10,6 +11,7 @@ import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable_scale.dart';
 import '../../widgets/swatch_icon_pickers.dart';
+import '../../theme/motion.dart';
 
 /// Tags screen, reached from Settings: browse, create, edit and delete
 /// tags. Unlike CategoriesScreen there's no reassign-before-delete guard -
@@ -177,6 +179,7 @@ class _TagFormSheetState extends ConsumerState<TagFormSheet> {
   }
 
   void _showMessage(String message) {
+    Haptics.warning();
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
@@ -193,19 +196,24 @@ class _TagFormSheetState extends ConsumerState<TagFormSheet> {
       final repo = ref.read(tagRepositoryProvider);
       if (_isEditing) {
         savedId = widget.editing!.id;
-        await repo.updateTag(
+        await repo.updateTagUnique(
           savedId,
           TagsCompanion(name: Value(name), color: Value(colorToHex(_color))),
         );
       } else {
-        savedId = await repo.create(
+        savedId = await repo.createUnique(
           TagsCompanion.insert(name: name, color: colorToHex(_color)),
         );
       }
+    } on DuplicateNameException catch (e) {
+      _showMessage(e.message);
+      return;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop(savedId);
+    if (!mounted) return;
+    Haptics.success();
+    Navigator.of(context).pop(savedId);
   }
 
   Future<void> _delete() async {
@@ -225,7 +233,9 @@ class _TagFormSheetState extends ConsumerState<TagFormSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    Haptics.medium();
+    Navigator.of(context).pop();
   }
 
   @override

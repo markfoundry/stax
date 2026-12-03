@@ -1,14 +1,20 @@
+import 'dart:async';
+
 import 'package:animations/animations.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stax/services/web_utils.dart';
 
+import '../../../data/local/enums.dart';
+import '../../../state/database_providers.dart';
 import '../../../state/settle_signal.dart';
 import '../../../state/widget_launch.dart';
 import '../../theme/motion.dart';
 import '../../widgets/app_bottom_nav.dart';
+import '../../widgets/storage_warning_banner.dart';
 import '../add/add_screen.dart';
 import '../analytics/analytics_screen.dart';
 import '../budgets/budgets_screen.dart';
@@ -61,8 +67,9 @@ class _AppShellState extends State<AppShell>
     _onWidgetLaunch();
   }
 
-  /// The widget's "+ Add" pill (stax://add) opens Add over Home, through
-  /// [_openAdd] so a save still plays The Settle.
+  /// A widget tap on stax://add (the "+ Add" pill, or Quick add's pills and
+  /// chips with a kind and category in the query) opens Add over Home,
+  /// through [_openAdd] so a save still plays The Settle.
   void _onWidgetLaunch() {
     final uri = widgetLaunchUri.value;
     if (uri == null) return;
@@ -70,17 +77,51 @@ class _AppShellState extends State<AppShell>
     if (uri.scheme != 'stax') return;
     if (uri.host == 'pending') {
       // The capture notification (stax://pending) opens the review inbox.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) openPendingScreen(context);
-      });
+      _afterNextFrame(() => openPendingScreen(context));
       return;
     }
-    if (uri.host != 'add') return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+    final request = WidgetAddRequest.fromUri(uri);
+    if (request == null) return;
+    _afterNextFrame(() {
       if (_tab != AppTab.home) _selectTab(AppTab.home);
-      _openAdd();
+      unawaited(_openAddFor(request));
     });
+  }
+
+  /// Runs [action] after the next frame, if still mounted. A post-frame
+  /// callback alone schedules no frame, so a tap on an idle, already-running
+  /// app would otherwise wait for something else to repaint.
+  void _afterNextFrame(VoidCallback action) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) action();
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  /// Opens Add for a widget [request]. The category is checked first: a chip
+  /// can outlive its category (deleted, archived or turned into the other
+  /// kind since the widget was last pushed), and a stale id must not reach a
+  /// save.
+  Future<void> _openAddFor(WidgetAddRequest request) async {
+    if (_addOpen) return;
+    final categoryId = await _usableCategoryId(request);
+    if (!mounted) return;
+    unawaited(_openAdd(kind: request.kind, categoryId: categoryId));
+  }
+
+  Future<int?> _usableCategoryId(WidgetAddRequest request) async {
+    final id = request.categoryId;
+    if (id == null) return null;
+    final category = await ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(categoryRepositoryProvider).getById(id);
+    if (category == null || category.archived) return null;
+    final wanted = request.kind == TransactionType.expense
+        ? CategoryKind.expense
+        : CategoryKind.income;
+    final fits = category.kind == CategoryKind.both || category.kind == wanted;
+    return fits ? category.id : null;
   }
 
   Future<void> _checkIosInstallNudge() async {
@@ -115,7 +156,7 @@ class _AppShellState extends State<AppShell>
 
   /// Holds Home on the old month while Add is up; a new save pops `true`
   /// and plays The Settle, anything else just shows the new values.
-  Future<void> _openAdd() async {
+  Future<void> _openAdd({TransactionType? kind, int? categoryId}) async {
     // One Add at a time: a widget tap while Add is up must not stack a
     // second route or release the Settle hold early.
     if (_addOpen) return;
@@ -125,7 +166,8 @@ class _AppShellState extends State<AppShell>
     try {
       final saved = await Navigator.of(context).push<bool>(
         MaterialPageRoute(
-          builder: (_) => const AddScreen(),
+          builder: (_) =>
+              AddScreen(initialType: kind, prefillCategoryId: categoryId),
           fullscreenDialog: true,
         ),
       );
@@ -190,6 +232,7 @@ class _AppShellState extends State<AppShell>
         bottomNavigationBar: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            const StorageWarningBanner(),
             if (_showInstallNudge)
               _IosInstallBanner(onDismiss: _dismissInstallNudge),
             AppBottomNav(

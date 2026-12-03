@@ -127,4 +127,11 @@ class NotificationService {
     if (kIsWeb) return Future.value();
     return _plugin.cancel(id: id);
   }
+
+  /// Ids of every notification scheduled but not yet delivered.
+  Future<List<int>> pendingIds() async {
+    if (kIsWeb) return const [];
+    final pending = await _plugin.pendingNotificationRequests();
+    return [for (final request in pending) request.id];
+  }
 }

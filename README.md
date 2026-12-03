@@ -15,12 +15,15 @@ phone. No account, no cloud, minimal permissions.
 
 ## Features
 
-- Fast manual entry with categories, accounts, payee and notes
+- Fast manual entry: an in-app amount pad that does sums (120+45, or a basic numpad in Settings), your last-used category as the default,
+  payee suggestions that fill the category and account, Today / Yesterday date chips, and Save always in reach
+- Swipe a transaction away and Undo it; long-press the app icon for Add expense or Add income
 - Budgets (overall and per category) with progress tracking
 - Analytics: monthly trends, category breakdown, spending vs income
+- Month by month: page Home, Insights and Budgets back to your first transaction (past months are read-only; the home-screen widgets always show this month)
 - Recurring entries
-- CSV import / export and backup
-- Home-screen widgets (this month, budget, spend trend)
+- Full backup and restore (JSON, never includes SMS text), CSV import / export
+- Home-screen widgets (this month, budget, spend trend, quick add)
 - Share a payment receipt or text into Stax to log it
 - Opt-in auto-capture of bank SMS into a To review inbox
 - Multiple currencies, dark / light theme, first-run onboarding

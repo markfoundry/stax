@@ -242,8 +242,12 @@ class CategoryDonutCard extends StatelessWidget {
                       'Total',
                       style: AppType.caption.copyWith(color: colors.ink3),
                     ),
+                    // The full amount, as in the header above it; the
+                    // FittedBox shrinks it to fit the ring instead.
                     Text(
-                      formatRupeesCompact(total, currency: currency),
+                      formatRupees(total, currency: currency),
+                      key: const ValueKey('donut-total'),
+                      maxLines: 1,
                       style: tabularFigures(
                         AppType.section.copyWith(color: colors.ink),
                       ),

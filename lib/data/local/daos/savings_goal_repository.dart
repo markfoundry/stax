@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:drift/drift.dart';
 
 import '../app_database.dart';
@@ -26,17 +28,20 @@ class SavingsGoalRepository extends DatabaseAccessor<AppDatabase>
   Future<int> deleteGoal(int id) =>
       (delete(savingsGoals)..where((g) => g.id.equals(id))).go();
 
-  /// Adds [deltaPaise] to a goal's saved amount (negative to withdraw).
+  /// Adds [deltaPaise] to a goal's saved amount (negative to withdraw), never
+  /// below zero: withdrawing more than is saved empties the goal.
   /// Reads the current value first since a drift update can't reference the
   /// column it's writing in the same statement - mirrors how
   /// [AppDatabase]'s recurring rule repository advances its own running
   /// state. No-ops if [id] doesn't exist.
-  Future<int> addToSaved(int id, int deltaPaise) async {
+  Future<int> addToSaved(int id, int deltaPaise) => transaction(() async {
     final goal = await getById(id);
     if (goal == null) return 0;
     return updateGoal(
       id,
-      SavingsGoalsCompanion(savedPaise: Value(goal.savedPaise + deltaPaise)),
+      SavingsGoalsCompanion(
+        savedPaise: Value(max(0, goal.savedPaise + deltaPaise)),
+      ),
     );
-  }
+  });
 }

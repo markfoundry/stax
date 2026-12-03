@@ -8,6 +8,32 @@ import '../utils/month_range.dart';
 
 part 'transaction_repository.g.dart';
 
+/// A transaction removed by [TransactionRepository.deleteForUndo], plus every
+/// row that pointed at it, so [TransactionRepository.restoreDeleted] can put
+/// it back exactly as it was.
+class DeletedTransaction {
+  /// The row as it was, id and timestamps included.
+  final Transaction transaction;
+
+  /// Tags that were attached (the tag-link rows go with the transaction).
+  final List<int> tagIds;
+
+  /// Pending captures whose `transactionId` pointed here (set to null by the
+  /// delete).
+  final List<int> linkedCaptureIds;
+
+  /// Pending captures that flagged this row as their possible duplicate (set
+  /// to null by the delete).
+  final List<int> duplicateCaptureIds;
+
+  const DeletedTransaction({
+    required this.transaction,
+    this.tagIds = const [],
+    this.linkedCaptureIds = const [],
+    this.duplicateCaptureIds = const [],
+  });
+}
+
 @DriftAccessor(tables: [Transactions, Categories])
 class TransactionRepository extends DatabaseAccessor<AppDatabase>
     with _$TransactionRepositoryMixin {
@@ -19,13 +45,13 @@ class TransactionRepository extends DatabaseAccessor<AppDatabase>
   Future<Transaction?> getById(int id) =>
       (select(transactions)..where((t) => t.id.equals(id))).getSingleOrNull();
 
-  Future<List<Transaction>> getAll() =>
-      (select(transactions)
-        ..orderBy([(t) => OrderingTerm.desc(t.occurredAt)])).get();
+  Future<List<Transaction>> getAll() => (select(
+    transactions,
+  )..orderBy([(t) => OrderingTerm.desc(t.occurredAt)])).get();
 
-  Stream<List<Transaction>> watchAll() =>
-      (select(transactions)
-        ..orderBy([(t) => OrderingTerm.desc(t.occurredAt)])).watch();
+  Stream<List<Transaction>> watchAll() => (select(
+    transactions,
+  )..orderBy([(t) => OrderingTerm.desc(t.occurredAt)])).watch();
 
   /// Bumps [Transactions.updatedAt] to now regardless of what [entry]
   /// contains, so callers never have to remember to do it themselves.
@@ -38,6 +64,104 @@ class TransactionRepository extends DatabaseAccessor<AppDatabase>
 
   Future<int> deleteTransaction(int id) =>
       (delete(transactions)..where((t) => t.id.equals(id))).go();
+
+  /// [deleteTransaction] that first records what [restoreDeleted] needs: the
+  /// whole row, its tag ids, and the pending captures that point at it (their
+  /// links are cleared by the delete). One drift transaction, so a failed
+  /// delete leaves nothing half done. Null when [id] does not exist.
+  Future<DeletedTransaction?> deleteForUndo(int id) => transaction(() async {
+    final row = await getById(id);
+    if (row == null) return null;
+
+    final db = attachedDatabase;
+    final tagIds = await (select(
+      db.transactionTags,
+    )..where((l) => l.transactionId.equals(id))).map((l) => l.tagId).get();
+    final linked = await (select(
+      db.pendingCaptures,
+    )..where((c) => c.transactionId.equals(id))).map((c) => c.id).get();
+    final duplicates = await (select(
+      db.pendingCaptures,
+    )..where((c) => c.possibleDuplicateOf.equals(id))).map((c) => c.id).get();
+
+    await deleteTransaction(id);
+    return DeletedTransaction(
+      transaction: row,
+      tagIds: tagIds,
+      linkedCaptureIds: linked,
+      duplicateCaptureIds: duplicates,
+    );
+  });
+
+  /// Puts [deleted] back with its original id, fields, source, receipt path,
+  /// created/updated stamps, tags and capture links, in one drift transaction.
+  /// Ids are AUTOINCREMENT, so a new row can never have taken the old one.
+  ///
+  /// Returns false, changing nothing, when the id is already in use again
+  /// (a backup restore swapped the data) or the category is gone. An account
+  /// or recurring rule that was deleted since is dropped from the row (what
+  /// the foreign key would have done), tags that were deleted are skipped, and
+  /// a capture is only re-pointed if it has not been linked elsewhere since.
+  Future<bool> restoreDeleted(
+    DeletedTransaction deleted,
+  ) => transaction(() async {
+    final row = deleted.transaction;
+    final db = attachedDatabase;
+
+    if (await getById(row.id) != null) return false;
+    final category = await (select(
+      db.categories,
+    )..where((c) => c.id.equals(row.categoryId))).getSingleOrNull();
+    if (category == null) return false;
+
+    final accountId = row.accountId;
+    final accountKept =
+        accountId != null &&
+        await (select(
+              db.accounts,
+            )..where((a) => a.id.equals(accountId))).getSingleOrNull() !=
+            null;
+    final ruleId = row.recurringRuleId;
+    final ruleKept =
+        ruleId != null &&
+        await (select(
+              db.recurringRules,
+            )..where((r) => r.id.equals(ruleId))).getSingleOrNull() !=
+            null;
+
+    await into(transactions).insert(
+      row
+          .toCompanion(false)
+          .copyWith(
+            accountId: Value(accountKept ? accountId : null),
+            recurringRuleId: Value(ruleKept ? ruleId : null),
+          ),
+    );
+
+    if (deleted.tagIds.isNotEmpty) {
+      final liveTagIds = await (select(
+        db.tags,
+      )..where((t) => t.id.isIn(deleted.tagIds))).map((t) => t.id).get();
+      await db.tagRepository.setTagsForTransaction(row.id, liveTagIds);
+    }
+
+    if (deleted.linkedCaptureIds.isNotEmpty) {
+      await (update(db.pendingCaptures)..where(
+            (c) =>
+                c.id.isIn(deleted.linkedCaptureIds) & c.transactionId.isNull(),
+          ))
+          .write(PendingCapturesCompanion(transactionId: Value(row.id)));
+    }
+    if (deleted.duplicateCaptureIds.isNotEmpty) {
+      await (update(db.pendingCaptures)..where(
+            (c) =>
+                c.id.isIn(deleted.duplicateCaptureIds) &
+                c.possibleDuplicateOf.isNull(),
+          ))
+          .write(PendingCapturesCompanion(possibleDuplicateOf: Value(row.id)));
+    }
+    return true;
+  });
 
   /// [create] plus setting [tagIds] on the new row, in one drift transaction
   /// (via [attachedDatabase.tagRepository] - drift routes DAO calls made
@@ -71,25 +195,44 @@ class TransactionRepository extends DatabaseAccessor<AppDatabase>
   Stream<List<Transaction>> transactionsForMonth(int year, int month) {
     final range = monthRange(year, month);
     return (select(transactions)
-      ..where(
-        (t) =>
-            t.occurredAt.isBiggerOrEqualValue(range.start) &
-            t.occurredAt.isSmallerThanValue(range.endExclusive),
-      )
-      ..orderBy([(t) => OrderingTerm.desc(t.occurredAt)])).watch();
+          ..where(
+            (t) =>
+                t.occurredAt.isBiggerOrEqualValue(range.start) &
+                t.occurredAt.isSmallerThanValue(range.endExclusive),
+          )
+          ..orderBy([(t) => OrderingTerm.desc(t.occurredAt)]))
+        .watch();
+  }
+
+  /// Expense rows that occurred on or after [since], oldest first. Read-only
+  /// input for subscription detection; every row here is already confirmed
+  /// (pending SMS captures live in their own table).
+  Stream<List<Transaction>> watchExpensesSince(DateTime since) {
+    return (select(transactions)
+          ..where(
+            (t) =>
+                t.type.equalsValue(TransactionType.expense) &
+                t.occurredAt.isBiggerOrEqualValue(since),
+          )
+          ..orderBy([(t) => OrderingTerm.asc(t.occurredAt)]))
+        .watch();
   }
 
   /// Most recent transactions across all months, for a "recent activity"
   /// list on Home.
   Stream<List<Transaction>> recentTransactions(int limit) {
     return (select(transactions)
-      ..orderBy([(t) => OrderingTerm.desc(t.occurredAt)])
-      ..limit(limit)).watch();
+          ..orderBy([(t) => OrderingTerm.desc(t.occurredAt)])
+          ..limit(limit))
+        .watch();
   }
 
   /// Total expense per category for [year]-[month], largest first. Backs
   /// the Home donut and the Analytics breakdown.
-  Future<List<CategorySpend>> spendByCategoryForMonth(int year, int month) async {
+  Future<List<CategorySpend>> spendByCategoryForMonth(
+    int year,
+    int month,
+  ) async {
     final range = monthRange(year, month);
     final totalPaise = transactions.amountPaise.sum();
 
@@ -100,7 +243,12 @@ class TransactionRepository extends DatabaseAccessor<AppDatabase>
               categories.id.equalsExp(transactions.categoryId),
             ),
           ])
-          ..addColumns([totalPaise, categories.id, categories.name, categories.color])
+          ..addColumns([
+            totalPaise,
+            categories.id,
+            categories.name,
+            categories.color,
+          ])
           ..where(
             transactions.type.equalsValue(TransactionType.expense) &
                 transactions.occurredAt.isBiggerOrEqualValue(range.start) &
@@ -122,6 +270,53 @@ class TransactionRepository extends DatabaseAccessor<AppDatabase>
         .toList();
   }
 
+  /// The [limit] expense categories used most often since [since],
+  /// most-used first (a tie goes to the one used most recently). Ranked by
+  /// how many times a category was logged, not by amount, and archived
+  /// categories are left out. Backs the Quick add widget's category chips.
+  Future<List<CategoryUse>> mostUsedExpenseCategories({
+    required DateTime since,
+    int limit = 3,
+  }) async {
+    final uses = transactions.id.count();
+    final lastUsed = transactions.occurredAt.max();
+
+    final query =
+        selectOnly(transactions).join([
+            innerJoin(
+              categories,
+              categories.id.equalsExp(transactions.categoryId),
+            ),
+          ])
+          ..addColumns([
+            uses,
+            lastUsed,
+            categories.id,
+            categories.name,
+            categories.color,
+          ])
+          ..where(
+            transactions.type.equalsValue(TransactionType.expense) &
+                transactions.occurredAt.isBiggerOrEqualValue(since) &
+                categories.archived.equals(false),
+          )
+          ..groupBy([categories.id])
+          ..orderBy([OrderingTerm.desc(uses), OrderingTerm.desc(lastUsed)])
+          ..limit(limit);
+
+    final rows = await query.get();
+    return rows
+        .map(
+          (row) => CategoryUse(
+            categoryId: row.read(categories.id)!,
+            categoryName: row.read(categories.name)!,
+            categoryColor: row.read(categories.color)!,
+            uses: row.read(uses) ?? 0,
+          ),
+        )
+        .toList();
+  }
+
   /// Sum of all expense transactions in [year]-[month].
   Future<int> totalSpentForMonth(int year, int month) =>
       _totalForMonth(year, month, TransactionType.expense);
@@ -130,22 +325,17 @@ class TransactionRepository extends DatabaseAccessor<AppDatabase>
   Future<int> totalIncomeForMonth(int year, int month) =>
       _totalForMonth(year, month, TransactionType.income);
 
-  Future<int> _totalForMonth(
-    int year,
-    int month,
-    TransactionType type,
-  ) async {
+  Future<int> _totalForMonth(int year, int month, TransactionType type) async {
     final range = monthRange(year, month);
     final totalPaise = transactions.amountPaise.sum();
 
-    final query =
-        selectOnly(transactions)
-          ..addColumns([totalPaise])
-          ..where(
-            transactions.type.equalsValue(type) &
-                transactions.occurredAt.isBiggerOrEqualValue(range.start) &
-                transactions.occurredAt.isSmallerThanValue(range.endExclusive),
-          );
+    final query = selectOnly(transactions)
+      ..addColumns([totalPaise])
+      ..where(
+        transactions.type.equalsValue(type) &
+            transactions.occurredAt.isBiggerOrEqualValue(range.start) &
+            transactions.occurredAt.isSmallerThanValue(range.endExclusive),
+      );
 
     final row = await query.getSingle();
     return row.read(totalPaise) ?? 0;
@@ -172,11 +362,12 @@ class TransactionRepository extends DatabaseAccessor<AppDatabase>
 
     final rows =
         await (select(transactions)..where(
-          (t) =>
-              t.type.equalsValue(TransactionType.expense) &
-              t.occurredAt.isBiggerOrEqualValue(range.start) &
-              t.occurredAt.isSmallerThanValue(range.endExclusive),
-        )).get();
+              (t) =>
+                  t.type.equalsValue(TransactionType.expense) &
+                  t.occurredAt.isBiggerOrEqualValue(range.start) &
+                  t.occurredAt.isSmallerThanValue(range.endExclusive),
+            ))
+            .get();
 
     final totals = List<int>.filled(daysInMonth(year, month), 0);
     for (final row in rows) {

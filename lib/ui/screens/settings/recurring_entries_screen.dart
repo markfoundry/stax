@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
 
 import '../../../state/database_providers.dart';
+import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/category_visuals.dart';
@@ -12,6 +13,8 @@ import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/pressable_scale.dart';
 import 'recurring_form_sheet.dart';
+import 'suggested_subscriptions_section.dart';
+import '../../theme/motion.dart';
 
 /// Recurring entries: browse, add, edit and delete [RecurringRule]
 /// templates, reached from Settings. Add/edit both go through
@@ -86,6 +89,7 @@ class _RecurringEntriesScreenState
             return ListView(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
               children: [
+                const SuggestedSubscriptionsSection(),
                 if (rules.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 32),
@@ -130,7 +134,7 @@ class _RecurringEntriesScreenState
 /// before actually removing it) - same pattern as transactions_screen.dart's
 /// _DismissibleTxnRow, minus that screen's extra card/border chrome since
 /// this list is a flat divided ListTile list instead.
-class _RecurringRuleRow extends StatelessWidget {
+class _RecurringRuleRow extends ConsumerWidget {
   final RecurringRule rule;
   final Category? category;
   final VoidCallback onTap;
@@ -144,8 +148,9 @@ class _RecurringRuleRow extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final currency = ref.watch(activeCurrencyProvider);
     final visual = category != null
         ? categoryVisual(category!, colors)
         : CategoryVisual(color: colors.categories.other, icon: Icons.category);
@@ -161,7 +166,13 @@ class _RecurringRuleRow extends StatelessWidget {
         title: recurringDeleteConfirmTitle,
         message: recurringDeleteConfirmMessage,
       ),
-      onDismissed: (_) => onDelete(),
+      onUpdate: (details) {
+        if (details.reached && !details.previousReached) Haptics.light();
+      },
+      onDismissed: (_) {
+        Haptics.medium();
+        onDelete();
+      },
       background: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 18),
@@ -182,7 +193,7 @@ class _RecurringRuleRow extends StatelessWidget {
             style: TextStyle(fontSize: 12, color: colors.ink3),
           ),
           trailing: Text(
-            formatRupees(rule.amountPaise),
+            formatRupees(rule.amountPaise, currency: currency),
             style: tabularFigures(
               TextStyle(fontWeight: FontWeight.w800, color: colors.ink),
             ),

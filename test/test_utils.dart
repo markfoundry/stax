@@ -1,5 +1,7 @@
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/services/notification_service.dart';
 
@@ -11,6 +13,31 @@ AppDatabase openTestDatabase({bool seed = false}) {
   return AppDatabase(executor: NativeDatabase.memory(), seedOnCreate: seed);
 }
 
+/// Records the haptics the app fires, by `HapticFeedbackType` name
+/// ("selectionClick", "lightImpact", "mediumImpact", "successNotification",
+/// ...), oldest first. Call it at the top of a test; it stops recording when
+/// the test ends. A haptic is fire-and-forget, so `pump()` once before
+/// reading the list.
+List<String> recordHaptics(WidgetTester tester) {
+  final fired = <String>[];
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    SystemChannels.platform,
+    (call) async {
+      if (call.method == 'HapticFeedback.vibrate') {
+        fired.add((call.arguments as String).split('.').last);
+      }
+      return null;
+    },
+  );
+  addTearDown(
+    () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      null,
+    ),
+  );
+  return fired;
+}
+
 /// Records every call instead of touching the real flutter_local_notifications
 /// plugin, which isn't wired up in a plain `flutter_test` environment - see
 /// NotificationService's own doc comment on why every one of its methods is a
@@ -20,6 +47,10 @@ class RecordingNotificationService extends NotificationService {
   final List<({int id, String title, String body, DateTime scheduledAt})>
   scheduled = [];
   final List<int> cancelled = [];
+
+  /// What [pendingIds] reports; tests seed it to stand in for already
+  /// scheduled notifications.
+  final List<int> pending = [];
 
   @override
   Future<void> showNow({
@@ -45,5 +76,9 @@ class RecordingNotificationService extends NotificationService {
   @override
   Future<void> cancel(int id) async {
     cancelled.add(id);
+    pending.remove(id);
   }
+
+  @override
+  Future<List<int>> pendingIds() async => List.of(pending);
 }

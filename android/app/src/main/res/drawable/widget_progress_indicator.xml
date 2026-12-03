@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Custom track+fill for the "This Month" widget's slim ProgressBar -
+<!-- Custom track+fill for the widgets' slim spent-vs-budget ProgressBar -
      the standard layer-list recipe for recoloring a horizontal ProgressBar,
      since RemoteViews can't host the app's own Flutter ProgressBar widget.
      Colors match colors.dataTrack / colors.data (StaxColors.dark) - the

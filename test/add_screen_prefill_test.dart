@@ -76,7 +76,7 @@ void main() {
         ),
       );
 
-      expect(find.text('New entry'), findsOneWidget);
+      expect(find.text('New expense'), findsOneWidget);
       expect(find.text('480'), findsOneWidget);
       expect(find.text('Swiggy'), findsOneWidget);
 
