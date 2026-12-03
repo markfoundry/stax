@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Home: "Where it went" is a donut with the month's total in the middle and a legend (colour,
+  name, share, amount), largest first. Neutral and small categories gather into one "Everything
+  else" row; one that stands alone keeps its own name. The legend drops under the donut on a
+  narrow card or at large text. Replaces the stacked bar.
+- Activity: opens on the current month instead of everything. A month switcher sits on top (the
+  same month Home, Insights and Budgets share) with an All time chip beside it; the summary names
+  the month, and an empty month says so. A date range from the filter sheet replaces the month.
+- Activity: the All / Expense / Income chips are 48dp pills like the Add screen's.
+
 ## 1.3.2+6 - 2026-12-03
 
 Add screen polish, a basic numpad option and a haptics pass. One small schema change (v6: a

@@ -7,7 +7,7 @@ phone. No account, no cloud, minimal permissions.
 ## What's new in 1.1
 
 - Home answers "Left to spend", with a pace tick on the budget ring and one pace sentence
-- The Stack: your month as one column of category slabs, with a budget ceiling
+- Where it went: your month's categories as a donut with a legend (shipped in 1.1 as a stacked bar)
 - The Settle: saving an expense rolls the totals and sweeps the ring (reduced motion respected)
 - Clearer colors: lime for actions, indigo for budgets, copper and red for warnings; see [CHANGELOG](CHANGELOG.md)
 
