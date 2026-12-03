@@ -9,6 +9,7 @@ import 'package:stax/data/local/enums.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/ui/screens/add/add_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
+import 'package:stax/ui/widgets/choice_pill.dart';
 import 'package:stax/utils/clock.dart';
 
 import 'test_utils.dart';
@@ -30,8 +31,12 @@ void main() {
     await db.close();
   });
 
-  Future<void> pumpAdd(WidgetTester tester, {Transaction? editing}) async {
-    tester.view.physicalSize = const Size(1080, 2400);
+  Future<void> pumpAdd(
+    WidgetTester tester, {
+    Transaction? editing,
+    double widthDp = 360,
+  }) async {
+    tester.view.physicalSize = Size(widthDp * 3, 2400);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -75,8 +80,16 @@ void main() {
   Finder pickChip() => find.byKey(const ValueKey('add-date-chip-pick'));
   Finder timeChip() => find.byKey(const ValueKey('add-time-chip'));
 
-  Finder checkIn(Finder chip) =>
-      find.descendant(of: chip, matching: find.byIcon(Icons.check));
+  /// The chip is the chosen one (fill and border; date chips carry no tick).
+  Finder chosen(Finder chip) => find.descendant(
+    of: chip,
+    matching: find.byWidgetPredicate((w) => w is ChoicePill && w.selected),
+  );
+
+  Finder calendarGlyph() => find.descendant(
+    of: pickChip(),
+    matching: find.byIcon(Icons.calendar_today_outlined),
+  );
 
   Future<void> tapChip(WidgetTester tester, Finder chip) async {
     // Under the pad a chip on the second line needs the form scrolled.
@@ -117,11 +130,13 @@ void main() {
   testWidgets('a new entry starts on Today, right now', (tester) async {
     await pumpAdd(tester);
 
-    expect(checkIn(todayChip()), findsOneWidget);
-    expect(checkIn(yesterdayChip()), findsNothing);
+    expect(chosen(todayChip()), findsOneWidget);
+    expect(chosen(yesterdayChip()), findsNothing);
+    // Until a date is picked the chip is just the calendar glyph.
+    expect(calendarGlyph(), findsOneWidget);
     expect(
-      find.descendant(of: pickChip(), matching: find.text('Pick date')),
-      findsOneWidget,
+      find.descendant(of: pickChip(), matching: find.byType(Text)),
+      findsNothing,
     );
     expect(
       find.descendant(of: timeChip(), matching: find.text('12:30 PM')),
@@ -139,16 +154,16 @@ void main() {
     await pumpAdd(tester);
 
     await tapChip(tester, yesterdayChip());
-    expect(checkIn(yesterdayChip()), findsOneWidget);
-    expect(checkIn(todayChip()), findsNothing);
+    expect(chosen(yesterdayChip()), findsOneWidget);
+    expect(chosen(todayChip()), findsNothing);
     expect(
       find.descendant(of: timeChip(), matching: find.text('12:30 PM')),
       findsOneWidget,
     );
 
     await tapChip(tester, todayChip());
-    expect(checkIn(todayChip()), findsOneWidget);
-    expect(checkIn(yesterdayChip()), findsNothing);
+    expect(chosen(todayChip()), findsOneWidget);
+    expect(chosen(yesterdayChip()), findsNothing);
 
     await tapChip(tester, yesterdayChip());
     expect(await saveAndRead(tester), DateTime(2026, 7, 14, 12, 30));
@@ -184,9 +199,12 @@ void main() {
       find.descendant(of: pickChip(), matching: find.text('10 Jul')),
       findsOneWidget,
     );
-    expect(checkIn(pickChip()), findsNothing); // it wears the calendar glyph
-    expect(checkIn(todayChip()), findsNothing);
-    expect(checkIn(yesterdayChip()), findsNothing);
+    expect(
+      chosen(pickChip()),
+      findsOneWidget,
+    ); // a picked day is the chosen one
+    expect(chosen(todayChip()), findsNothing);
+    expect(chosen(yesterdayChip()), findsNothing);
     expect(
       find.descendant(of: timeChip(), matching: find.text('12:30 PM')),
       findsOneWidget,
@@ -204,7 +222,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(checkIn(todayChip()), findsOneWidget);
+    expect(chosen(todayChip()), findsOneWidget);
     expect(await saveAndRead(tester), fixedNow);
     await drainPendingTimers(tester);
   });
@@ -216,10 +234,12 @@ void main() {
     await tapChip(tester, pickChip());
     await pickDay(tester, 14);
 
-    expect(checkIn(yesterdayChip()), findsOneWidget);
+    expect(chosen(yesterdayChip()), findsOneWidget);
+    // Until a date is picked the chip is just the calendar glyph.
+    expect(calendarGlyph(), findsOneWidget);
     expect(
-      find.descendant(of: pickChip(), matching: find.text('Pick date')),
-      findsOneWidget,
+      find.descendant(of: pickChip(), matching: find.byType(Text)),
+      findsNothing,
     );
     await drainPendingTimers(tester);
   });
@@ -253,7 +273,7 @@ void main() {
       find.descendant(of: timeChip(), matching: find.text('9:15 AM')),
       findsOneWidget,
     );
-    expect(checkIn(yesterdayChip()), findsOneWidget);
+    expect(chosen(yesterdayChip()), findsOneWidget);
     expect(await saveAndRead(tester), DateTime(2026, 7, 14, 9, 15));
     await drainPendingTimers(tester);
   });
@@ -305,8 +325,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(checkIn(todayChip()), findsOneWidget);
-    expect(checkIn(yesterdayChip()), findsNothing);
+    expect(chosen(todayChip()), findsOneWidget);
+    expect(chosen(yesterdayChip()), findsNothing);
     await drainPendingTimers(tester);
   });
 
@@ -327,8 +347,8 @@ void main() {
     testWidgets('an older entry shows its own date and time', (tester) async {
       await pumpAdd(tester, editing: await stored(DateTime(2026, 7, 1, 8, 5)));
 
-      expect(checkIn(todayChip()), findsNothing);
-      expect(checkIn(yesterdayChip()), findsNothing);
+      expect(chosen(todayChip()), findsNothing);
+      expect(chosen(yesterdayChip()), findsNothing);
       expect(
         find.descendant(of: pickChip(), matching: find.text('1 Jul')),
         findsOneWidget,
@@ -353,7 +373,7 @@ void main() {
         tester,
         editing: await stored(DateTime(2026, 7, 14, 21, 40)),
       );
-      expect(checkIn(yesterdayChip()), findsOneWidget);
+      expect(chosen(yesterdayChip()), findsOneWidget);
 
       await tapChip(tester, yesterdayChip());
       await tester.tap(find.byKey(const ValueKey('add-save-btn')));
@@ -382,6 +402,20 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       await drainPendingTimers(tester);
     });
+  });
+
+  testWidgets('on a narrow phone the time wraps and nothing overflows', (
+    tester,
+  ) async {
+    await pumpAdd(tester, widthDp: 320);
+
+    expect(tester.takeException(), isNull);
+    for (final f in [todayChip(), yesterdayChip(), pickChip(), timeChip()]) {
+      expect(f, findsOneWidget);
+      expect(tester.getRect(f).right, lessThanOrEqualTo(320));
+    }
+
+    await drainPendingTimers(tester);
   });
 
   testWidgets('chips are 48dp targets with spoken labels', (tester) async {

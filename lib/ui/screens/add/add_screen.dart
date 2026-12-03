@@ -763,12 +763,15 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                   // First, so it stays in reach above the pad and the payee
                   // suggestions fill the category and account in view below.
                   _InlineField(
-                    icon: Icons.person_outline,
-                    label: 'Paid to',
+                    icon: Icons.storefront_outlined,
+                    label: isExpense ? 'Paid to' : 'Received from',
                     controller: _payeeController,
                     focusNode: _payeeFocus,
                     fieldKey: const ValueKey('add-payee-field'),
-                    hint: 'Add a name or place',
+                    hint: isExpense
+                        ? 'Paid to (name or place)'
+                        : 'Received from (name or place)',
+                    capitalization: TextCapitalization.words,
                   ),
                   Divider(height: 1, color: colors.line2),
                   _DateRow(
@@ -783,15 +786,18 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                     loading: () => const _SettingsRowSkeleton(),
                     error: (err, st) => const SizedBox.shrink(),
                     data: (accounts) {
-                      final selectedName = _selectedAccountId == null
+                      final chosen = _selectedAccountId != null;
+                      final selectedName = !chosen
                           ? (_accountTouched ? 'None' : 'Add an account')
                           : accounts
                                 .firstWhere((a) => a.id == _selectedAccountId)
                                 .name;
                       return _SettingsRow(
+                        key: const ValueKey('add-account-row'),
                         icon: Icons.account_balance_wallet_outlined,
                         label: 'Account',
                         value: selectedName,
+                        isPlaceholder: !chosen && !_accountTouched,
                         onTap: () => _pickAccount(accounts),
                       );
                     },
@@ -803,7 +809,9 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                     controller: _noteController,
                     focusNode: _noteFocus,
                     fieldKey: const ValueKey('add-note-field'),
-                    hint: 'Add a note (optional)',
+                    hint: 'Add a note',
+                    multiline: true,
+                    capitalization: TextCapitalization.sentences,
                   ),
                 ],
               ),
@@ -1219,27 +1227,14 @@ class _DateRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 9),
-            child: Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                color: colors.card2,
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Icon(
-                Icons.calendar_today_outlined,
-                size: 16,
-                color: colors.ink2,
-              ),
-            ),
+          const Padding(
+            padding: EdgeInsets.only(top: 9),
+            child: _RowIconTile(icon: Icons.calendar_today_outlined),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1258,66 +1253,89 @@ class _DateRow extends StatelessWidget {
   }
 }
 
+/// A card row that opens a picker: icon tile, the current value (left-aligned
+/// like the typed rows) and a chevron. [label] is what a screen reader names
+/// it; the value alone is what shows.
 class _SettingsRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
+
+  /// The value is a prompt ("Add an account"), not a choice yet.
+  final bool isPlaceholder;
   final VoidCallback onTap;
 
   const _SettingsRow({
+    super.key,
     required this.icon,
     required this.label,
     required this.value,
     required this.onTap,
+    this.isPlaceholder = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return PressableScale(
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-          child: Row(
-            children: [
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: colors.card2,
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Icon(icon, size: 16, color: colors.ink2),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: colors.ink,
+    return Semantics(
+      button: true,
+      label: '$label, $value',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: PressableScale(
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            child: Row(
+              children: [
+                _RowIconTile(icon: icon),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: isPlaceholder
+                        ? TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: colors.ink3,
+                          )
+                        : TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: colors.ink,
+                          ),
                   ),
                 ),
-              ),
-              Flexible(
-                child: Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: colors.ink3,
-                  ),
-                ),
-              ),
-              Icon(Icons.chevron_right, size: 16, color: colors.ink3),
-            ],
+                Icon(Icons.chevron_right, size: 16, color: colors.ink3),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The 30dp tinted square every card row starts with.
+class _RowIconTile extends StatelessWidget {
+  final IconData icon;
+
+  const _RowIconTile({required this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(
+        color: colors.card2,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Icon(icon, size: 16, color: colors.ink2),
     );
   }
 }
@@ -1334,6 +1352,9 @@ class _SettingsRowSkeleton extends StatelessWidget {
   }
 }
 
+/// A card row you type into: icon tile, then the field, left-aligned like
+/// every other row. [label] names it for a screen reader (the hint is only
+/// there while it is empty).
 class _InlineField extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -1342,6 +1363,10 @@ class _InlineField extends StatelessWidget {
   final String hint;
   final Key fieldKey;
 
+  /// Several lines (up to three) and Enter makes a new one.
+  final bool multiline;
+  final TextCapitalization capitalization;
+
   const _InlineField({
     required this.icon,
     required this.label,
@@ -1349,6 +1374,8 @@ class _InlineField extends StatelessWidget {
     required this.focusNode,
     required this.hint,
     required this.fieldKey,
+    this.multiline = false,
+    this.capitalization = TextCapitalization.none,
   });
 
   @override
@@ -1358,39 +1385,37 @@ class _InlineField extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       child: Row(
         children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: colors.card2,
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Icon(icon, size: 16, color: colors.ink2),
-          ),
+          _RowIconTile(icon: icon),
           const SizedBox(width: 12),
           Expanded(
-            child: TextField(
-              key: fieldKey,
-              controller: controller,
-              focusNode: focusNode,
-              textAlign: TextAlign.right,
-              cursorColor: colors.ink2,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: colors.ink,
-              ),
-              // See _AmountField's decoration for why every border state
-              // needs to be spelled out, not just `border`.
-              decoration: InputDecoration(
-                isDense: true,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                disabledBorder: InputBorder.none,
-                hintText: hint,
-                hintStyle: TextStyle(fontSize: 13, color: colors.ink3),
+            child: Semantics(
+              label: label,
+              child: TextField(
+                key: fieldKey,
+                controller: controller,
+                focusNode: focusNode,
+                cursorColor: colors.ink2,
+                textCapitalization: capitalization,
+                keyboardType: multiline ? TextInputType.multiline : null,
+                minLines: 1,
+                maxLines: multiline ? 3 : 1,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: colors.ink,
+                ),
+                // See _AmountField's decoration for why every border state
+                // needs to be spelled out, not just `border`.
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  hintText: hint,
+                  hintStyle: TextStyle(fontSize: 13, color: colors.ink3),
+                ),
               ),
             ),
           ),
