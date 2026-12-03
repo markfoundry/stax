@@ -215,6 +215,16 @@ void main() {
       expect(press('1205'), '1205');
     });
 
+    test('the 00 key adds two zeros, capped like zero presses', () {
+      String doubleZero(String text) => applyAmountKey(text, amountDoubleZero);
+      expect(doubleZero('5'), '500');
+      expect(doubleZero('12.5'), '12.50'); // only one decimal place was free
+      expect(doubleZero(''), '0');
+      expect(doubleZero('0'), '0');
+      expect(doubleZero('5+3'), '5+300');
+      expect(doubleZero('99999999999'), '999999999990'); // 12-digit cap
+    });
+
     test('a lone zero is replaced, not extended', () {
       expect(press('05'), '5');
       expect(press('000'), '0');

@@ -128,6 +128,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
   }
 
+  Finder accountRow() => find.byKey(const ValueKey('add-account-row'));
+
   String payeeText(WidgetTester tester) =>
       tester.widget<TextField>(payeeField()).controller!.text;
 
@@ -158,14 +160,19 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('add-category-more-chip')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.widgetWithText(MenuItemButton, name));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('add-category-sheet-grid')),
+        matching: find.text(name),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
   }
 
   Future<void> pickAccount(WidgetTester tester, String name) async {
-    await reveal(tester, find.text('Account'));
-    await tester.tap(find.text('Account'));
+    await reveal(tester, accountRow());
+    await tester.tap(accountRow());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.widgetWithText(ListTile, name));
@@ -173,10 +180,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  Finder accountValue(String name) => find.descendant(
-    of: find.ancestor(of: find.text('Account'), matching: find.byType(InkWell)),
-    matching: find.text(name),
-  );
+  Finder accountValue(String name) =>
+      find.descendant(of: accountRow(), matching: find.text(name));
 
   group('the row', () {
     testWidgets('shows only while the payee field is focused', (tester) async {
@@ -497,6 +502,102 @@ void main() {
       await focusPayee(tester);
       await tapSuggestion(tester, 'Swiggy');
       expect(chosenCategory(tester), 'Food & Dining'); // a default, so filled
+
+      await drainPendingTimers(tester);
+    });
+  });
+  group('the form rows', () {
+    testWidgets('the payee row says what it is for, by the kind entered', (
+      tester,
+    ) async {
+      await pumpAdd(tester);
+      expect(find.text('New expense'), findsOneWidget);
+      expect(find.text('Paid to (name or place)'), findsOneWidget);
+
+      await tester.tap(find.text('Income'));
+      await tester.pump();
+      expect(find.text('New income'), findsOneWidget);
+      expect(find.text('Received from (name or place)'), findsOneWidget);
+      expect(find.text('Paid to (name or place)'), findsNothing);
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('typed rows read left to right and the note can wrap', (
+      tester,
+    ) async {
+      await pumpAdd(tester);
+
+      final payee = tester.widget<TextField>(payeeField());
+      expect(payee.textAlign, TextAlign.start);
+      expect(payee.maxLines, 1);
+
+      final note = tester.widget<TextField>(
+        find.byKey(const ValueKey('add-note-field')),
+      );
+      expect(note.textAlign, TextAlign.start);
+      expect(note.maxLines, 3);
+      expect(note.keyboardType, TextInputType.multiline);
+      expect(find.text('Add a note'), findsOneWidget);
+      expect(find.textContaining('optional'), findsNothing);
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('the account row is named for a screen reader', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpAdd(tester);
+
+      expect(find.bySemanticsLabel('Account, Add an account'), findsOneWidget);
+
+      semantics.dispose();
+      await drainPendingTimers(tester);
+    });
+  });
+  group('haptics', () {
+    testWidgets('the Spend/Income segment ticks once per real change', (
+      tester,
+    ) async {
+      final haptics = recordHaptics(tester);
+      await pumpAdd(tester);
+      haptics.clear();
+
+      await tester.tap(find.text('Spend')); // already chosen: no tick
+      await tester.pump();
+      expect(haptics, isEmpty);
+
+      await tester.tap(find.text('Income'));
+      await tester.pump();
+      expect(haptics, ['selectionClick']);
+
+      await tester.tap(find.text('Income'));
+      await tester.pump();
+      expect(haptics, ['selectionClick']);
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('a refused Save warns, an accepted one reports success', (
+      tester,
+    ) async {
+      final haptics = recordHaptics(tester);
+      await pumpAdd(tester);
+      haptics.clear();
+
+      await tester.tap(find.byKey(const ValueKey('add-save-btn'))); // no amount
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(haptics, ['warningNotification']);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('add-amount-field')),
+        '40',
+      );
+      haptics.clear();
+      await tester.tap(find.byKey(const ValueKey('add-save-btn')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(haptics, contains('successNotification'));
 
       await drainPendingTimers(tester);
     });

@@ -240,6 +240,17 @@ void main() {
       'nothing to restore',
     );
 
+    test('a file from before the pad setting restores with the pad on', () {
+      final settings = BackupData.parse(enc(good())).settings!;
+      expect(settings.calculatorPad, isTrue);
+    });
+
+    test('the pad setting round trips', () {
+      final data = good();
+      ((data['data'] as Map)['settings'] as Map)['calculatorPad'] = false;
+      expect(BackupData.parse(enc(data)).settings!.calculatorPad, isFalse);
+    });
+
     test('a v1 file missing a core section is rejected', () {
       final v1 =
           jsonDecode(utf8.decode(utf8.encode(_goodV1))) as Map<String, dynamic>

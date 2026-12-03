@@ -26,6 +26,7 @@ import 'categories_screen.dart';
 import 'monthly_report_sheet.dart';
 import 'recurring_entries_screen.dart';
 import 'tags_screen.dart';
+import '../../theme/motion.dart';
 
 /// Settings: a Profile entry, currency + month-start pickers, a working
 /// System/Light/Dark theme toggle, a Categories entry, Export/Backup
@@ -45,6 +46,7 @@ class SettingsScreen extends ConsumerWidget {
     final budgetAlertsEnabled = settings?.budgetAlertsEnabled ?? true;
     final billRemindersEnabled = settings?.billRemindersEnabled ?? true;
     final billReminderLeadDays = settings?.billReminderLeadDays ?? 1;
+    final calculatorPad = ref.watch(calculatorPadProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -76,6 +78,18 @@ class SettingsScreen extends ConsumerWidget {
                   label: 'Theme',
                   value: _themeLabel(themeMode),
                   onTap: () => _showThemeSheet(context, ref, themeMode),
+                ),
+                _SettingsSwitchTile(
+                  key: const ValueKey('settings-calculator-pad-switch'),
+                  icon: Icons.calculate_outlined,
+                  label: 'Calculator keys',
+                  caption: calculatorPad
+                      ? 'Add sums like 120+45 on the amount pad'
+                      : 'Basic numpad: digits only',
+                  value: calculatorPad,
+                  onChanged: (enabled) => ref
+                      .read(settingsControllerProvider)
+                      .updateCalculatorPad(enabled),
                 ),
                 _SettingsTile(
                   icon: Icons.category_outlined,
@@ -272,6 +286,7 @@ void _showThemeSheet(BuildContext context, WidgetRef ref, ThemeMode current) {
               ? Icon(Icons.check, color: colors.brand)
               : null,
           onTap: () {
+            Haptics.selection();
             ref.read(themeModeProvider.notifier).set(mode);
             Navigator.of(sheetContext).pop();
           },
@@ -547,12 +562,16 @@ class _SettingsSwitchTile extends StatelessWidget {
   final bool value;
   final ValueChanged<bool> onChanged;
 
+  /// A line under the label saying what the current state does.
+  final String? caption;
+
   const _SettingsSwitchTile({
     super.key,
     required this.icon,
     required this.label,
     required this.value,
     required this.onChanged,
+    this.caption,
   });
 
   @override
@@ -573,16 +592,32 @@ class _SettingsSwitchTile extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: colors.ink,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: colors.ink,
+                  ),
+                ),
+                if (caption != null)
+                  Text(
+                    caption!,
+                    style: AppType.caption.copyWith(color: colors.ink3),
+                  ),
+              ],
             ),
           ),
-          Switch(value: value, onChanged: onChanged),
+          Switch(
+            value: value,
+            onChanged: (enabled) {
+              Haptics.selection();
+              onChanged(enabled);
+            },
+          ),
         ],
       ),
     );

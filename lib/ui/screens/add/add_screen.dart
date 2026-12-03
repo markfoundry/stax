@@ -8,6 +8,7 @@ import 'package:stax/data/local/models/query_results.dart';
 import 'package:stax/services/receipt_scan/parsed_receipt.dart';
 import 'package:stax/services/receipt_scan/receipt_parser.dart';
 import 'package:stax/utils/amount_expression.dart';
+import 'package:stax/utils/money_parse.dart';
 
 import '../../../state/add_suggestion_providers.dart';
 import '../../../state/capture_providers.dart';
@@ -18,6 +19,7 @@ import '../../../utils/clock.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 import '../../theme/type.dart';
+import '../../utils/amount_text.dart';
 import '../../utils/currency.dart';
 import '../../utils/exact_money.dart';
 import '../../utils/formatters.dart';
@@ -96,6 +98,10 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   /// plain Save bar, so the form and Delete are not buried under the pad.
   bool _amountMode = false;
 
+  /// The digit grouping the amount text currently wears (see
+  /// [groupAmountText]); regrouped when the currency's changes.
+  late CurrencyGrouping _grouping;
+
   TransactionType _type = TransactionType.expense;
   int? _selectedCategoryId;
   int? _selectedAccountId;
@@ -135,12 +141,13 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   void initState() {
     super.initState();
     _amountMode = !_isEditing;
+    _grouping = ref.read(activeCurrencyProvider).grouping;
     _amountFocus.addListener(_onAmountFocusChange);
     _payeeFocus.addListener(_onTextFieldFocusChange);
     _noteFocus.addListener(_onTextFieldFocusChange);
     final editing = widget.editing;
     if (editing != null) {
-      _amountController.text = formatPaiseAsInput(editing.amountPaise);
+      _setAmountText(formatPaiseAsInput(editing.amountPaise));
       _payeeController.text = editing.payee ?? '';
       _noteController.text = editing.note ?? '';
       _type = editing.type;
@@ -190,7 +197,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final isInrOrUnknown =
         draft.currencyCode == null || draft.currencyCode == 'INR';
     if (draft.amountPaise != null && isInrOrUnknown) {
-      _amountController.text = formatPaiseAsInput(draft.amountPaise!);
+      _setAmountText(formatPaiseAsInput(draft.amountPaise!));
     } else if (!isInrOrUnknown) {
       _noteController.text =
           'Receipt shows ${draft.currencyCode} - enter the amount manually';
@@ -237,16 +244,33 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     if (_amountMode) setState(() => _amountMode = false);
   }
 
-  void _setAmountText(String text) {
+  /// Writes [plain] (no grouping marks) to the amount field, grouped, with
+  /// the caret at the end where the pad always edits.
+  void _setAmountText(String plain) {
+    final text = groupAmountText(plain, _grouping);
     _amountController.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
     );
   }
 
+  /// The amount as the pad and the evaluator read it: no grouping marks.
+  String get _plainAmount => ungroupAmountText(_amountController.text);
+
+  /// The currency's grouping changed (settings finished loading, or it was
+  /// switched): regroup what is on screen.
+  void _regroupAmount(CurrencyGrouping grouping) {
+    if (grouping == _grouping) return;
+    final plain = _plainAmount;
+    _grouping = grouping;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _setAmountText(plain);
+    });
+  }
+
   void _onPadKey(String key) {
     if (key == amountEqualsKey) {
-      final settled = settleAmountText(_amountController.text);
+      final settled = settleAmountText(_plainAmount);
       if (settled == null) {
         Haptics.warning();
         return;
@@ -254,7 +278,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       _setAmountText(settled);
       return;
     }
-    _setAmountText(applyAmountKey(_amountController.text, key));
+    _setAmountText(applyAmountKey(_plainAmount, key));
   }
 
   /// A suggested payee was tapped: write it, then fill the category and
@@ -373,7 +397,10 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                 trailing: _selectedAccountId == null
                     ? Icon(Icons.check, color: colors.brand)
                     : null,
-                onTap: () => Navigator.of(sheetContext).pop(),
+                onTap: () {
+                  Haptics.selection();
+                  Navigator.of(sheetContext).pop();
+                },
               ),
               for (final account in accounts)
                 ListTile(
@@ -381,7 +408,10 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                   trailing: _selectedAccountId == account.id
                       ? Icon(Icons.check, color: colors.brand)
                       : null,
-                  onTap: () => Navigator.of(sheetContext).pop(account.id),
+                  onTap: () {
+                    Haptics.selection();
+                    Navigator.of(sheetContext).pop(account.id);
+                  },
                 ),
             ],
           ),
@@ -410,9 +440,10 @@ class _AddScreenState extends ConsumerState<AddScreen> {
 
     // A sum left unevaluated ("120+45") is worked out here, so Save never
     // needs an "=" first.
-    final amount = evaluateAmountExpression(_amountController.text);
+    final amount = evaluateAmountExpression(_plainAmount);
     final amountPaise = amount.paise;
     if (amountPaise == null) {
+      Haptics.warning();
       _showMessage(amountErrorMessage(amount.error!));
       return;
     }
@@ -438,6 +469,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final categories = ref.read(categoriesProvider).value ?? const [];
     final categoryId = _resolvedCategoryId(categories);
     if (categoryId == null) {
+      Haptics.warning();
       _showMessage('Pick a category');
       return;
     }
@@ -571,7 +603,9 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    Haptics.medium();
+    Navigator.of(context).pop();
   }
 
   /// Categories usable for [_type]: kind-agnostic ("both") categories plus
@@ -627,6 +661,8 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final accountsAsync = ref.watch(accountsProvider);
     final tagsAsync = ref.watch(tagsProvider);
     final currency = ref.watch(activeCurrencyProvider);
+    final calculatorPad = ref.watch(calculatorPadProvider);
+    _regroupAmount(currency.grouping);
     final isExpense = _type == TransactionType.expense;
     final lastUsedAsync = ref.watch(lastUsedCategoryIdsProvider);
     // Read ahead so the payee suggestions are there the moment the field is.
@@ -657,7 +693,9 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(icon: const Icon(Icons.close), onPressed: _close),
-        title: Text(_isEditing ? 'Edit' : 'New entry'),
+        title: Text(
+          _isEditing ? 'Edit' : (isExpense ? 'New expense' : 'New income'),
+        ),
       ),
       body: SafeArea(
         // The bottom inset is the bottom bar's job (see _BottomActionBar),
@@ -668,14 +706,18 @@ class _AddScreenState extends ConsumerState<AddScreen> {
           children: [
             _TypeToggle(
               type: _type,
-              onChanged: (t) => setState(() {
-                _type = t;
-                // The previous selection may not exist in the new kind's
-                // grid at all (see _categoriesForType below) - reset it
-                // rather than silently saving to a hidden, off-kind category.
-                _selectedCategoryId = null;
-                _categoryExplicit = false;
-              }),
+              onChanged: (t) {
+                if (t == _type) return;
+                Haptics.selection();
+                setState(() {
+                  _type = t;
+                  // The previous selection may not exist in the new kind's
+                  // grid at all (see _categoriesForType below) - reset it
+                  // rather than silently saving to a hidden, off-kind category.
+                  _selectedCategoryId = null;
+                  _categoryExplicit = false;
+                });
+              },
             ),
             const SizedBox(height: 14),
             _AmountField(
@@ -684,9 +726,10 @@ class _AddScreenState extends ConsumerState<AddScreen> {
               autofocus: !_isEditing,
               isExpense: isExpense,
               currency: currency,
+              calculator: calculatorPad,
             ),
             Padding(
-              padding: const EdgeInsets.only(left: 4, top: 4, bottom: 8),
+              padding: const EdgeInsets.only(top: 4, bottom: 8),
               child: Text(
                 'Category',
                 style: AppType.caption.copyWith(color: colors.ink3),
@@ -736,12 +779,15 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                   // First, so it stays in reach above the pad and the payee
                   // suggestions fill the category and account in view below.
                   _InlineField(
-                    icon: Icons.person_outline,
-                    label: 'Paid to',
+                    icon: Icons.storefront_outlined,
+                    label: isExpense ? 'Paid to' : 'Received from',
                     controller: _payeeController,
                     focusNode: _payeeFocus,
                     fieldKey: const ValueKey('add-payee-field'),
-                    hint: 'Add a name or place',
+                    hint: isExpense
+                        ? 'Paid to (name or place)'
+                        : 'Received from (name or place)',
+                    capitalization: TextCapitalization.words,
                   ),
                   Divider(height: 1, color: colors.line2),
                   _DateRow(
@@ -756,15 +802,18 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                     loading: () => const _SettingsRowSkeleton(),
                     error: (err, st) => const SizedBox.shrink(),
                     data: (accounts) {
-                      final selectedName = _selectedAccountId == null
+                      final chosen = _selectedAccountId != null;
+                      final selectedName = !chosen
                           ? (_accountTouched ? 'None' : 'Add an account')
                           : accounts
                                 .firstWhere((a) => a.id == _selectedAccountId)
                                 .name;
                       return _SettingsRow(
+                        key: const ValueKey('add-account-row'),
                         icon: Icons.account_balance_wallet_outlined,
                         label: 'Account',
                         value: selectedName,
+                        isPlaceholder: !chosen && !_accountTouched,
                         onTap: () => _pickAccount(accounts),
                       );
                     },
@@ -776,14 +825,16 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                     controller: _noteController,
                     focusNode: _noteFocus,
                     fieldKey: const ValueKey('add-note-field'),
-                    hint: 'Add a note (optional)',
+                    hint: 'Add a note',
+                    multiline: true,
+                    capitalization: TextCapitalization.sentences,
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 18),
             Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 8),
+              padding: const EdgeInsets.only(bottom: 8),
               child: Text(
                 'Tags',
                 style: AppType.caption.copyWith(color: colors.ink3),
@@ -795,12 +846,18 @@ class _AddScreenState extends ConsumerState<AddScreen> {
               data: (allTags) => _TagsField(
                 allTags: allTags,
                 selectedIds: _selectedTagIds,
-                onToggle: (id) => setState(() {
-                  final updated = {..._selectedTagIds};
-                  if (!updated.remove(id)) updated.add(id);
-                  _selectedTagIds = updated;
-                }),
-                onCreateNew: _createTagInline,
+                onToggle: (id) {
+                  Haptics.selection();
+                  setState(() {
+                    final updated = {..._selectedTagIds};
+                    if (!updated.remove(id)) updated.add(id);
+                    _selectedTagIds = updated;
+                  });
+                },
+                onCreateNew: () {
+                  Haptics.light();
+                  _createTagInline();
+                },
               ),
             ),
             // Save / Save & add another live in the pinned bottom bar now
@@ -823,6 +880,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                   saving: _saving,
                   saved: _saved,
                   showAddAnother: showAddAnother,
+                  calculator: calculatorPad,
                   onKey: _onPadKey,
                   onClear: () => _setAmountText(''),
                   onSave: () => _save(addAnother: false),
@@ -936,31 +994,33 @@ class _Segment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return GestureDetector(
+    // The fill says which is chosen; a tick here would read as the same
+    // glyph as Save's.
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        decoration: BoxDecoration(
-          color: selected ? colors.brand : Colors.transparent,
-          borderRadius: BorderRadius.circular(9),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (selected) ...[
-              Icon(Icons.check, size: 14, color: colors.brandOn),
-              const SizedBox(width: 6),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: selected ? colors.brandOn : colors.ink2,
-              ),
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          constraints: const BoxConstraints(minHeight: 48),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? colors.brand : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: selected ? colors.brandOn : colors.ink2,
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -978,12 +1038,17 @@ class _AmountField extends StatelessWidget {
   final bool isExpense;
   final Currency currency;
 
+  /// Whether sums are allowed. Off, the field takes one plain number, from
+  /// the pad or a hardware keyboard.
+  final bool calculator;
+
   const _AmountField({
     required this.controller,
     required this.focusNode,
     required this.autofocus,
     required this.isExpense,
     required this.currency,
+    required this.calculator,
   });
 
   /// Shrinks the figures as a long sum grows, so more of it stays on screen.
@@ -1004,7 +1069,7 @@ class _AmountField extends StatelessWidget {
         builder: (context, value, _) {
           final heroStyle = tabularFigures(
             TextStyle(
-              fontSize: _fontSizeFor(value.text.length),
+              fontSize: _fontSizeFor(ungroupAmountText(value.text).length),
               height: 48 / 44,
               fontWeight: FontWeight.w700,
               letterSpacing: -1,
@@ -1053,7 +1118,12 @@ class _AmountField extends StatelessWidget {
                           keyboardType: TextInputType.none,
                           showCursor: true,
                           enableInteractiveSelection: false,
-                          inputFormatters: [_amountExpressionFilter],
+                          inputFormatters: [
+                            calculator
+                                ? _amountExpressionFilter
+                                : _plainAmountFilter,
+                            AmountGroupingFormatter(currency.grouping),
+                          ],
                           style: heroStyle,
                           // border/enabledBorder/focusedBorder all set to
                           // none: the app theme's focusedBorder is a lime
@@ -1100,6 +1170,11 @@ final _amountExpressionFilter = FilteringTextInputFormatter.allow(
   RegExp(r'[0-9.,+\-−–×÷*/]'),
 );
 
+/// The basic numpad's field: one plain number, no operators.
+final _plainAmountFilter = FilteringTextInputFormatter.allow(
+  amountInputPattern,
+);
+
 /// The line under the amount: "Amount spent" until the text is a sum, then
 /// its result ("= ₹165") or, when it cannot be one, why.
 class _AmountCaption extends StatelessWidget {
@@ -1120,8 +1195,9 @@ class _AmountCaption extends StatelessWidget {
     var style = AppType.caption.copyWith(color: colors.ink3);
     var live = false;
 
-    if (isAmountExpression(text)) {
-      final result = evaluateAmountExpression(text);
+    final plain = ungroupAmountText(text);
+    if (isAmountExpression(plain)) {
+      final result = evaluateAmountExpression(plain);
       final paise = result.paise;
       if (paise != null) {
         line = '= ${formatRupeesExact(paise, currency: currency)}';
@@ -1175,27 +1251,14 @@ class _DateRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 9),
-            child: Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                color: colors.card2,
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Icon(
-                Icons.calendar_today_outlined,
-                size: 16,
-                color: colors.ink2,
-              ),
-            ),
+          const Padding(
+            padding: EdgeInsets.only(top: 9),
+            child: _RowIconTile(icon: Icons.calendar_today_outlined),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1214,66 +1277,89 @@ class _DateRow extends StatelessWidget {
   }
 }
 
+/// A card row that opens a picker: icon tile, the current value (left-aligned
+/// like the typed rows) and a chevron. [label] is what a screen reader names
+/// it; the value alone is what shows.
 class _SettingsRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
+
+  /// The value is a prompt ("Add an account"), not a choice yet.
+  final bool isPlaceholder;
   final VoidCallback onTap;
 
   const _SettingsRow({
+    super.key,
     required this.icon,
     required this.label,
     required this.value,
     required this.onTap,
+    this.isPlaceholder = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return PressableScale(
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-          child: Row(
-            children: [
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: colors.card2,
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Icon(icon, size: 16, color: colors.ink2),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: colors.ink,
+    return Semantics(
+      button: true,
+      label: '$label, $value',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: PressableScale(
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            child: Row(
+              children: [
+                _RowIconTile(icon: icon),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: isPlaceholder
+                        ? TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: colors.ink3,
+                          )
+                        : TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: colors.ink,
+                          ),
                   ),
                 ),
-              ),
-              Flexible(
-                child: Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: colors.ink3,
-                  ),
-                ),
-              ),
-              Icon(Icons.chevron_right, size: 16, color: colors.ink3),
-            ],
+                Icon(Icons.chevron_right, size: 16, color: colors.ink3),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The 30dp tinted square every card row starts with.
+class _RowIconTile extends StatelessWidget {
+  final IconData icon;
+
+  const _RowIconTile({required this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(
+        color: colors.card2,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Icon(icon, size: 16, color: colors.ink2),
     );
   }
 }
@@ -1290,6 +1376,9 @@ class _SettingsRowSkeleton extends StatelessWidget {
   }
 }
 
+/// A card row you type into: icon tile, then the field, left-aligned like
+/// every other row. [label] names it for a screen reader (the hint is only
+/// there while it is empty).
 class _InlineField extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -1298,6 +1387,10 @@ class _InlineField extends StatelessWidget {
   final String hint;
   final Key fieldKey;
 
+  /// Several lines (up to three) and Enter makes a new one.
+  final bool multiline;
+  final TextCapitalization capitalization;
+
   const _InlineField({
     required this.icon,
     required this.label,
@@ -1305,6 +1398,8 @@ class _InlineField extends StatelessWidget {
     required this.focusNode,
     required this.hint,
     required this.fieldKey,
+    this.multiline = false,
+    this.capitalization = TextCapitalization.none,
   });
 
   @override
@@ -1314,39 +1409,39 @@ class _InlineField extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       child: Row(
         children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: colors.card2,
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Icon(icon, size: 16, color: colors.ink2),
-          ),
+          _RowIconTile(icon: icon),
           const SizedBox(width: 12),
           Expanded(
-            child: TextField(
-              key: fieldKey,
-              controller: controller,
-              focusNode: focusNode,
-              textAlign: TextAlign.right,
-              cursorColor: colors.ink2,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: colors.ink,
-              ),
-              // See _AmountField's decoration for why every border state
-              // needs to be spelled out, not just `border`.
-              decoration: InputDecoration(
-                isDense: true,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                disabledBorder: InputBorder.none,
-                hintText: hint,
-                hintStyle: TextStyle(fontSize: 13, color: colors.ink3),
+            child: Semantics(
+              label: label,
+              child: TextField(
+                key: fieldKey,
+                controller: controller,
+                focusNode: focusNode,
+                cursorColor: colors.ink2,
+                textCapitalization: capitalization,
+                keyboardType: multiline ? TextInputType.multiline : null,
+                minLines: 1,
+                maxLines: multiline ? 3 : 1,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: colors.ink,
+                ),
+                // See _AmountField's decoration for why every border state
+                // needs to be spelled out, not just `border`.
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: false,
+                  // No inset, so the text starts where the Account row's does.
+                  contentPadding: EdgeInsets.zero,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  hintText: hint,
+                  hintStyle: TextStyle(fontSize: 13, color: colors.ink3),
+                ),
               ),
             ),
           ),
@@ -1473,6 +1568,7 @@ class _AmountPadPanel extends StatelessWidget {
   final bool saving;
   final bool saved;
   final bool showAddAnother;
+  final bool calculator;
   final ValueChanged<String> onKey;
   final VoidCallback onClear;
   final VoidCallback onSave;
@@ -1483,6 +1579,7 @@ class _AmountPadPanel extends StatelessWidget {
     required this.saving,
     required this.saved,
     required this.showAddAnother,
+    required this.calculator,
     required this.onKey,
     required this.onClear,
     required this.onSave,
@@ -1499,7 +1596,8 @@ class _AmountPadPanel extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        minimum: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+        // Room under the keys for the gesture handle.
+        minimum: const EdgeInsets.fromLTRB(12, 10, 12, 16),
         // Large system text must not outgrow the keys.
         child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.2,
@@ -1510,8 +1608,9 @@ class _AmountPadPanel extends StatelessWidget {
                 _SaveAndAddAnotherButton(
                   saving: saving,
                   onTap: onSaveAndAddAnother,
+                  compact: true,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
               ],
               AmountPad(
                 onKey: onKey,
@@ -1523,6 +1622,7 @@ class _AmountPadPanel extends StatelessWidget {
                 saving: saving,
                 saved: saved,
                 saveLabel: saveLabel,
+                calculator: calculator,
               ),
             ],
           ),
@@ -1666,11 +1766,19 @@ class _SaveButton extends StatelessWidget {
 /// [_SaveButton], just in the brand-soft palette, so the pair in
 /// [_BottomActionBar] reads as one decision with two real buttons instead
 /// of a button plus an afterthought text link.
+///
+/// [compact] is the pad's version: no fill, so the pad's tall Save key is the
+/// one filled action on screen and this reads as the quieter choice.
 class _SaveAndAddAnotherButton extends StatelessWidget {
   final bool saving;
   final VoidCallback onTap;
+  final bool compact;
 
-  const _SaveAndAddAnotherButton({required this.saving, required this.onTap});
+  const _SaveAndAddAnotherButton({
+    required this.saving,
+    required this.onTap,
+    this.compact = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1679,14 +1787,14 @@ class _SaveAndAddAnotherButton extends StatelessWidget {
       child: SizedBox(
         width: double.infinity,
         child: Material(
-          color: colors.brandSoft,
+          color: compact ? Colors.transparent : colors.brandSoft,
           borderRadius: BorderRadius.circular(999),
           child: InkWell(
             key: const ValueKey('add-save-and-add-another-btn'),
             onTap: saving ? null : onTap,
             borderRadius: BorderRadius.circular(999),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 13),
+              padding: EdgeInsets.symmetric(vertical: compact ? 11 : 13),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [

@@ -11,6 +11,7 @@ import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable_scale.dart';
 import '../../widgets/swatch_icon_pickers.dart';
+import '../../theme/motion.dart';
 
 /// Tags screen, reached from Settings: browse, create, edit and delete
 /// tags. Unlike CategoriesScreen there's no reassign-before-delete guard -
@@ -178,6 +179,7 @@ class _TagFormSheetState extends ConsumerState<TagFormSheet> {
   }
 
   void _showMessage(String message) {
+    Haptics.warning();
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
@@ -209,7 +211,9 @@ class _TagFormSheetState extends ConsumerState<TagFormSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop(savedId);
+    if (!mounted) return;
+    Haptics.success();
+    Navigator.of(context).pop(savedId);
   }
 
   Future<void> _delete() async {
@@ -229,7 +233,9 @@ class _TagFormSheetState extends ConsumerState<TagFormSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    Haptics.medium();
+    Navigator.of(context).pop();
   }
 
   @override

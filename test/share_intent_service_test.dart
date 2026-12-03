@@ -74,7 +74,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('New entry'), findsOneWidget);
+      expect(find.text('New expense'), findsOneWidget);
       expect(find.text('250'), findsOneWidget);
       expect(find.text('Swiggy'), findsOneWidget);
 
@@ -111,8 +111,8 @@ void main() {
       // frame later than usual - one more pump settles the page transition.
       await tester.pump();
 
-      expect(find.text('New entry'), findsOneWidget);
-      expect(find.text('1500'), findsOneWidget);
+      expect(find.text('New income'), findsOneWidget);
+      expect(find.text('1,500'), findsOneWidget);
       expect(find.text('Rahul Sharma'), findsOneWidget);
 
       await drainPendingTimers(tester);
@@ -130,6 +130,6 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('New entry'), findsNothing);
+    expect(find.text('New expense'), findsNothing);
   });
 }

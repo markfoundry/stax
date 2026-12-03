@@ -202,9 +202,12 @@ void main() {
     final foodId = await foodCategoryId();
     final txId = await addTx(foodId, 'Cafe');
 
+    final haptics = recordHaptics(tester);
     await pumpTransactionsScreen(tester);
     await swipeDelete(tester, 'Cafe');
 
+    // A tick when the swipe reaches the action, a firmer one once deleted.
+    expect(haptics, containsAllInOrder(['lightImpact', 'mediumImpact']));
     expect(find.text('Delete this entry?'), findsNothing);
     expect(await db.transactionRepository.getById(txId), isNull);
     expect(find.text('Cafe'), findsNothing);
@@ -229,9 +232,11 @@ void main() {
     expect(find.text('Cafe'), findsNothing);
     expect(find.text('Work'), findsNothing);
 
+    final haptics = recordHaptics(tester);
     await tester.tap(find.text('Undo'));
     await settle(tester);
 
+    expect(haptics, contains('successNotification'));
     expect(await db.transactionRepository.getById(txId), original);
     expect((await db.tagRepository.tagsForTransaction(txId)).single.id, workId);
     expect(find.text('Cafe'), findsOneWidget);

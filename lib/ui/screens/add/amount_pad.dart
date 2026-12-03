@@ -18,6 +18,14 @@ const amountEqualsKey = '=';
 ///     1 2 3  −  │ Save
 ///     . 0 =  +  ┘
 ///
+/// With [calculator] off (Settings > Calculator keys) it is a basic numpad:
+/// no operators or "=", and a "00" key where "=" was.
+///
+///     7 8 9  ⌫
+///     4 5 6  ┐
+///     1 2 3  │ Save
+///     . 0 00 ┘
+///
 /// It only reports presses. The screen owns the text, so a sum is worked out
 /// the same way whether it came from here, a hardware keyboard or a test.
 class AmountPad extends StatelessWidget {
@@ -41,6 +49,9 @@ class AmountPad extends StatelessWidget {
   /// What a screen reader calls the Save key.
   final String saveLabel;
 
+  /// Whether the + − × ÷ = keys are there. Off is a basic numpad.
+  final bool calculator;
+
   const AmountPad({
     super.key,
     required this.onKey,
@@ -50,6 +61,7 @@ class AmountPad extends StatelessWidget {
     this.saving = false,
     this.saved = false,
     this.saveLabel = 'Save',
+    this.calculator = true,
   });
 
   static const _gap = 6.0;
@@ -58,6 +70,12 @@ class AmountPad extends StatelessWidget {
     ['7', '4', '1', '.'],
     ['8', '5', '2', '0'],
     ['9', '6', '3', amountEqualsKey],
+  ];
+
+  static const _basicDigitColumns = [
+    ['7', '4', '1', '.'],
+    ['8', '5', '2', '0'],
+    ['9', '6', '3', amountDoubleZero],
   ];
 
   static const _operatorColumn = [
@@ -70,6 +88,7 @@ class AmountPad extends StatelessWidget {
   static const _names = {
     '.': 'dot',
     amountEqualsKey: 'equals',
+    amountDoubleZero: 'double-zero',
     amountPlus: 'plus',
     amountMinus: 'minus',
     amountTimes: 'times',
@@ -79,6 +98,7 @@ class AmountPad extends StatelessWidget {
   static const _spoken = {
     '.': 'Decimal point',
     amountEqualsKey: 'Equals',
+    amountDoubleZero: 'Double zero',
     amountPlus: 'Plus',
     amountMinus: 'Minus',
     amountTimes: 'Multiply',
@@ -103,6 +123,9 @@ class AmountPad extends StatelessWidget {
         key: ValueKey('add-pad-key-${_names[id] ?? id}'),
         label: _spoken[id] ?? id,
         background: isOperator ? colors.brandSoft : colors.card2,
+        // A hairline on the operators sets them apart from the digits
+        // without lime text, which falls short of 4.5:1 in the light theme.
+        borderColor: isOperator ? colors.brand.withValues(alpha: 0.4) : null,
         onTap: () => onKey(id),
         child: Text(
           id,
@@ -135,12 +158,15 @@ class AmountPad extends StatelessWidget {
         height: keyHeight * 4 + _gap * 3,
         child: Row(
           children: [
-            for (final ids in _digitColumns) ...[
+            for (final ids
+                in calculator ? _digitColumns : _basicDigitColumns) ...[
               column(ids),
               const SizedBox(width: _gap),
             ],
-            column(_operatorColumn),
-            const SizedBox(width: _gap),
+            if (calculator) ...[
+              column(_operatorColumn),
+              const SizedBox(width: _gap),
+            ],
             Expanded(
               child: Column(
                 children: [
@@ -186,6 +212,7 @@ class _PadKey extends StatelessWidget {
   final String label;
   final String? hint;
   final Color background;
+  final Color? borderColor;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
   final Widget child;
@@ -197,6 +224,7 @@ class _PadKey extends StatelessWidget {
     required this.onTap,
     required this.child,
     this.hint,
+    this.borderColor,
     this.onLongPress,
   });
 
@@ -204,6 +232,9 @@ class _PadKey extends StatelessWidget {
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadius.control),
+      side: borderColor == null
+          ? BorderSide.none
+          : BorderSide(color: borderColor!),
     );
     void press() {
       Haptics.selection();
@@ -310,7 +341,7 @@ class _SaveKey extends StatelessWidget {
                           Text(
                             'Save',
                             style: TextStyle(
-                              fontSize: 15,
+                              fontSize: 17,
                               fontWeight: FontWeight.w800,
                               color: colors.brandOn,
                             ),

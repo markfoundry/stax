@@ -1067,6 +1067,7 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
   }
 
   void _showMessage(String message) {
+    Haptics.warning();
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
@@ -1098,7 +1099,9 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    Haptics.success();
+    Navigator.of(context).pop();
   }
 
   Future<void> _delete() async {
@@ -1116,7 +1119,9 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    Haptics.medium();
+    Navigator.of(context).pop();
   }
 
   @override

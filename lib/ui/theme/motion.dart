@@ -43,12 +43,26 @@ abstract final class Motion {
 }
 
 /// Fire-and-forget haptics. No-op on web (iOS Safari has no vibration API
-/// and Android browsers are best-effort at most).
+/// and Android browsers are best-effort at most). The phone's own touch
+/// feedback setting still decides whether anything is felt.
+///
+/// One vocabulary, so the same kind of moment always feels the same:
+///
+/// * [selection]: a choice changed (tab, chip, segment, switch, picker row,
+///   pad key).
+/// * [light]: something armed or opened (the Add sheet, a swipe reaching its
+///   action).
+/// * [medium]: a committed, destructive step (an entry deleted).
+/// * [success]: it saved or was restored.
+/// * [warning]: input was refused (an invalid amount, a missing field).
+/// * [error]: something failed that should have worked.
 abstract final class Haptics {
   static void success() => _fire(HapticFeedback.successNotification);
   static void warning() => _fire(HapticFeedback.warningNotification);
+  static void error() => _fire(HapticFeedback.errorNotification);
   static void selection() => _fire(HapticFeedback.selectionClick);
   static void light() => _fire(HapticFeedback.lightImpact);
+  static void medium() => _fire(HapticFeedback.mediumImpact);
 
   static void _fire(Future<void> Function() haptic) {
     if (kIsWeb) return;

@@ -25,6 +25,7 @@ void main() {
     double width = 360,
     double height = 800,
     ThemeData? theme,
+    bool calculator = true,
   }) async {
     tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1.0;
@@ -43,6 +44,7 @@ void main() {
               onSaveAndAddAnother: withAddAnother ? () => saveAndAdds++ : null,
               saving: saving,
               saved: saved,
+              calculator: calculator,
             ),
           ),
         ),
@@ -64,6 +66,46 @@ void main() {
     }
     expect(find.byKey(const ValueKey('add-save-btn')), findsOneWidget);
     expect(find.text('Save'), findsOneWidget);
+  });
+
+  testWidgets('the calculator pad has no 00 key', (tester) async {
+    await pumpPad(tester);
+    expect(key('double-zero'), findsNothing);
+  });
+
+  group('basic numpad (calculator keys off)', () {
+    const operators = ['plus', 'minus', 'times', 'divide', 'equals'];
+    const digits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+    testWidgets('digits, point, 00, backspace and Save only', (tester) async {
+      await pumpPad(tester, calculator: false);
+      for (final name in [...digits, 'dot', 'double-zero', 'backspace']) {
+        expect(key(name), findsOneWidget, reason: name);
+      }
+      for (final name in operators) {
+        expect(key(name), findsNothing, reason: name);
+      }
+      expect(find.byKey(const ValueKey('add-save-btn')), findsOneWidget);
+    });
+
+    testWidgets('00 sends its own id and Save still saves', (tester) async {
+      await pumpPad(tester, calculator: false);
+      await tester.tap(key('5'));
+      await tester.tap(key('double-zero'));
+      expect(pressed, ['5', amountDoubleZero]);
+
+      await tester.tap(find.byKey(const ValueKey('add-save-btn')));
+      expect(saves, 1);
+    });
+
+    testWidgets('keys stay at least 48dp on a small phone', (tester) async {
+      await pumpPad(tester, calculator: false, width: 320, height: 640);
+      for (final name in [...digits, 'dot', 'double-zero', 'backspace']) {
+        final size = tester.getSize(key(name));
+        expect(size.height, greaterThanOrEqualTo(48), reason: name);
+        expect(size.width, greaterThanOrEqualTo(48), reason: name);
+      }
+    });
   });
 
   testWidgets('digits and the point send themselves', (tester) async {

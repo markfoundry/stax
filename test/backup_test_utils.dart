@@ -222,6 +222,7 @@ Future<void> populate(AppDatabase db) async {
       budgetAlertsEnabled: Value(false),
       billRemindersEnabled: Value(true),
       billReminderLeadDays: Value(3),
+      calculatorPad: Value(false),
       smsCaptureEnabled: Value(true),
     ),
   );

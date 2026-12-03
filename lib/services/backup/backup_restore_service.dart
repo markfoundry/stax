@@ -121,6 +121,7 @@ class BackupRestoreService {
           budgetAlertsEnabled: Value(s.budgetAlertsEnabled),
           billRemindersEnabled: Value(s.billRemindersEnabled),
           billReminderLeadDays: Value(s.billReminderLeadDays),
+          calculatorPad: Value(s.calculatorPad),
         ),
       );
     }

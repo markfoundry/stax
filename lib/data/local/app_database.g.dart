@@ -3405,6 +3405,21 @@ class $SettingsTable extends Settings
         type: DriftSqlType.dateTime,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _calculatorPadMeta = const VerificationMeta(
+    'calculatorPad',
+  );
+  @override
+  late final GeneratedColumn<bool> calculatorPad = GeneratedColumn<bool>(
+    'calculator_pad',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("calculator_pad" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3418,6 +3433,7 @@ class $SettingsTable extends Settings
     billReminderLeadDays,
     smsCaptureEnabled,
     smsHistoryImportedAt,
+    calculatorPad,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3521,6 +3537,15 @@ class $SettingsTable extends Settings
         ),
       );
     }
+    if (data.containsKey('calculator_pad')) {
+      context.handle(
+        _calculatorPadMeta,
+        calculatorPad.isAcceptableOrUnknown(
+          data['calculator_pad']!,
+          _calculatorPadMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3574,6 +3599,10 @@ class $SettingsTable extends Settings
         DriftSqlType.dateTime,
         data['${effectivePrefix}sms_history_imported_at'],
       ),
+      calculatorPad: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}calculator_pad'],
+      )!,
     );
   }
 
@@ -3609,6 +3638,10 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
 
   /// When the one-time "Import last 90 days" ran, if ever.
   final DateTime? smsHistoryImportedAt;
+
+  /// Whether the Add screen's pad has the + - x / = keys. Off gives a basic
+  /// numpad: digits, point, 00 and backspace.
+  final bool calculatorPad;
   const AppSettings({
     required this.id,
     this.displayName,
@@ -3621,6 +3654,7 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
     required this.billReminderLeadDays,
     required this.smsCaptureEnabled,
     this.smsHistoryImportedAt,
+    required this.calculatorPad,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3640,6 +3674,7 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
     if (!nullToAbsent || smsHistoryImportedAt != null) {
       map['sms_history_imported_at'] = Variable<DateTime>(smsHistoryImportedAt);
     }
+    map['calculator_pad'] = Variable<bool>(calculatorPad);
     return map;
   }
 
@@ -3660,6 +3695,7 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
       smsHistoryImportedAt: smsHistoryImportedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(smsHistoryImportedAt),
+      calculatorPad: Value(calculatorPad),
     );
   }
 
@@ -3688,6 +3724,7 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
       smsHistoryImportedAt: serializer.fromJson<DateTime?>(
         json['smsHistoryImportedAt'],
       ),
+      calculatorPad: serializer.fromJson<bool>(json['calculatorPad']),
     );
   }
   @override
@@ -3707,6 +3744,7 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
       'smsHistoryImportedAt': serializer.toJson<DateTime?>(
         smsHistoryImportedAt,
       ),
+      'calculatorPad': serializer.toJson<bool>(calculatorPad),
     };
   }
 
@@ -3722,6 +3760,7 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
     int? billReminderLeadDays,
     bool? smsCaptureEnabled,
     Value<DateTime?> smsHistoryImportedAt = const Value.absent(),
+    bool? calculatorPad,
   }) => AppSettings(
     id: id ?? this.id,
     displayName: displayName.present ? displayName.value : this.displayName,
@@ -3736,6 +3775,7 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
     smsHistoryImportedAt: smsHistoryImportedAt.present
         ? smsHistoryImportedAt.value
         : this.smsHistoryImportedAt,
+    calculatorPad: calculatorPad ?? this.calculatorPad,
   );
   AppSettings copyWithCompanion(SettingsCompanion data) {
     return AppSettings(
@@ -3768,6 +3808,9 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
       smsHistoryImportedAt: data.smsHistoryImportedAt.present
           ? data.smsHistoryImportedAt.value
           : this.smsHistoryImportedAt,
+      calculatorPad: data.calculatorPad.present
+          ? data.calculatorPad.value
+          : this.calculatorPad,
     );
   }
 
@@ -3784,7 +3827,8 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
           ..write('billRemindersEnabled: $billRemindersEnabled, ')
           ..write('billReminderLeadDays: $billReminderLeadDays, ')
           ..write('smsCaptureEnabled: $smsCaptureEnabled, ')
-          ..write('smsHistoryImportedAt: $smsHistoryImportedAt')
+          ..write('smsHistoryImportedAt: $smsHistoryImportedAt, ')
+          ..write('calculatorPad: $calculatorPad')
           ..write(')'))
         .toString();
   }
@@ -3802,6 +3846,7 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
     billReminderLeadDays,
     smsCaptureEnabled,
     smsHistoryImportedAt,
+    calculatorPad,
   );
   @override
   bool operator ==(Object other) =>
@@ -3817,7 +3862,8 @@ class AppSettings extends DataClass implements Insertable<AppSettings> {
           other.billRemindersEnabled == this.billRemindersEnabled &&
           other.billReminderLeadDays == this.billReminderLeadDays &&
           other.smsCaptureEnabled == this.smsCaptureEnabled &&
-          other.smsHistoryImportedAt == this.smsHistoryImportedAt);
+          other.smsHistoryImportedAt == this.smsHistoryImportedAt &&
+          other.calculatorPad == this.calculatorPad);
 }
 
 class SettingsCompanion extends UpdateCompanion<AppSettings> {
@@ -3832,6 +3878,7 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
   final Value<int> billReminderLeadDays;
   final Value<bool> smsCaptureEnabled;
   final Value<DateTime?> smsHistoryImportedAt;
+  final Value<bool> calculatorPad;
   const SettingsCompanion({
     this.id = const Value.absent(),
     this.displayName = const Value.absent(),
@@ -3844,6 +3891,7 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
     this.billReminderLeadDays = const Value.absent(),
     this.smsCaptureEnabled = const Value.absent(),
     this.smsHistoryImportedAt = const Value.absent(),
+    this.calculatorPad = const Value.absent(),
   });
   SettingsCompanion.insert({
     this.id = const Value.absent(),
@@ -3857,6 +3905,7 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
     this.billReminderLeadDays = const Value.absent(),
     this.smsCaptureEnabled = const Value.absent(),
     this.smsHistoryImportedAt = const Value.absent(),
+    this.calculatorPad = const Value.absent(),
   });
   static Insertable<AppSettings> custom({
     Expression<int>? id,
@@ -3870,6 +3919,7 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
     Expression<int>? billReminderLeadDays,
     Expression<bool>? smsCaptureEnabled,
     Expression<DateTime>? smsHistoryImportedAt,
+    Expression<bool>? calculatorPad,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -3887,6 +3937,7 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
       if (smsCaptureEnabled != null) 'sms_capture_enabled': smsCaptureEnabled,
       if (smsHistoryImportedAt != null)
         'sms_history_imported_at': smsHistoryImportedAt,
+      if (calculatorPad != null) 'calculator_pad': calculatorPad,
     });
   }
 
@@ -3902,6 +3953,7 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
     Value<int>? billReminderLeadDays,
     Value<bool>? smsCaptureEnabled,
     Value<DateTime?>? smsHistoryImportedAt,
+    Value<bool>? calculatorPad,
   }) {
     return SettingsCompanion(
       id: id ?? this.id,
@@ -3915,6 +3967,7 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
       billReminderLeadDays: billReminderLeadDays ?? this.billReminderLeadDays,
       smsCaptureEnabled: smsCaptureEnabled ?? this.smsCaptureEnabled,
       smsHistoryImportedAt: smsHistoryImportedAt ?? this.smsHistoryImportedAt,
+      calculatorPad: calculatorPad ?? this.calculatorPad,
     );
   }
 
@@ -3960,6 +4013,9 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
         smsHistoryImportedAt.value,
       );
     }
+    if (calculatorPad.present) {
+      map['calculator_pad'] = Variable<bool>(calculatorPad.value);
+    }
     return map;
   }
 
@@ -3976,7 +4032,8 @@ class SettingsCompanion extends UpdateCompanion<AppSettings> {
           ..write('billRemindersEnabled: $billRemindersEnabled, ')
           ..write('billReminderLeadDays: $billReminderLeadDays, ')
           ..write('smsCaptureEnabled: $smsCaptureEnabled, ')
-          ..write('smsHistoryImportedAt: $smsHistoryImportedAt')
+          ..write('smsHistoryImportedAt: $smsHistoryImportedAt, ')
+          ..write('calculatorPad: $calculatorPad')
           ..write(')'))
         .toString();
   }
@@ -9814,6 +9871,7 @@ typedef $$SettingsTableCreateCompanionBuilder =
       Value<int> billReminderLeadDays,
       Value<bool> smsCaptureEnabled,
       Value<DateTime?> smsHistoryImportedAt,
+      Value<bool> calculatorPad,
     });
 typedef $$SettingsTableUpdateCompanionBuilder =
     SettingsCompanion Function({
@@ -9828,6 +9886,7 @@ typedef $$SettingsTableUpdateCompanionBuilder =
       Value<int> billReminderLeadDays,
       Value<bool> smsCaptureEnabled,
       Value<DateTime?> smsHistoryImportedAt,
+      Value<bool> calculatorPad,
     });
 
 class $$SettingsTableFilterComposer
@@ -9891,6 +9950,11 @@ class $$SettingsTableFilterComposer
 
   ColumnFilters<DateTime> get smsHistoryImportedAt => $composableBuilder(
     column: $table.smsHistoryImportedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get calculatorPad => $composableBuilder(
+    column: $table.calculatorPad,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -9958,6 +10022,11 @@ class $$SettingsTableOrderingComposer
     column: $table.smsHistoryImportedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get calculatorPad => $composableBuilder(
+    column: $table.calculatorPad,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SettingsTableAnnotationComposer
@@ -10019,6 +10088,11 @@ class $$SettingsTableAnnotationComposer
     column: $table.smsHistoryImportedAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get calculatorPad => $composableBuilder(
+    column: $table.calculatorPad,
+    builder: (column) => column,
+  );
 }
 
 class $$SettingsTableTableManager
@@ -10063,6 +10137,7 @@ class $$SettingsTableTableManager
                 Value<int> billReminderLeadDays = const Value.absent(),
                 Value<bool> smsCaptureEnabled = const Value.absent(),
                 Value<DateTime?> smsHistoryImportedAt = const Value.absent(),
+                Value<bool> calculatorPad = const Value.absent(),
               }) => SettingsCompanion(
                 id: id,
                 displayName: displayName,
@@ -10075,6 +10150,7 @@ class $$SettingsTableTableManager
                 billReminderLeadDays: billReminderLeadDays,
                 smsCaptureEnabled: smsCaptureEnabled,
                 smsHistoryImportedAt: smsHistoryImportedAt,
+                calculatorPad: calculatorPad,
               ),
           createCompanionCallback:
               ({
@@ -10089,6 +10165,7 @@ class $$SettingsTableTableManager
                 Value<int> billReminderLeadDays = const Value.absent(),
                 Value<bool> smsCaptureEnabled = const Value.absent(),
                 Value<DateTime?> smsHistoryImportedAt = const Value.absent(),
+                Value<bool> calculatorPad = const Value.absent(),
               }) => SettingsCompanion.insert(
                 id: id,
                 displayName: displayName,
@@ -10101,6 +10178,7 @@ class $$SettingsTableTableManager
                 billReminderLeadDays: billReminderLeadDays,
                 smsCaptureEnabled: smsCaptureEnabled,
                 smsHistoryImportedAt: smsHistoryImportedAt,
+                calculatorPad: calculatorPad,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))

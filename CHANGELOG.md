@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.3.2+6 - 2026-12-03
+
+Add screen polish, a basic numpad option and a haptics pass. One small schema change (v6: a
+Calculator keys setting, on by default, kept in backups).
+
+### Added
+- Settings > Calculator keys: switch off the + − × ÷ = keys for a basic numpad (digits, point, 00).
+- Add screen: the amount is grouped as you type (12,34,567 or 1,234,567, by currency), sums too.
+- Add screen: All opens every category as a grid in a bottom sheet.
+- Haptics: one vocabulary (tick for a choice, light for armed, firm for a delete, success, warning,
+  error). New ticks on the Spend/Income toggle, account and tag picks, switches, theme and
+  currency pickers, onboarding steps and the swipe-to-delete threshold; a firm tap on delete,
+  success on saving goals, budgets, tags, categories and recurring entries, a warning on
+  refused input and an error when a delete or Undo fails.
+
+### Changed
+- Add screen: the title follows Spend or Income; the form rows share one layout (left-aligned,
+  the note wraps to three lines, "Paid to" becomes "Received from" for income); the date chips
+  lose their tick, Pick date is a calendar button and the time is a small pill, so all four fit
+  one line on a normal phone width (the time wraps on a narrow one); the segments are 48dp tall with no tick; "Save & add another" is a quiet text row
+  above the pad; more room under the pad for the gesture handle.
+- Category row: fades at the edges instead of cutting a chip mid-word, and scrolls back to the
+  start when you choose a category so the choice is never off-screen.
+- Calculator pad: operator keys get a hairline border; Save is larger.
+
+### Fixed
+- The More dropdown ran off the right edge of the screen, had no scrim and covered Save. It is
+  now a sheet.
+
 ## 1.3.1+5 - 2026-11-28
 
 A UX pass: faster adding, month browsing, clearer Home, a denser Activity list and a few

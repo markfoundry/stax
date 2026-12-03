@@ -14,6 +14,7 @@ import '../../utils/formatters.dart';
 import '../../widgets/close_guard.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable_scale.dart';
+import '../../theme/motion.dart';
 
 /// Create or edit a [RecurringRule], backed directly by
 /// [RecurringRuleRepository]. Mirrors CategoryFormSheet/BudgetFormSheet's
@@ -73,6 +74,7 @@ class _RecurringFormSheetState extends ConsumerState<RecurringFormSheet> {
   }
 
   void _showMessage(String message) {
+    Haptics.warning();
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
@@ -170,7 +172,9 @@ class _RecurringFormSheetState extends ConsumerState<RecurringFormSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    Haptics.success();
+    Navigator.of(context).pop();
   }
 
   Future<void> _delete() async {
@@ -193,7 +197,9 @@ class _RecurringFormSheetState extends ConsumerState<RecurringFormSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    Haptics.medium();
+    Navigator.of(context).pop();
   }
 
   String? _nullIfBlank(String value) {

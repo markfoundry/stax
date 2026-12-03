@@ -14,6 +14,7 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/pressable_scale.dart';
 import 'recurring_form_sheet.dart';
 import 'suggested_subscriptions_section.dart';
+import '../../theme/motion.dart';
 
 /// Recurring entries: browse, add, edit and delete [RecurringRule]
 /// templates, reached from Settings. Add/edit both go through
@@ -165,7 +166,13 @@ class _RecurringRuleRow extends ConsumerWidget {
         title: recurringDeleteConfirmTitle,
         message: recurringDeleteConfirmMessage,
       ),
-      onDismissed: (_) => onDelete(),
+      onUpdate: (details) {
+        if (details.reached && !details.previousReached) Haptics.light();
+      },
+      onDismissed: (_) {
+        Haptics.medium();
+        onDelete();
+      },
       background: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 18),

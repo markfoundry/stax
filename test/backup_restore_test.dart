@@ -81,6 +81,7 @@ void main() {
       expect(s.budgetAlertsEnabled, isFalse);
       expect(s.billRemindersEnabled, isTrue);
       expect(s.billReminderLeadDays, 3);
+      expect(s.calculatorPad, isFalse);
       // Source had capture ON; this phone's own state wins.
       expect(s.smsCaptureEnabled, isFalse);
       expect(s.smsHistoryImportedAt, DateTime(2026, 5, 5));

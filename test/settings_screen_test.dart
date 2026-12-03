@@ -130,14 +130,52 @@ void main() {
     await drainPendingTimers(tester);
   });
 
-  testWidgets('budget alert and bill reminder switches show where notifications work', (
+  testWidgets(
+    'budget alert and bill reminder switches show where notifications work',
+    (tester) async {
+      db = openTestDatabase(seed: true);
+      await pumpSettingsScreen(tester);
+
+      expect(
+        find.byKey(const ValueKey('settings-budget-alerts-switch')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('settings-bill-reminders-switch')),
+        findsOneWidget,
+      );
+
+      await drainPendingTimers(tester);
+    },
+  );
+
+  testWidgets('Calculator keys switch is on by default and saves a change', (
     tester,
   ) async {
     db = openTestDatabase(seed: true);
     await pumpSettingsScreen(tester);
 
-    expect(find.byKey(const ValueKey('settings-budget-alerts-switch')), findsOneWidget);
-    expect(find.byKey(const ValueKey('settings-bill-reminders-switch')), findsOneWidget);
+    final haptics = recordHaptics(tester);
+    const key = ValueKey('settings-calculator-pad-switch');
+    expect(find.byKey(key), findsOneWidget);
+    expect(
+      tester
+          .widget<Switch>(
+            find.descendant(of: find.byKey(key), matching: find.byType(Switch)),
+          )
+          .value,
+      isTrue,
+    );
+
+    await tester.tap(
+      find.descendant(of: find.byKey(key), matching: find.byType(Switch)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect((await db.settingsRepository.getSettings()).calculatorPad, isFalse);
+    expect(find.text('Basic numpad: digits only'), findsOneWidget);
+    expect(haptics, ['selectionClick']);
 
     await drainPendingTimers(tester);
   });
@@ -148,9 +186,18 @@ void main() {
     db = openTestDatabase(seed: true);
     await pumpSettingsScreen(tester, notificationsSupported: false);
 
-    expect(find.byKey(const ValueKey('settings-budget-alerts-switch')), findsNothing);
-    expect(find.byKey(const ValueKey('settings-bill-reminders-switch')), findsNothing);
-    expect(find.byKey(const ValueKey('settings-bill-reminder-lead-days')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('settings-budget-alerts-switch')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-bill-reminders-switch')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-bill-reminder-lead-days')),
+      findsNothing,
+    );
 
     await drainPendingTimers(tester);
   });
