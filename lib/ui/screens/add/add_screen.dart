@@ -8,6 +8,7 @@ import 'package:stax/data/local/models/query_results.dart';
 import 'package:stax/services/receipt_scan/parsed_receipt.dart';
 import 'package:stax/services/receipt_scan/receipt_parser.dart';
 import 'package:stax/utils/amount_expression.dart';
+import 'package:stax/utils/money_parse.dart';
 
 import '../../../state/add_suggestion_providers.dart';
 import '../../../state/capture_providers.dart';
@@ -627,6 +628,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final accountsAsync = ref.watch(accountsProvider);
     final tagsAsync = ref.watch(tagsProvider);
     final currency = ref.watch(activeCurrencyProvider);
+    final calculatorPad = ref.watch(calculatorPadProvider);
     final isExpense = _type == TransactionType.expense;
     final lastUsedAsync = ref.watch(lastUsedCategoryIdsProvider);
     // Read ahead so the payee suggestions are there the moment the field is.
@@ -684,6 +686,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
               autofocus: !_isEditing,
               isExpense: isExpense,
               currency: currency,
+              calculator: calculatorPad,
             ),
             Padding(
               padding: const EdgeInsets.only(left: 4, top: 4, bottom: 8),
@@ -823,6 +826,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                   saving: _saving,
                   saved: _saved,
                   showAddAnother: showAddAnother,
+                  calculator: calculatorPad,
                   onKey: _onPadKey,
                   onClear: () => _setAmountText(''),
                   onSave: () => _save(addAnother: false),
@@ -978,12 +982,17 @@ class _AmountField extends StatelessWidget {
   final bool isExpense;
   final Currency currency;
 
+  /// Whether sums are allowed. Off, the field takes one plain number, from
+  /// the pad or a hardware keyboard.
+  final bool calculator;
+
   const _AmountField({
     required this.controller,
     required this.focusNode,
     required this.autofocus,
     required this.isExpense,
     required this.currency,
+    required this.calculator,
   });
 
   /// Shrinks the figures as a long sum grows, so more of it stays on screen.
@@ -1053,7 +1062,11 @@ class _AmountField extends StatelessWidget {
                           keyboardType: TextInputType.none,
                           showCursor: true,
                           enableInteractiveSelection: false,
-                          inputFormatters: [_amountExpressionFilter],
+                          inputFormatters: [
+                            calculator
+                                ? _amountExpressionFilter
+                                : _plainAmountFilter,
+                          ],
                           style: heroStyle,
                           // border/enabledBorder/focusedBorder all set to
                           // none: the app theme's focusedBorder is a lime
@@ -1098,6 +1111,11 @@ class _AmountField extends StatelessWidget {
 /// ASCII `- * /`).
 final _amountExpressionFilter = FilteringTextInputFormatter.allow(
   RegExp(r'[0-9.,+\-−–×÷*/]'),
+);
+
+/// The basic numpad's field: one plain number, no operators.
+final _plainAmountFilter = FilteringTextInputFormatter.allow(
+  amountInputPattern,
 );
 
 /// The line under the amount: "Amount spent" until the text is a sum, then
@@ -1473,6 +1491,7 @@ class _AmountPadPanel extends StatelessWidget {
   final bool saving;
   final bool saved;
   final bool showAddAnother;
+  final bool calculator;
   final ValueChanged<String> onKey;
   final VoidCallback onClear;
   final VoidCallback onSave;
@@ -1483,6 +1502,7 @@ class _AmountPadPanel extends StatelessWidget {
     required this.saving,
     required this.saved,
     required this.showAddAnother,
+    required this.calculator,
     required this.onKey,
     required this.onClear,
     required this.onSave,
@@ -1523,6 +1543,7 @@ class _AmountPadPanel extends StatelessWidget {
                 saving: saving,
                 saved: saved,
                 saveLabel: saveLabel,
+                calculator: calculator,
               ),
             ],
           ),

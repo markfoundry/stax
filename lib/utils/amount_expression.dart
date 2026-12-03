@@ -26,6 +26,10 @@ const amountDivide = '÷';
 /// character it types: a digit, `.` or one of the four operators.
 const amountBackspace = 'backspace';
 
+/// Key id for the basic numpad's "00" key: two zeros, each placed (and
+/// capped) like a "0" key press.
+const amountDoubleZero = '00';
+
 /// Longest text the keypad lets you build.
 const amountMaxLength = 40;
 
@@ -230,7 +234,8 @@ String formatPaiseAsInput(int paise) {
 }
 
 /// The text with [key] applied, the way the Add screen's keypad edits it.
-/// [key] is a digit, `.`, one of the four operators or [amountBackspace].
+/// [key] is a digit, `.`, [amountDoubleZero], one of the four operators or
+/// [amountBackspace].
 ///
 /// Returns [text] unchanged when the key does nothing: an operator on an
 /// empty field, a third decimal digit, a second `.` in one number, a number
@@ -238,6 +243,9 @@ String formatPaiseAsInput(int paise) {
 /// right after another replaces it, and one right after a lone `.` drops the
 /// dot, so a slip never leaves a malformed sum behind.
 String applyAmountKey(String text, String key) {
+  if (key == amountDoubleZero) {
+    return applyAmountKey(applyAmountKey(text, '0'), '0');
+  }
   if (key == amountBackspace) {
     return text.isEmpty ? text : text.substring(0, text.length - 1);
   }

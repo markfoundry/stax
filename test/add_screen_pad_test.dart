@@ -2,6 +2,7 @@
 // the amount, evaluates sums, and gives way to the real keyboard for payee
 // and note.
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -675,5 +676,56 @@ void main() {
         await drainPendingTimers(tester);
       },
     );
+  });
+  group('basic numpad (calculator keys off)', () {
+    Future<void> turnCalculatorOff() => db.settingsRepository.updateSettings(
+      const SettingsCompanion(calculatorPad: Value(false)),
+    );
+
+    testWidgets('shows digits and 00 but no operators or equals', (
+      tester,
+    ) async {
+      await turnCalculatorOff();
+      await pumpAdd(tester);
+      await settle(tester);
+
+      expect(key('7'), findsOneWidget);
+      expect(key('double-zero'), findsOneWidget);
+      for (final name in ['plus', 'minus', 'times', 'divide', 'equals']) {
+        expect(key(name), findsNothing, reason: name);
+      }
+
+      await press(tester, ['2', '5', 'double-zero']);
+      expect(amountText(tester), '2500');
+      await tester.tap(saveKey());
+      await settle(tester);
+      final saved = await db.transactionRepository.getAll();
+      expect(saved.single.amountPaise, 250000);
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('a hardware keyboard cannot type a sum either', (tester) async {
+      await turnCalculatorOff();
+      await pumpAdd(tester);
+      await settle(tester);
+
+      await tester.enterText(amountField(), '120+45');
+      await tester.pump();
+      expect(amountText(tester), '12045');
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('the calculator pad is still the default', (tester) async {
+      await pumpAdd(tester);
+      await settle(tester);
+
+      expect(key('plus'), findsOneWidget);
+      expect(key('equals'), findsOneWidget);
+      expect(key('double-zero'), findsNothing);
+
+      await drainPendingTimers(tester);
+    });
   });
 }
