@@ -13,7 +13,9 @@ import '../../theme/category_visuals.dart';
 import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/category_icon_bubble.dart';
+import '../../widgets/choice_pill.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/month_switcher.dart';
 import '../add/add_screen.dart';
 import '../pending/pending_screen.dart';
 import 'transaction_filter_sheet.dart';
@@ -34,6 +36,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   String _query = '';
   _TxnFilter _filter = _TxnFilter.all;
   TransactionFilters _filters = TransactionFilters.empty;
+
+  /// The list shows the month [selectedMonthProvider] holds (the one Home,
+  /// Insights and Budgets share) unless this is on. Session-only, like the
+  /// filters: a fresh visit starts on the current month.
+  bool _allTime = false;
 
   /// Ids swiped-to-delete but not yet reflected by [allTransactionsProvider]
   /// (the delete is async). Filtered out immediately so the row disappears
@@ -169,6 +176,19 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final tagsByTransaction = ref.watch(tagsByTransactionProvider);
     final allTags = ref.watch(tagsProvider);
     final currency = ref.watch(activeCurrencyProvider);
+    final selectedMonth = ref.watch(selectedMonthProvider);
+    final currentYear = ref.watch(currentMonthProvider).year;
+    // A date range from the filter sheet is its own scope and replaces the
+    // month; All time drops the scope.
+    final customRange = _filters.dateRange != null;
+    final scopedMonth = _allTime || customRange ? null : selectedMonth;
+    final monthLabel = scopedMonth == null
+        ? null
+        : formatMonthLabel(
+            scopedMonth.year,
+            scopedMonth.month,
+            currentYear: currentYear,
+          );
 
     return Scaffold(
       appBar: AppBar(
@@ -193,8 +213,28 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       ),
       body: Column(
         children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 16, 0),
+              child: MonthSwitcher(
+                key: const ValueKey('txn-month-switcher'),
+                enabled: scopedMonth != null,
+                trailing: ChoicePill(
+                  key: const ValueKey('txn-all-time-chip'),
+                  selected: _allTime && !customRange,
+                  semanticLabel: 'All time',
+                  onTap: () => setState(() => _allTime = !_allTime),
+                  child: _PillLabel(
+                    'All time',
+                    selected: _allTime && !customRange,
+                  ),
+                ),
+              ),
+            ),
+          ),
           const Padding(
-            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: PendingReviewCard(),
           ),
           Padding(
@@ -213,23 +253,20 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
-                _FilterChip(
-                  label: 'All',
-                  selected: _filter == _TxnFilter.all,
-                  onTap: () => setState(() => _filter = _TxnFilter.all),
-                ),
-                const SizedBox(width: 8),
-                _FilterChip(
-                  label: 'Expense',
-                  selected: _filter == _TxnFilter.expense,
-                  onTap: () => setState(() => _filter = _TxnFilter.expense),
-                ),
-                const SizedBox(width: 8),
-                _FilterChip(
-                  label: 'Income',
-                  selected: _filter == _TxnFilter.income,
-                  onTap: () => setState(() => _filter = _TxnFilter.income),
-                ),
+                for (final (type, label) in [
+                  (_TxnFilter.all, 'All'),
+                  (_TxnFilter.expense, 'Expense'),
+                  (_TxnFilter.income, 'Income'),
+                ]) ...[
+                  if (type != _TxnFilter.all) const SizedBox(width: 8),
+                  ChoicePill(
+                    key: ValueKey('txn-type-chip-${type.name}'),
+                    selected: _filter == type,
+                    semanticLabel: label,
+                    onTap: () => setState(() => _filter = type),
+                    child: _PillLabel(label, selected: _filter == type),
+                  ),
+                ],
               ],
             ),
           ),
@@ -265,6 +302,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 }
 
                 final filtered = all.where((t) {
+                  if (scopedMonth != null &&
+                      (t.occurredAt.year != scopedMonth.year ||
+                          t.occurredAt.month != scopedMonth.month)) {
+                    return false;
+                  }
                   if (!_filters.matches(t, tagsByTransaction)) return false;
                   final matchesFilter = switch (_filter) {
                     _TxnFilter.all => true,
@@ -292,7 +334,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   _filters,
                   typeChip: _filter != _TxnFilter.all,
                   searching: _query.isNotEmpty,
+                  monthLabel: monthLabel,
                 );
+                final narrowed =
+                    _query.isNotEmpty ||
+                    _filter != _TxnFilter.all ||
+                    _filters.isActive;
 
                 final groups = <DateTime, List<Transaction>>{};
                 for (final t in filtered) {
@@ -320,7 +367,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 220),
                       child: Column(
-                        key: ValueKey(_filter),
+                        key: ValueKey((_filter, scopedMonth)),
                         children: [
                           if (filtered.isEmpty)
                             Padding(
@@ -332,7 +379,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                                         title: 'Nothing here yet',
                                       )
                                     : Text(
-                                        'No transactions match your search',
+                                        monthLabel != null && !narrowed
+                                            ? 'Nothing in $monthLabel'
+                                            : 'No transactions match your '
+                                                  'search',
                                         style: TextStyle(
                                           color: colors.ink3,
                                           fontWeight: FontWeight.w600,
@@ -824,36 +874,24 @@ class _RowTagChip extends StatelessWidget {
   }
 }
 
-class _FilterChip extends StatelessWidget {
-  final String label;
+/// The text of a [ChoicePill] on this screen, centred in the 48dp pill.
+class _PillLabel extends StatelessWidget {
+  final String text;
   final bool selected;
-  final VoidCallback onTap;
 
-  const _FilterChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
+  const _PillLabel(this.text, {required this.selected});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? colors.brand : colors.card,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: selected ? colors.brand : colors.line),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: selected ? colors.brandOn : colors.ink2,
-          ),
+    return Center(
+      widthFactor: 1,
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
+          color: selected ? colors.brand : colors.ink2,
         ),
       ),
     );
