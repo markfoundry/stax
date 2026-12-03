@@ -15,7 +15,7 @@ phone. No account, no cloud, minimal permissions.
 
 ## Features
 
-- Fast manual entry: an in-app amount pad that does sums (120+45), your last-used category as the default,
+- Fast manual entry: an in-app amount pad that does sums (120+45, or a basic numpad in Settings), your last-used category as the default,
   payee suggestions that fill the category and account, Today / Yesterday date chips, and Save always in reach
 - Swipe a transaction away and Undo it; long-press the app icon for Add expense or Add income
 - Budgets (overall and per category) with progress tracking
