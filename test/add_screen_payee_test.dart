@@ -511,10 +511,12 @@ void main() {
       tester,
     ) async {
       await pumpAdd(tester);
+      expect(find.text('New expense'), findsOneWidget);
       expect(find.text('Paid to (name or place)'), findsOneWidget);
 
       await tester.tap(find.text('Income'));
       await tester.pump();
+      expect(find.text('New income'), findsOneWidget);
       expect(find.text('Received from (name or place)'), findsOneWidget);
       expect(find.text('Paid to (name or place)'), findsNothing);
 

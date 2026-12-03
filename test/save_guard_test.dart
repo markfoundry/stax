@@ -444,13 +444,13 @@ void main() {
 
       await tester.binding.handlePopRoute();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('New entry'), findsOneWidget);
+      expect(find.text('New expense'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.close));
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('New entry'), findsOneWidget);
+      expect(find.text('New expense'), findsOneWidget);
 
       await land(tester, repo);
-      expect(find.text('New entry'), findsNothing);
+      expect(find.text('New expense'), findsNothing);
       expect(await db.transactionRepository.getAll(), hasLength(1));
       await drain(tester);
     });
@@ -484,7 +484,7 @@ void main() {
       await openAdd(tester, overrides: []);
       await tester.tap(find.byIcon(Icons.close));
       await settle(tester);
-      expect(find.text('New entry'), findsNothing);
+      expect(find.text('New expense'), findsNothing);
       await drain(tester);
     });
   });

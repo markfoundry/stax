@@ -683,7 +683,9 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(icon: const Icon(Icons.close), onPressed: _close),
-        title: Text(_isEditing ? 'Edit' : 'New entry'),
+        title: Text(
+          _isEditing ? 'Edit' : (isExpense ? 'New expense' : 'New income'),
+        ),
       ),
       body: SafeArea(
         // The bottom inset is the bottom bar's job (see _BottomActionBar),
@@ -713,7 +715,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
               calculator: calculatorPad,
             ),
             Padding(
-              padding: const EdgeInsets.only(left: 4, top: 4, bottom: 8),
+              padding: const EdgeInsets.only(top: 4, bottom: 8),
               child: Text(
                 'Category',
                 style: AppType.caption.copyWith(color: colors.ink3),
@@ -818,7 +820,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
             ),
             const SizedBox(height: 18),
             Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 8),
+              padding: const EdgeInsets.only(bottom: 8),
               child: Text(
                 'Tags',
                 style: AppType.caption.copyWith(color: colors.ink3),
@@ -972,31 +974,33 @@ class _Segment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return GestureDetector(
+    // The fill says which is chosen; a tick here would read as the same
+    // glyph as Save's.
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        decoration: BoxDecoration(
-          color: selected ? colors.brand : Colors.transparent,
-          borderRadius: BorderRadius.circular(9),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (selected) ...[
-              Icon(Icons.check, size: 14, color: colors.brandOn),
-              const SizedBox(width: 6),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: selected ? colors.brandOn : colors.ink2,
-              ),
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          constraints: const BoxConstraints(minHeight: 48),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? colors.brand : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: selected ? colors.brandOn : colors.ink2,
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -1570,7 +1574,8 @@ class _AmountPadPanel extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        minimum: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+        // Room under the keys for the gesture handle.
+        minimum: const EdgeInsets.fromLTRB(12, 10, 12, 16),
         // Large system text must not outgrow the keys.
         child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.2,
@@ -1581,8 +1586,9 @@ class _AmountPadPanel extends StatelessWidget {
                 _SaveAndAddAnotherButton(
                   saving: saving,
                   onTap: onSaveAndAddAnother,
+                  compact: true,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
               ],
               AmountPad(
                 onKey: onKey,
@@ -1738,11 +1744,19 @@ class _SaveButton extends StatelessWidget {
 /// [_SaveButton], just in the brand-soft palette, so the pair in
 /// [_BottomActionBar] reads as one decision with two real buttons instead
 /// of a button plus an afterthought text link.
+///
+/// [compact] is the pad's version: no fill, so the pad's tall Save key is the
+/// one filled action on screen and this reads as the quieter choice.
 class _SaveAndAddAnotherButton extends StatelessWidget {
   final bool saving;
   final VoidCallback onTap;
+  final bool compact;
 
-  const _SaveAndAddAnotherButton({required this.saving, required this.onTap});
+  const _SaveAndAddAnotherButton({
+    required this.saving,
+    required this.onTap,
+    this.compact = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1751,14 +1765,14 @@ class _SaveAndAddAnotherButton extends StatelessWidget {
       child: SizedBox(
         width: double.infinity,
         child: Material(
-          color: colors.brandSoft,
+          color: compact ? Colors.transparent : colors.brandSoft,
           borderRadius: BorderRadius.circular(999),
           child: InkWell(
             key: const ValueKey('add-save-and-add-another-btn'),
             onTap: saving ? null : onTap,
             borderRadius: BorderRadius.circular(999),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 13),
+              padding: EdgeInsets.symmetric(vertical: compact ? 11 : 13),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [

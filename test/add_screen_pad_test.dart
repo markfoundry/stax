@@ -234,7 +234,7 @@ void main() {
         await tester.binding.handlePopRoute();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
-        expect(find.text('New entry'), findsOneWidget);
+        expect(find.text('New expense'), findsOneWidget);
         expect(key('7'), findsNothing);
         expect(find.text('Save expense'), findsOneWidget);
         expect(amountText(tester), '48');
@@ -242,7 +242,7 @@ void main() {
         await tester.binding.handlePopRoute();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
-        expect(find.text('New entry'), findsNothing);
+        expect(find.text('New expense'), findsNothing);
         expect(await db.transactionRepository.getAll(), isEmpty);
 
         await drainPendingTimers(tester);
@@ -274,7 +274,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.close));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('New entry'), findsNothing);
+      expect(find.text('New expense'), findsNothing);
 
       await drainPendingTimers(tester);
     });
@@ -289,7 +289,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('New entry'), findsNothing);
+      expect(find.text('New expense'), findsNothing);
 
       await drainPendingTimers(tester);
     });
@@ -499,7 +499,7 @@ void main() {
 
       expect(await db.transactionRepository.getAll(), hasLength(1));
       expect(amountText(tester), '');
-      expect(find.text('New entry'), findsOneWidget); // still on the screen
+      expect(find.text('New expense'), findsOneWidget); // still on the screen
 
       await drainPendingTimers(tester);
     });
