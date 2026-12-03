@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/currency.dart';
+import '../theme/motion.dart';
 
 /// Bottom sheet listing [supportedCurrencies]; resolves to the tapped
 /// [Currency], or null if dismissed without picking one. Shared by
@@ -66,7 +67,10 @@ Future<Currency?> showCurrencyPickerSheet(
                         trailing: currency.code == selectedCode
                             ? Icon(Icons.check, color: colors.brand)
                             : null,
-                        onTap: () => Navigator.of(sheetContext).pop(currency),
+                        onTap: () {
+                          Haptics.selection();
+                          Navigator.of(sheetContext).pop(currency);
+                        },
                       ),
                   ],
                 ),

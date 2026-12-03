@@ -554,4 +554,52 @@ void main() {
       await drainPendingTimers(tester);
     });
   });
+  group('haptics', () {
+    testWidgets('the Spend/Income segment ticks once per real change', (
+      tester,
+    ) async {
+      final haptics = recordHaptics(tester);
+      await pumpAdd(tester);
+      haptics.clear();
+
+      await tester.tap(find.text('Spend')); // already chosen: no tick
+      await tester.pump();
+      expect(haptics, isEmpty);
+
+      await tester.tap(find.text('Income'));
+      await tester.pump();
+      expect(haptics, ['selectionClick']);
+
+      await tester.tap(find.text('Income'));
+      await tester.pump();
+      expect(haptics, ['selectionClick']);
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('a refused Save warns, an accepted one reports success', (
+      tester,
+    ) async {
+      final haptics = recordHaptics(tester);
+      await pumpAdd(tester);
+      haptics.clear();
+
+      await tester.tap(find.byKey(const ValueKey('add-save-btn'))); // no amount
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(haptics, ['warningNotification']);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('add-amount-field')),
+        '40',
+      );
+      haptics.clear();
+      await tester.tap(find.byKey(const ValueKey('add-save-btn')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(haptics, contains('successNotification'));
+
+      await drainPendingTimers(tester);
+    });
+  });
 }

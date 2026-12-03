@@ -18,6 +18,7 @@ import '../add/add_screen.dart';
 import '../pending/pending_screen.dart';
 import 'transaction_filter_sheet.dart';
 import 'transaction_filters.dart';
+import '../../theme/motion.dart';
 
 enum _TxnFilter { all, expense, income }
 
@@ -87,6 +88,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
       setState(() => _pendingDeleteIds.remove(transaction.id));
+      Haptics.error();
       messenger.showSnackBar(
         const SnackBar(content: Text('Could not delete that entry')),
       );
@@ -95,6 +97,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     // Already gone (deleted elsewhere): nothing to undo.
     if (deleted == null) return;
     final undoable = deleted;
+    Haptics.medium();
 
     messenger
       ..removeCurrentSnackBar()
@@ -130,11 +133,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       // Reported below, same as a refused restore.
     }
     if (!restored) {
+      Haptics.error();
       messenger.showSnackBar(
         const SnackBar(content: Text('Could not restore that entry')),
       );
       return;
     }
+    Haptics.success();
     // If the stream never showed the row gone, it would stay hidden.
     _pendingDeleteIds.remove(deleted.transaction.id);
     if (mounted) setState(() {});
@@ -603,6 +608,10 @@ class _DismissibleTxnRow extends StatelessWidget {
     return Dismissible(
       key: ValueKey('txn-${transaction.id}'),
       direction: DismissDirection.endToStart,
+      // A tick the moment the swipe has gone far enough to delete.
+      onUpdate: (details) {
+        if (details.reached && !details.previousReached) Haptics.light();
+      },
       onDismissed: (_) => onDelete(),
       background: Container(
         alignment: Alignment.centerRight,

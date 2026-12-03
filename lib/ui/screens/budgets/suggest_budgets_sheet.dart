@@ -13,6 +13,7 @@ import '../../utils/formatters.dart';
 import '../../utils/spoken_amount.dart';
 import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/primary_pill_button.dart';
+import '../../theme/motion.dart';
 
 /// Opens the Suggest budgets sheet for [month]: category budgets worked out
 /// from the last few complete months, each one a checkbox, saved on confirm.
@@ -68,11 +69,13 @@ class _SuggestBudgetsSheetState extends ConsumerState<SuggestBudgetsSheet> {
       });
     } catch (_) {
       if (mounted) setState(() => _saving = false);
+      Haptics.error();
       messenger.showSnackBar(
         const SnackBar(content: Text('Could not save those budgets')),
       );
       return;
     }
+    Haptics.success();
     navigator.pop();
     messenger.showSnackBar(
       SnackBar(

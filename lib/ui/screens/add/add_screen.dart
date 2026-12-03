@@ -397,7 +397,10 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                 trailing: _selectedAccountId == null
                     ? Icon(Icons.check, color: colors.brand)
                     : null,
-                onTap: () => Navigator.of(sheetContext).pop(),
+                onTap: () {
+                  Haptics.selection();
+                  Navigator.of(sheetContext).pop();
+                },
               ),
               for (final account in accounts)
                 ListTile(
@@ -405,7 +408,10 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                   trailing: _selectedAccountId == account.id
                       ? Icon(Icons.check, color: colors.brand)
                       : null,
-                  onTap: () => Navigator.of(sheetContext).pop(account.id),
+                  onTap: () {
+                    Haptics.selection();
+                    Navigator.of(sheetContext).pop(account.id);
+                  },
                 ),
             ],
           ),
@@ -437,6 +443,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final amount = evaluateAmountExpression(_plainAmount);
     final amountPaise = amount.paise;
     if (amountPaise == null) {
+      Haptics.warning();
       _showMessage(amountErrorMessage(amount.error!));
       return;
     }
@@ -462,6 +469,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final categories = ref.read(categoriesProvider).value ?? const [];
     final categoryId = _resolvedCategoryId(categories);
     if (categoryId == null) {
+      Haptics.warning();
       _showMessage('Pick a category');
       return;
     }
@@ -595,7 +603,9 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    Haptics.medium();
+    Navigator.of(context).pop();
   }
 
   /// Categories usable for [_type]: kind-agnostic ("both") categories plus
@@ -696,14 +706,18 @@ class _AddScreenState extends ConsumerState<AddScreen> {
           children: [
             _TypeToggle(
               type: _type,
-              onChanged: (t) => setState(() {
-                _type = t;
-                // The previous selection may not exist in the new kind's
-                // grid at all (see _categoriesForType below) - reset it
-                // rather than silently saving to a hidden, off-kind category.
-                _selectedCategoryId = null;
-                _categoryExplicit = false;
-              }),
+              onChanged: (t) {
+                if (t == _type) return;
+                Haptics.selection();
+                setState(() {
+                  _type = t;
+                  // The previous selection may not exist in the new kind's
+                  // grid at all (see _categoriesForType below) - reset it
+                  // rather than silently saving to a hidden, off-kind category.
+                  _selectedCategoryId = null;
+                  _categoryExplicit = false;
+                });
+              },
             ),
             const SizedBox(height: 14),
             _AmountField(
@@ -832,12 +846,18 @@ class _AddScreenState extends ConsumerState<AddScreen> {
               data: (allTags) => _TagsField(
                 allTags: allTags,
                 selectedIds: _selectedTagIds,
-                onToggle: (id) => setState(() {
-                  final updated = {..._selectedTagIds};
-                  if (!updated.remove(id)) updated.add(id);
-                  _selectedTagIds = updated;
-                }),
-                onCreateNew: _createTagInline,
+                onToggle: (id) {
+                  Haptics.selection();
+                  setState(() {
+                    final updated = {..._selectedTagIds};
+                    if (!updated.remove(id)) updated.add(id);
+                    _selectedTagIds = updated;
+                  });
+                },
+                onCreateNew: () {
+                  Haptics.light();
+                  _createTagInline();
+                },
               ),
             ),
             // Save / Save & add another live in the pinned bottom bar now

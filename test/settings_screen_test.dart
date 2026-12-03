@@ -155,6 +155,7 @@ void main() {
     db = openTestDatabase(seed: true);
     await pumpSettingsScreen(tester);
 
+    final haptics = recordHaptics(tester);
     const key = ValueKey('settings-calculator-pad-switch');
     expect(find.byKey(key), findsOneWidget);
     expect(
@@ -174,6 +175,7 @@ void main() {
 
     expect((await db.settingsRepository.getSettings()).calculatorPad, isFalse);
     expect(find.text('Basic numpad: digits only'), findsOneWidget);
+    expect(haptics, ['selectionClick']);
 
     await drainPendingTimers(tester);
   });

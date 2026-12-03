@@ -277,6 +277,7 @@ class _AllChip extends StatelessWidget {
   });
 
   Future<void> _open(BuildContext context) async {
+    Haptics.light();
     final id = await showCategorySheet(
       context,
       categories: categories,

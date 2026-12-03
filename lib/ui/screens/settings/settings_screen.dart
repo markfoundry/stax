@@ -26,6 +26,7 @@ import 'categories_screen.dart';
 import 'monthly_report_sheet.dart';
 import 'recurring_entries_screen.dart';
 import 'tags_screen.dart';
+import '../../theme/motion.dart';
 
 /// Settings: a Profile entry, currency + month-start pickers, a working
 /// System/Light/Dark theme toggle, a Categories entry, Export/Backup
@@ -285,6 +286,7 @@ void _showThemeSheet(BuildContext context, WidgetRef ref, ThemeMode current) {
               ? Icon(Icons.check, color: colors.brand)
               : null,
           onTap: () {
+            Haptics.selection();
             ref.read(themeModeProvider.notifier).set(mode);
             Navigator.of(sheetContext).pop();
           },
@@ -609,7 +611,13 @@ class _SettingsSwitchTile extends StatelessWidget {
               ],
             ),
           ),
-          Switch(value: value, onChanged: onChanged),
+          Switch(
+            value: value,
+            onChanged: (enabled) {
+              Haptics.selection();
+              onChanged(enabled);
+            },
+          ),
         ],
       ),
     );

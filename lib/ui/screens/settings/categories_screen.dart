@@ -16,6 +16,7 @@ import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable_scale.dart';
 import '../../widgets/swatch_icon_pickers.dart';
+import '../../theme/motion.dart';
 
 /// Categories screen, reached from Settings: browse, create, edit and
 /// delete categories. Deleting one that's still in use doesn't orphan
@@ -236,6 +237,7 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
   }
 
   void _showMessage(String message) {
+    Haptics.warning();
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
@@ -276,7 +278,9 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    Haptics.success();
+    Navigator.of(context).pop();
   }
 
   Future<void> _delete() async {
@@ -311,7 +315,9 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    Haptics.medium();
+    Navigator.of(context).pop();
   }
 
   @override

@@ -7,6 +7,7 @@ import '../../utils/currency.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/currency_picker_sheet.dart';
 import '../../widgets/pressable_scale.dart';
+import '../../theme/motion.dart';
 
 /// First-run flow, shown while `settings.onboardingComplete` is false (see
 /// main.dart's `_RootRouter`): welcome -> name -> currency -> done. Finishing
@@ -34,6 +35,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   void _goTo(int step) {
+    Haptics.selection();
     _pageController.animateToPage(
       step,
       duration: const Duration(milliseconds: 280),
@@ -54,6 +56,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+    Haptics.success();
   }
 
   @override

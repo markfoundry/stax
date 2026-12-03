@@ -13,6 +13,7 @@ import '../../utils/formatters.dart';
 import '../../widgets/category_icon_bubble.dart';
 import '../../widgets/close_guard.dart';
 import '../../widgets/primary_pill_button.dart';
+import '../../theme/motion.dart';
 
 enum _AmountMode { add, setTotal }
 
@@ -48,6 +49,7 @@ class _AddToSavingsSheetState extends ConsumerState<AddToSavingsSheet> {
   }
 
   void _showMessage(String message) {
+    Haptics.warning();
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
@@ -92,7 +94,9 @@ class _AddToSavingsSheetState extends ConsumerState<AddToSavingsSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    Haptics.success();
+    Navigator.of(context).pop();
   }
 
   @override

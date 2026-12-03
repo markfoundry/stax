@@ -14,6 +14,7 @@ import '../../widgets/close_guard.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/primary_pill_button.dart';
 import '../../widgets/swatch_icon_pickers.dart';
+import '../../theme/motion.dart';
 
 /// Create, edit or delete a [SavingsGoal], backed directly by
 /// [SavingsGoalRepository]. Mirrors CategoryFormSheet's bottom-sheet form
@@ -76,6 +77,7 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
   }
 
   void _showMessage(String message) {
+    Haptics.warning();
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
@@ -133,7 +135,9 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    Haptics.success();
+    Navigator.of(context).pop();
   }
 
   Future<void> _delete() async {
@@ -155,7 +159,9 @@ class _GoalFormSheetState extends ConsumerState<GoalFormSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    Haptics.medium();
+    Navigator.of(context).pop();
   }
 
   @override
