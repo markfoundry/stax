@@ -1433,6 +1433,8 @@ class _InlineField extends StatelessWidget {
                 decoration: InputDecoration(
                   isDense: true,
                   filled: false,
+                  // No inset, so the text starts where the Account row's does.
+                  contentPadding: EdgeInsets.zero,
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,

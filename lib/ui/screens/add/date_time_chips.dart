@@ -40,7 +40,7 @@ class DateTimeChips extends StatelessWidget {
     final customDate = !(isToday || isYesterday);
 
     return Wrap(
-      spacing: 8,
+      spacing: 6,
       runSpacing: 4,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
@@ -111,7 +111,7 @@ class _DateChip extends StatelessWidget {
       selected: selected,
       semanticLabel: semanticLabel ?? label!,
       onTap: onTap,
-      padding: EdgeInsets.symmetric(horizontal: label == null ? 12 : 14),
+      padding: EdgeInsets.symmetric(horizontal: label == null ? 12 : 10),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -159,7 +159,7 @@ class _TimePill extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Center(
                   widthFactor: 1,
                   child: Text(
