@@ -40,6 +40,7 @@ class BackupSettings {
     this.budgetAlertsEnabled = true,
     this.billRemindersEnabled = true,
     this.billReminderLeadDays = 1,
+    this.calculatorPad = true,
   });
 
   final String? displayName;
@@ -49,6 +50,7 @@ class BackupSettings {
   final bool budgetAlertsEnabled;
   final bool billRemindersEnabled;
   final int billReminderLeadDays;
+  final bool calculatorPad;
 
   factory BackupSettings.fromRow(AppSettings s) => BackupSettings(
     displayName: s.displayName,
@@ -58,6 +60,7 @@ class BackupSettings {
     budgetAlertsEnabled: s.budgetAlertsEnabled,
     billRemindersEnabled: s.billRemindersEnabled,
     billReminderLeadDays: s.billReminderLeadDays,
+    calculatorPad: s.calculatorPad,
   );
 
   Map<String, Object?> toJson() => {
@@ -68,6 +71,7 @@ class BackupSettings {
     'budgetAlertsEnabled': budgetAlertsEnabled,
     'billRemindersEnabled': billRemindersEnabled,
     'billReminderLeadDays': billReminderLeadDays,
+    'calculatorPad': calculatorPad,
   };
 }
 
@@ -660,6 +664,7 @@ BackupSettings _settings(Object? raw) {
       defaults.billRemindersEnabled,
     ),
     billReminderLeadDays: leadDays,
+    calculatorPad: r.boolOr('calculatorPad', defaults.calculatorPad),
   );
 }
 

@@ -56,7 +56,7 @@ class AppDatabase extends _$AppDatabase {
   final bool seedOnCreate;
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -93,6 +93,9 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(pendingCaptures);
         await m.createTable(merchantRules);
         await m.createTable(captureAccountLinks);
+      }
+      if (from < 6) {
+        await m.addColumn(settings, settings.calculatorPad);
       }
     },
     beforeOpen: (details) async {

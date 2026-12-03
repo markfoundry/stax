@@ -215,6 +215,10 @@ class Settings extends Table {
   /// When the one-time "Import last 90 days" ran, if ever.
   DateTimeColumn get smsHistoryImportedAt => dateTime().nullable()();
 
+  /// Whether the Add screen's pad has the + - x / = keys. Off gives a basic
+  /// numpad: digits, point, 00 and backspace.
+  BoolColumn get calculatorPad => boolean().withDefault(const Constant(true))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
