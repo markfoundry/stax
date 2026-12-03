@@ -156,8 +156,10 @@ class TransactionFilters {
 }
 
 /// What the Activity summary card says its totals cover: "All time" when
-/// nothing narrows the list, else the date range ("Nov 1 - 28"), the number of
-/// other things narrowing it ("3 filters"), or both ("Nov 1 - 28 · 2 filters").
+/// nothing narrows the list, else the month being shown ("November"), the date
+/// range ("Nov 1 - 28"), the number of other things narrowing it ("3
+/// filters"), or the first of those and the last ("Nov 1 - 28 · 2 filters").
+/// A date range replaces [monthLabel]: the screen never applies both.
 ///
 /// [typeChip] is the All/Expense/Income chip under the search box and
 /// [searching] a non-empty search; each counts as one filter unless the filter
@@ -166,6 +168,7 @@ String summaryScopeLabel(
   TransactionFilters filters, {
   bool typeChip = false,
   bool searching = false,
+  String? monthLabel,
   DateTime? now,
 }) {
   final range = filters.dateRange;
@@ -174,7 +177,7 @@ String summaryScopeLabel(
   if (searching) others++;
 
   final parts = [
-    if (range != null) _dateRangeLabel(range, now ?? appNow()),
+    if (range != null) _dateRangeLabel(range, now ?? appNow()) else ?monthLabel,
     if (others > 0) '$others ${others == 1 ? 'filter' : 'filters'}',
   ];
   return parts.isEmpty ? 'All time' : parts.join(' · ');
