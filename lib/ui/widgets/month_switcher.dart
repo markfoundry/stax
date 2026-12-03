@@ -12,19 +12,16 @@ import '../utils/formatters.dart';
 /// "This month" appears while a past month is shown. Paging stops at the
 /// month of the oldest transaction and at the current month.
 ///
-/// [trailing] sits after the controls on the same line (it wraps under them
-/// when there is no room). With [enabled] off the controls are dimmed and
-/// ignore touches, for a screen that is not showing one month right now.
+/// With [enabled] off the controls are dimmed and ignore touches, for a screen
+/// that is not showing one month right now.
 class MonthSwitcher extends ConsumerWidget {
   const MonthSwitcher({
     super.key,
     this.padding = EdgeInsets.zero,
-    this.trailing,
     this.enabled = true,
   });
 
   final EdgeInsetsGeometry padding;
-  final Widget? trailing;
   final bool enabled;
 
   @override
@@ -84,7 +81,6 @@ class MonthSwitcher extends ConsumerWidget {
           ),
           if (showThisMonth)
             _ThisMonthButton(onPressed: notifier.jumpToCurrent),
-          ?trailing,
         ],
       ),
     );

@@ -220,16 +220,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               child: MonthSwitcher(
                 key: const ValueKey('txn-month-switcher'),
                 enabled: scopedMonth != null,
-                trailing: ChoicePill(
-                  key: const ValueKey('txn-all-time-chip'),
-                  selected: _allTime && !customRange,
-                  semanticLabel: 'All time',
-                  onTap: () => setState(() => _allTime = !_allTime),
-                  child: _PillLabel(
-                    'All time',
-                    selected: _allTime && !customRange,
-                  ),
-                ),
               ),
             ),
           ),
@@ -253,20 +243,38 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
-                for (final (type, label) in [
-                  (_TxnFilter.all, 'All'),
-                  (_TxnFilter.expense, 'Expense'),
-                  (_TxnFilter.income, 'Income'),
-                ]) ...[
-                  if (type != _TxnFilter.all) const SizedBox(width: 8),
-                  ChoicePill(
-                    key: ValueKey('txn-type-chip-${type.name}'),
-                    selected: _filter == type,
-                    semanticLabel: label,
-                    onTap: () => setState(() => _filter = type),
-                    child: _PillLabel(label, selected: _filter == type),
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final (type, label) in [
+                        (_TxnFilter.all, 'All'),
+                        (_TxnFilter.expense, 'Expense'),
+                        (_TxnFilter.income, 'Income'),
+                      ])
+                        ChoicePill(
+                          key: ValueKey('txn-type-chip-${type.name}'),
+                          selected: _filter == type,
+                          semanticLabel: label,
+                          onTap: () => setState(() => _filter = type),
+                          child: _PillLabel(label, selected: _filter == type),
+                        ),
+                    ],
                   ),
-                ],
+                ),
+                const SizedBox(width: 8),
+                // Drops the month scope; the month controls above grey out.
+                ChoicePill(
+                  key: const ValueKey('txn-all-time-chip'),
+                  selected: _allTime && !customRange,
+                  semanticLabel: 'All time',
+                  onTap: () => setState(() => _allTime = !_allTime),
+                  child: _PillLabel(
+                    'All time',
+                    selected: _allTime && !customRange,
+                  ),
+                ),
               ],
             ),
           ),
@@ -557,14 +565,19 @@ class _DayGroup extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  formatDayHeader(day),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: colors.ink2,
+                Flexible(
+                  child: Text(
+                    formatDayHeader(day),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: colors.ink2,
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Text(
                   formatSignedRupees(
                     net.abs(),

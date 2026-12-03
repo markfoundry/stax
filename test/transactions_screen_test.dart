@@ -43,6 +43,7 @@ void main() {
   Future<void> pumpTransactionsScreen(
     WidgetTester tester, {
     List<Override> overrides = const [],
+    double textScale = 1,
   }) async {
     tester.view.physicalSize = const Size(1080, 7200);
     tester.view.devicePixelRatio = 3.0;
@@ -54,6 +55,12 @@ void main() {
         overrides: [databaseProvider.overrideWithValue(db), ...overrides],
         child: MaterialApp(
           theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
           home: const TransactionsScreen(),
         ),
       ),
@@ -716,6 +723,23 @@ void main() {
       }
 
       await drainPendingTimers(tester);
+    });
+
+    testWidgets('the filter chips and month controls fit at 1.3x and 2x text', (
+      tester,
+    ) async {
+      db = openTestDatabase(seed: true);
+      final foodId = await foodCategoryId();
+      await addTx(foodId, 'Cafe', at: DateTime(2026, 7, 5));
+      await addTx(foodId, 'Bakery', at: DateTime(2026, 6, 20));
+
+      for (final scale in [1.3, 2.0]) {
+        await pumpTransactionsScreen(tester, textScale: scale);
+        await tap(tester, 'month-switcher-prev');
+        expect(tester.takeException(), isNull, reason: 'scale $scale');
+        expect(find.byKey(const ValueKey('txn-all-time-chip')), findsOneWidget);
+        await drainPendingTimers(tester);
+      }
     });
 
     testWidgets('the type chips narrow the month and are 48dp targets', (
