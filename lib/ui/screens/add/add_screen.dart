@@ -19,6 +19,7 @@ import '../../../utils/clock.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 import '../../theme/type.dart';
+import '../../utils/amount_text.dart';
 import '../../utils/currency.dart';
 import '../../utils/exact_money.dart';
 import '../../utils/formatters.dart';
@@ -97,6 +98,10 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   /// plain Save bar, so the form and Delete are not buried under the pad.
   bool _amountMode = false;
 
+  /// The digit grouping the amount text currently wears (see
+  /// [groupAmountText]); regrouped when the currency's changes.
+  late CurrencyGrouping _grouping;
+
   TransactionType _type = TransactionType.expense;
   int? _selectedCategoryId;
   int? _selectedAccountId;
@@ -136,12 +141,13 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   void initState() {
     super.initState();
     _amountMode = !_isEditing;
+    _grouping = ref.read(activeCurrencyProvider).grouping;
     _amountFocus.addListener(_onAmountFocusChange);
     _payeeFocus.addListener(_onTextFieldFocusChange);
     _noteFocus.addListener(_onTextFieldFocusChange);
     final editing = widget.editing;
     if (editing != null) {
-      _amountController.text = formatPaiseAsInput(editing.amountPaise);
+      _setAmountText(formatPaiseAsInput(editing.amountPaise));
       _payeeController.text = editing.payee ?? '';
       _noteController.text = editing.note ?? '';
       _type = editing.type;
@@ -191,7 +197,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final isInrOrUnknown =
         draft.currencyCode == null || draft.currencyCode == 'INR';
     if (draft.amountPaise != null && isInrOrUnknown) {
-      _amountController.text = formatPaiseAsInput(draft.amountPaise!);
+      _setAmountText(formatPaiseAsInput(draft.amountPaise!));
     } else if (!isInrOrUnknown) {
       _noteController.text =
           'Receipt shows ${draft.currencyCode} - enter the amount manually';
@@ -238,16 +244,33 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     if (_amountMode) setState(() => _amountMode = false);
   }
 
-  void _setAmountText(String text) {
+  /// Writes [plain] (no grouping marks) to the amount field, grouped, with
+  /// the caret at the end where the pad always edits.
+  void _setAmountText(String plain) {
+    final text = groupAmountText(plain, _grouping);
     _amountController.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
     );
   }
 
+  /// The amount as the pad and the evaluator read it: no grouping marks.
+  String get _plainAmount => ungroupAmountText(_amountController.text);
+
+  /// The currency's grouping changed (settings finished loading, or it was
+  /// switched): regroup what is on screen.
+  void _regroupAmount(CurrencyGrouping grouping) {
+    if (grouping == _grouping) return;
+    final plain = _plainAmount;
+    _grouping = grouping;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _setAmountText(plain);
+    });
+  }
+
   void _onPadKey(String key) {
     if (key == amountEqualsKey) {
-      final settled = settleAmountText(_amountController.text);
+      final settled = settleAmountText(_plainAmount);
       if (settled == null) {
         Haptics.warning();
         return;
@@ -255,7 +278,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       _setAmountText(settled);
       return;
     }
-    _setAmountText(applyAmountKey(_amountController.text, key));
+    _setAmountText(applyAmountKey(_plainAmount, key));
   }
 
   /// A suggested payee was tapped: write it, then fill the category and
@@ -411,7 +434,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
 
     // A sum left unevaluated ("120+45") is worked out here, so Save never
     // needs an "=" first.
-    final amount = evaluateAmountExpression(_amountController.text);
+    final amount = evaluateAmountExpression(_plainAmount);
     final amountPaise = amount.paise;
     if (amountPaise == null) {
       _showMessage(amountErrorMessage(amount.error!));
@@ -629,6 +652,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     final tagsAsync = ref.watch(tagsProvider);
     final currency = ref.watch(activeCurrencyProvider);
     final calculatorPad = ref.watch(calculatorPadProvider);
+    _regroupAmount(currency.grouping);
     final isExpense = _type == TransactionType.expense;
     final lastUsedAsync = ref.watch(lastUsedCategoryIdsProvider);
     // Read ahead so the payee suggestions are there the moment the field is.
@@ -1013,7 +1037,7 @@ class _AmountField extends StatelessWidget {
         builder: (context, value, _) {
           final heroStyle = tabularFigures(
             TextStyle(
-              fontSize: _fontSizeFor(value.text.length),
+              fontSize: _fontSizeFor(ungroupAmountText(value.text).length),
               height: 48 / 44,
               fontWeight: FontWeight.w700,
               letterSpacing: -1,
@@ -1066,6 +1090,7 @@ class _AmountField extends StatelessWidget {
                             calculator
                                 ? _amountExpressionFilter
                                 : _plainAmountFilter,
+                            AmountGroupingFormatter(currency.grouping),
                           ],
                           style: heroStyle,
                           // border/enabledBorder/focusedBorder all set to
@@ -1138,8 +1163,9 @@ class _AmountCaption extends StatelessWidget {
     var style = AppType.caption.copyWith(color: colors.ink3);
     var live = false;
 
-    if (isAmountExpression(text)) {
-      final result = evaluateAmountExpression(text);
+    final plain = ungroupAmountText(text);
+    if (isAmountExpression(plain)) {
+      final result = evaluateAmountExpression(plain);
       final paise = result.paise;
       if (paise != null) {
         line = '= ${formatRupeesExact(paise, currency: currency)}';

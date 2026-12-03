@@ -71,10 +71,7 @@ String formatRupees(int minorUnits, {Currency currency = defaultCurrency}) {
   }
   final rounded = (minorUnits / 100).round();
   final units = rounded.abs();
-  final grouped = switch (currency.grouping) {
-    CurrencyGrouping.indian => _groupIndian(units),
-    CurrencyGrouping.western => _groupWestern(units),
-  };
+  final grouped = groupDigits(units.toString(), currency.grouping);
   final sign = rounded < 0 ? '−' : ''; // U+2212 minus sign, not a hyphen.
   return '$sign${currency.symbol}$grouped';
 }
@@ -163,9 +160,16 @@ String formatAmountInput(int amountPaise) {
       : units.toString();
 }
 
-/// 2-2-3 grouping from the right, e.g. 1234567 -> "12,34,567".
-String _groupIndian(int n) {
-  final digits = n.toString();
+/// [digits] (plain 0-9, no sign) with [grouping]'s separators: Indian 2-2-3,
+/// 1234567 -> "12,34,567", or Western 3-3-3, 1234567 -> "1,234,567". A string
+/// in and out, so an amount being typed never goes through an int.
+String groupDigits(String digits, CurrencyGrouping grouping) =>
+    switch (grouping) {
+      CurrencyGrouping.indian => _groupIndian(digits),
+      CurrencyGrouping.western => _groupWestern(digits),
+    };
+
+String _groupIndian(String digits) {
   if (digits.length <= 3) return digits;
 
   final last3 = digits.substring(digits.length - 3);
@@ -182,9 +186,7 @@ String _groupIndian(int n) {
   return '${groups.join(',')},$last3';
 }
 
-/// Plain 3-3-3 grouping from the right, e.g. 1234567 -> "1,234,567".
-String _groupWestern(int n) {
-  final digits = n.toString();
+String _groupWestern(String digits) {
   final buffer = StringBuffer();
   for (var i = 0; i < digits.length; i++) {
     if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');

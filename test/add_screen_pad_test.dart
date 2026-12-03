@@ -696,7 +696,7 @@ void main() {
       }
 
       await press(tester, ['2', '5', 'double-zero']);
-      expect(amountText(tester), '2500');
+      expect(amountText(tester), '2,500');
       await tester.tap(saveKey());
       await settle(tester);
       final saved = await db.transactionRepository.getAll();
@@ -712,7 +712,7 @@ void main() {
 
       await tester.enterText(amountField(), '120+45');
       await tester.pump();
-      expect(amountText(tester), '12045');
+      expect(amountText(tester), '12,045');
 
       await drainPendingTimers(tester);
     });
@@ -724,6 +724,79 @@ void main() {
       expect(key('plus'), findsOneWidget);
       expect(key('equals'), findsOneWidget);
       expect(key('double-zero'), findsNothing);
+
+      await drainPendingTimers(tester);
+    });
+  });
+  group('the amount is grouped as it is typed', () {
+    testWidgets('lakh grouping on the pad, a point and decimals after', (
+      tester,
+    ) async {
+      await pumpAdd(tester);
+      await settle(tester);
+
+      await press(tester, ['1', '2', '3', '4', '5', '6', '7']);
+      expect(amountText(tester), '12,34,567');
+      await press(tester, ['dot', '5']);
+      expect(amountText(tester), '12,34,567.5');
+
+      // Backspace removes a character at a time and the commas regroup.
+      await press(tester, ['backspace', 'backspace', 'backspace']);
+      expect(amountText(tester), '1,23,456');
+      await press(tester, ['7', 'dot', '5']);
+      expect(amountText(tester), '12,34,567.5');
+
+      await tester.tap(saveKey());
+      await settle(tester);
+      final saved = await db.transactionRepository.getAll();
+      expect(saved.single.amountPaise, 123456750);
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('each number in a sum is grouped and the sum still works', (
+      tester,
+    ) async {
+      await pumpAdd(tester);
+      await settle(tester);
+
+      await press(tester, ['1', '0', '0', '0', 'plus', '2', '5', '0', '0']);
+      expect(amountText(tester), '1,000+2,500');
+      expect(captionText(tester), '= ₹3,500');
+
+      await press(tester, ['equals']);
+      expect(amountText(tester), '3,500');
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('an edit opens with its amount grouped', (tester) async {
+      final food = (await db.categoryRepository.getAll()).first.id;
+      final id = await db.transactionRepository.create(
+        TransactionsCompanion.insert(
+          amountPaise: 12345600,
+          type: TransactionType.expense,
+          categoryId: food,
+          occurredAt: DateTime(2026, 7, 1),
+        ),
+      );
+      final tx = (await db.transactionRepository.getById(id))!;
+      await pumpAdd(tester, editing: tx);
+
+      expect(amountText(tester), '1,23,456');
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('typed commas are dropped, the grouping is automatic', (
+      tester,
+    ) async {
+      await pumpAdd(tester);
+      await settle(tester);
+
+      await tester.enterText(amountField(), '1,2,3,4');
+      await tester.pump();
+      expect(amountText(tester), '1,234');
 
       await drainPendingTimers(tester);
     });
