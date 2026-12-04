@@ -11,6 +11,10 @@
   same month Home, Insights and Budgets share) with an All time chip beside it; the summary names
   the month, and an empty month says so. A date range from the filter sheet replaces the month.
 - Activity: the All / Expense / Income chips are 48dp pills like the Add screen's.
+- Bottom bar: a floating pill, inset from the edges, with a highlight that slides behind the
+  chosen tab. Labels stay on every tab and are capped at 1.3x text so the pill never overflows.
+  The chosen label is ink (not lime) in the light theme to keep 4.5:1 contrast. Screens end above
+  the pill, about 24dp higher than the old bar.
 
 ## 1.3.2+6 - 2026-12-03
 

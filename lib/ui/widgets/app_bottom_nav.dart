@@ -7,12 +7,17 @@ import 'pressable_scale.dart';
 
 enum AppTab { home, transactions, stats, budget }
 
-/// Edge-to-edge bottom bar (not a floating pill) with 5 visual slots: Home,
-/// Activity, a flush inline "Add" item with a lime circular +, Insights,
-/// Budgets.
-/// Add is deliberately NOT a raised/floating FAB - it sits inline with the
-/// other four, just with a filled-circle glyph instead of an outline icon.
-class AppBottomNav extends StatelessWidget {
+/// Floating pill bottom bar with 5 equal slots: Home, Activity, a lime
+/// circular "Add", Insights, Budgets. A tinted highlight slides behind the
+/// chosen tab on [Motion.springNav].
+///
+/// Add stays inline with the other four, not a raised FAB: it is an action,
+/// so it is never highlighted and has no slot of its own in [_slotOf].
+///
+/// The pill sits in the Scaffold's bottom slot, so screens end above it and
+/// need no extra bottom padding. Labels are clamped to 1.3x text scale so the
+/// fixed-height pill never overflows.
+class AppBottomNav extends StatefulWidget {
   final AppTab currentTab;
   final ValueChanged<AppTab> onTabSelected;
   final VoidCallback onAddTap;
@@ -25,45 +30,160 @@ class AppBottomNav extends StatelessWidget {
   });
 
   @override
+  State<AppBottomNav> createState() => _AppBottomNavState();
+}
+
+class _AppBottomNavState extends State<AppBottomNav>
+    with SingleTickerProviderStateMixin {
+  static const _slots = 5;
+  static const _pillHeight = 64.0;
+  static const _pillInset = 6.0;
+
+  /// Position of the highlight in slot units (0 to 4). Unbounded so the
+  /// spring may overshoot a hair.
+  late final AnimationController _slot = AnimationController.unbounded(
+    vsync: this,
+    value: _slotOf(widget.currentTab).toDouble(),
+  );
+
+  /// The slot a tab occupies. Slot 2 is Add.
+  static int _slotOf(AppTab tab) => switch (tab) {
+    AppTab.home => 0,
+    AppTab.transactions => 1,
+    AppTab.stats => 3,
+    AppTab.budget => 4,
+  };
+
+  @override
+  void didUpdateWidget(AppBottomNav oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.currentTab == widget.currentTab) return;
+    final target = _slotOf(widget.currentTab).toDouble();
+    if (Motion.reduce(context)) {
+      _slot.value = target;
+      return;
+    }
+    _slot.animateWith(
+      SpringSimulation(Motion.springNav, _slot.value, target, _slot.velocity),
+    );
+  }
+
+  @override
+  void dispose() {
+    _slot.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.card,
-        border: Border(top: BorderSide(color: colors.line)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 60,
-          child: Row(
-            children: [
-              _NavItem(
-                icon: Icons.home_rounded,
-                label: 'Home',
-                selected: currentTab == AppTab.home,
-                onTap: () => onTabSelected(AppTab.home),
+    final light = Theme.of(context).brightness == Brightness.light;
+    final shape = StadiumBorder(side: BorderSide(color: colors.line));
+    return SafeArea(
+      top: false,
+      child: Padding(
+        // The top gap keeps a list that ends above the pill from touching it.
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: DecoratedBox(
+          // Light only: in dark the card is barely above the page, so the
+          // border carries the edge and a shadow would just muddy it.
+          decoration: ShapeDecoration(
+            shape: shape,
+            shadows: light
+                ? [
+                    BoxShadow(
+                      color: colors.ink.withValues(alpha: 0.06),
+                      offset: const Offset(0, 2),
+                      blurRadius: 4,
+                    ),
+                    BoxShadow(
+                      color: colors.ink.withValues(alpha: 0.12),
+                      offset: const Offset(0, 10),
+                      blurRadius: 28,
+                      spreadRadius: -6,
+                    ),
+                  ]
+                : null,
+          ),
+          child: Material(
+            key: const ValueKey('nav-pill'),
+            color: colors.card,
+            shape: shape,
+            clipBehavior: Clip.antiAlias,
+            child: SizedBox(
+              height: _pillHeight,
+              child: Padding(
+                padding: const EdgeInsets.all(_pillInset),
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.3,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: AnimatedBuilder(
+                          animation: _slot,
+                          builder: (context, _) => Align(
+                            alignment: Alignment(
+                              -1 + 2 * _slot.value / (_slots - 1),
+                              0,
+                            ),
+                            child: FractionallySizedBox(
+                              key: const ValueKey('nav-pill-highlight'),
+                              widthFactor: 1 / _slots,
+                              heightFactor: 1,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 2,
+                                ),
+                                child: DecoratedBox(
+                                  decoration: ShapeDecoration(
+                                    color: colors.brandSoft,
+                                    shape: const StadiumBorder(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          _NavItem(
+                            key: const ValueKey('nav-item-home'),
+                            icon: Icons.home_rounded,
+                            label: 'Home',
+                            selected: widget.currentTab == AppTab.home,
+                            onTap: () => widget.onTabSelected(AppTab.home),
+                          ),
+                          _NavItem(
+                            key: const ValueKey('nav-item-transactions'),
+                            icon: Icons.receipt_long_rounded,
+                            label: 'Activity',
+                            selected: widget.currentTab == AppTab.transactions,
+                            onTap: () =>
+                                widget.onTabSelected(AppTab.transactions),
+                          ),
+                          _AddNavItem(onTap: widget.onAddTap),
+                          _NavItem(
+                            key: const ValueKey('nav-item-stats'),
+                            icon: Icons.bar_chart_rounded,
+                            label: 'Insights',
+                            selected: widget.currentTab == AppTab.stats,
+                            onTap: () => widget.onTabSelected(AppTab.stats),
+                          ),
+                          _NavItem(
+                            key: const ValueKey('nav-item-budget'),
+                            icon: Icons.pie_chart_outline_rounded,
+                            label: 'Budgets',
+                            selected: widget.currentTab == AppTab.budget,
+                            onTap: () => widget.onTabSelected(AppTab.budget),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              _NavItem(
-                icon: Icons.receipt_long_rounded,
-                label: 'Activity',
-                selected: currentTab == AppTab.transactions,
-                onTap: () => onTabSelected(AppTab.transactions),
-              ),
-              _AddNavItem(onTap: onAddTap),
-              _NavItem(
-                icon: Icons.bar_chart_rounded,
-                label: 'Insights',
-                selected: currentTab == AppTab.stats,
-                onTap: () => onTabSelected(AppTab.stats),
-              ),
-              _NavItem(
-                icon: Icons.pie_chart_outline_rounded,
-                label: 'Budgets',
-                selected: currentTab == AppTab.budget,
-                onTap: () => onTabSelected(AppTab.budget),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -78,6 +198,7 @@ class _NavItem extends StatelessWidget {
   final VoidCallback onTap;
 
   const _NavItem({
+    super.key,
     required this.icon,
     required this.label,
     required this.selected,
@@ -87,7 +208,13 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final color = selected ? colors.brand : colors.ink3;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final iconColor = selected ? colors.brand : colors.ink3;
+    // Lime text on the lime tint is 4.3:1 in the light theme, short of 4.5:1,
+    // so the chosen label turns to ink there; the icon keeps the lime.
+    final labelColor = selected
+        ? (dark ? colors.brand : colors.ink)
+        : colors.ink3;
     return Expanded(
       child: Semantics(
         container: true,
@@ -98,28 +225,36 @@ class _NavItem extends StatelessWidget {
         onTap: onTap,
         child: PressableScale(
           child: InkWell(
+            customBorder: const StadiumBorder(),
             onTap: onTap,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                TweenAnimationBuilder<Color?>(
-                  tween: ColorTween(end: color),
-                  duration: const Duration(milliseconds: 200),
-                  builder: (context, animatedColor, _) =>
-                      Icon(icon, size: 22, color: animatedColor),
+            // The whole stack scales down if a wide label or large text would
+            // not fit the slot; it never clips or overflows.
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TweenAnimationBuilder<Color?>(
+                      tween: ColorTween(end: iconColor),
+                      duration: const Duration(milliseconds: 200),
+                      builder: (context, animatedColor, _) =>
+                          Icon(icon, size: 22, color: animatedColor),
+                    ),
+                    const SizedBox(height: 3),
+                    AnimatedDefaultTextStyle(
+                      duration: const Duration(milliseconds: 200),
+                      style: TextStyle(
+                        fontFamily: 'Nunito',
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: labelColor,
+                      ),
+                      child: Text(label),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 3),
-                AnimatedDefaultTextStyle(
-                  duration: const Duration(milliseconds: 200),
-                  style: TextStyle(
-                    fontFamily: 'Nunito',
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: color,
-                  ),
-                  child: Text(label),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -173,33 +308,39 @@ class _AddNavItemState extends State<_AddNavItem>
           scale: 0.90,
           child: InkWell(
             key: const ValueKey('nav-add-item'),
+            customBorder: const StadiumBorder(),
             onTap: _onTap,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                ScaleTransition(
-                  scale: _pop,
-                  child: Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: colors.brand,
-                      shape: BoxShape.circle,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ScaleTransition(
+                      scale: _pop,
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: colors.brand,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(Icons.add, size: 20, color: colors.brandOn),
+                      ),
                     ),
-                    child: Icon(Icons.add, size: 20, color: colors.brandOn),
-                  ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Add',
+                      style: TextStyle(
+                        fontFamily: 'Nunito',
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: colors.brand,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  'Add',
-                  style: TextStyle(
-                    fontFamily: 'Nunito',
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: colors.brand,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
