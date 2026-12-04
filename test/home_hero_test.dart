@@ -265,6 +265,33 @@ void main() {
       await drain(tester);
     });
 
+    testWidgets('pace and ring read the counted spend, not the total', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      // 22,500 counted; 50,000 outside would put the total (72,500) over the
+      // 60,000 budget if anything still read it.
+      await seed(spent: 2250000, budget: 6000000, outside: 5000000);
+      await pumpHome(tester);
+
+      expect(find.text('Budget used up'), findsNothing);
+      expect(find.textContaining('/day for'), findsOneWidget);
+      expect(find.text(formatRupees(3750000)), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(
+          RegExp(
+            '^${RegExp.escape(formatRupees(3750000))} left of '
+            '${RegExp.escape(formatRupees(6000000))}, '
+            r'(on track|over pace)$',
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      handle.dispose();
+      await drain(tester);
+    });
+
     testWidgets('nothing outside the budget, no outside line', (tester) async {
       await seed(spent: 2250000, budget: 6000000);
       await pumpHome(tester);

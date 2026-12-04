@@ -135,6 +135,53 @@ void main() {
     await drain(tester);
   });
 
+  Future<void> seedAndEdit(
+    WidgetTester tester, {
+    required bool excluded,
+  }) async {
+    final food = (await db.categoryRepository.getAll()).first.id;
+    await db.transactionRepository.create(
+      TransactionsCompanion.insert(
+        amountPaise: 1000,
+        type: TransactionType.expense,
+        categoryId: food,
+        occurredAt: DateTime(2026, 7, 1),
+        excludeFromBudget: Value(excluded),
+      ),
+    );
+    await pumpAdd(tester, editing: await saved());
+  }
+
+  testWidgets('switching an outside-budget entry back on counts it again', (
+    tester,
+  ) async {
+    await seedAndEdit(tester, excluded: true);
+    await tester.tap(row);
+    await tester.pump();
+    expect(theSwitch(tester).value, isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('add-save-btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect((await saved()).excludeFromBudget, isFalse);
+    await drain(tester);
+  });
+
+  testWidgets('switching a counted entry off keeps it out of the budget', (
+    tester,
+  ) async {
+    await seedAndEdit(tester, excluded: false);
+    expect(theSwitch(tester).value, isTrue);
+    await tester.tap(row);
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('add-save-btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect((await saved()).excludeFromBudget, isTrue);
+    await drain(tester);
+  });
+
   testWidgets('Save & add another puts it back on for the next entry', (
     tester,
   ) async {

@@ -154,6 +154,22 @@ void main() {
       }
     });
 
+    testWidgets('labels grow with text up to 1.3x and no further', (
+      tester,
+    ) async {
+      Future<double> labelWidth(double scale) async {
+        await pumpNav(tester, textScale: scale);
+        return tester.getSize(find.text('Budgets')).width;
+      }
+
+      final normal = await labelWidth(1);
+      final capped = await labelWidth(1.3);
+      final huge = await labelWidth(2);
+
+      expect(capped, greaterThan(normal));
+      expect(huge, capped);
+    });
+
     testWidgets('taps report the tab and Add', (tester) async {
       AppTab? tapped;
       var added = 0;
