@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -100,7 +101,12 @@ void main() {
 
     tearDown(() => db.close());
 
-    Future<void> seed({required int spent, int? budget}) async {
+    Future<void> seed({
+      required int spent,
+      int? budget,
+      // Spent on top of [spent], kept outside the budget.
+      int outside = 0,
+    }) async {
       final now = DateTime.now();
       if (budget != null) {
         await db.budgetRepository.create(
@@ -118,6 +124,17 @@ void main() {
           occurredAt: DateTime(now.year, now.month, 1, 0, 1),
         ),
       );
+      if (outside > 0) {
+        await db.transactionRepository.create(
+          TransactionsCompanion.insert(
+            amountPaise: outside,
+            type: TransactionType.expense,
+            categoryId: foodId,
+            occurredAt: DateTime(now.year, now.month, 1, 0, 2),
+            excludeFromBudget: const Value(true),
+          ),
+        );
+      }
     }
 
     Future<void> pumpHome(
@@ -204,6 +221,82 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('Left to spend'), findsOneWidget);
+
+      await drain(tester);
+    });
+
+    testWidgets('an entry kept outside the budget leaves left, not Spent', (
+      tester,
+    ) async {
+      // 22,500 counted + 10,000 outside, against a 60,000 budget.
+      await seed(spent: 2250000, budget: 6000000, outside: 1000000);
+      await pumpHome(tester);
+
+      // Left ignores the 10,000: 60,000 - 22,500, not 60,000 - 32,500.
+      expect(find.text(formatRupees(3750000)), findsOneWidget);
+      expect(find.text(formatRupees(2750000)), findsNothing);
+      // Spent is everything that went out, and says what is outside. (The
+      // same total also appears in the breakdown, so look inside Spent's own
+      // figure.)
+      final spentFigure = find.ancestor(
+        of: find.text('Spent'),
+        matching: find.byType(Column),
+      );
+      expect(
+        find.descendant(
+          of: spentFigure.first,
+          matching: find.text(formatRupees(3250000)),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: spentFigure.first,
+          matching: find.text('${formatRupees(1000000)} outside budget'),
+        ),
+        findsOneWidget,
+      );
+      // The extra line under Spent must not push Income out of line.
+      expect(
+        tester.getTopLeft(find.text('Income')).dy,
+        tester.getTopLeft(find.text('Spent')).dy,
+      );
+
+      await drain(tester);
+    });
+
+    testWidgets('pace and ring read the counted spend, not the total', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      // 22,500 counted; 50,000 outside would put the total (72,500) over the
+      // 60,000 budget if anything still read it.
+      await seed(spent: 2250000, budget: 6000000, outside: 5000000);
+      await pumpHome(tester);
+
+      expect(find.text('Budget used up'), findsNothing);
+      expect(find.textContaining('/day for'), findsOneWidget);
+      expect(find.text(formatRupees(3750000)), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(
+          RegExp(
+            '^${RegExp.escape(formatRupees(3750000))} left of '
+            '${RegExp.escape(formatRupees(6000000))}, '
+            r'(on track|over pace)$',
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      handle.dispose();
+      await drain(tester);
+    });
+
+    testWidgets('nothing outside the budget, no outside line', (tester) async {
+      await seed(spent: 2250000, budget: 6000000);
+      await pumpHome(tester);
+
+      expect(find.textContaining('outside budget'), findsNothing);
 
       await drain(tester);
     });

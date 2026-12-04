@@ -94,6 +94,36 @@ void main() {
     expect(pushed['spent_this_month_text'], '₹480');
   });
 
+  test('an entry kept outside the budget leaves the ring, not the spent text', () async {
+    // 2,250 counted + 5,000 outside, against a 6,000 budget: the total (7,250)
+    // is over the budget, the counted spend (2,250) is not.
+    await spend(225000);
+    await db.transactionRepository.create(
+      TransactionsCompanion.insert(
+        amountPaise: 500000,
+        type: TransactionType.expense,
+        categoryId: foodId,
+        occurredAt: DateTime.now(),
+        excludeFromBudget: const Value(true),
+      ),
+    );
+    await db.budgetRepository.create(
+      BudgetsCompanion.insert(
+        categoryId: const Value(null),
+        amountPaise: 600000,
+        periodStart: DateTime(DateTime.now().year, DateTime.now().month),
+      ),
+    );
+
+    await sync();
+
+    expect(pushed['spent_this_month_text'], '₹7,250');
+    expect(pushed['over_budget'], isFalse);
+    expect(pushed['budget_progress_pct'], 38);
+    expect(pushed['budget_percent_text'], '38%');
+    expect(pushed['left_text'], '₹3,750 left');
+  });
+
   test('no overall budget pushes an empty budget total', () async {
     await spend(48000);
 

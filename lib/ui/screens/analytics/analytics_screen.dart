@@ -57,19 +57,31 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
         automaticallyImplyLeading: false,
         title: const Text('Insights'),
       ),
+      // Not the bottom: the nav bar's glass sits over the scroll end.
       body: SafeArea(
+        bottom: false,
         child: hasNoDataAtAll
-            ? const Center(
+            ? Center(
                 child: Padding(
-                  padding: EdgeInsets.all(32),
-                  child: EmptyState(
+                  padding: EdgeInsets.fromLTRB(
+                    32,
+                    32,
+                    32,
+                    32 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  child: const EmptyState(
                     icon: Icons.insights_outlined,
                     title: 'Not enough data yet',
                   ),
                 ),
               )
             : ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  8,
+                  16,
+                  16 + MediaQuery.paddingOf(context).bottom,
+                ),
                 children: [
                   _ViewToggle(
                     view: _view,

@@ -106,6 +106,9 @@ class _AddScreenState extends ConsumerState<AddScreen> {
   int? _selectedCategoryId;
   int? _selectedAccountId;
   DateTime _occurredAt = appNow();
+  // The "Count toward budget" switch, off: this expense stays out of the
+  // budget figures. Only meaningful for expenses.
+  bool _excludeFromBudget = false;
   bool _saving = false;
   // Plain flag, set before the confirm dialog's await: two taps in one frame
   // would otherwise open two dialogs, and a double confirm pops twice.
@@ -151,6 +154,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
       _payeeController.text = editing.payee ?? '';
       _noteController.text = editing.note ?? '';
       _type = editing.type;
+      _excludeFromBudget = editing.excludeFromBudget;
       _selectedCategoryId = editing.categoryId;
       _selectedAccountId = editing.accountId;
       _categoryExplicit = true;
@@ -432,6 +436,11 @@ class _AddScreenState extends ConsumerState<AddScreen> {
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
+  /// What gets saved for the switch: only an expense can sit outside the
+  /// budget.
+  bool get _keepsOutOfBudget =>
+      _type == TransactionType.expense && _excludeFromBudget;
+
   Future<void> _save({required bool addAnother}) async {
     // Re-entrancy guard. The Save button is disabled via `saving`, but
     // setState doesn't rebuild synchronously, so two taps landing in the
@@ -493,6 +502,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
             payee: Value(payee),
             note: Value(note),
             occurredAt: Value(_occurredAt),
+            excludeFromBudget: Value(_keepsOutOfBudget),
           ),
           tagIds,
         );
@@ -523,6 +533,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
             occurredAt: _occurredAt,
             source: Value(_source),
             receiptPath: Value(_receiptPath),
+            excludeFromBudget: Value(_keepsOutOfBudget),
           ),
           tagIds,
         );
@@ -556,6 +567,8 @@ class _AddScreenState extends ConsumerState<AddScreen> {
         _receiptPath = null;
         _categoryGuess = null;
         _selectedTagIds = {};
+        // A one-off must not leak onto the next entry.
+        _excludeFromBudget = false;
         _amountMode = true;
         // The next entry starts on the category just used, whether it was
         // picked, guessed from a receipt or the default.
@@ -711,6 +724,7 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                 Haptics.selection();
                 setState(() {
                   _type = t;
+                  _excludeFromBudget = false;
                   // The previous selection may not exist in the new kind's
                   // grid at all (see _categoriesForType below) - reset it
                   // rather than silently saving to a hidden, off-kind category.
@@ -829,6 +843,19 @@ class _AddScreenState extends ConsumerState<AddScreen> {
                     multiline: true,
                     capitalization: TextCapitalization.sentences,
                   ),
+                  // Not for a captured SMS: that path saves through the
+                  // capture service. Edit the entry after if it needs it.
+                  if (isExpense && widget.captureId == null) ...[
+                    Divider(height: 1, color: colors.line2),
+                    _BudgetSwitchRow(
+                      key: const ValueKey('add-count-toward-budget'),
+                      counts: !_excludeFromBudget,
+                      onChanged: (counts) {
+                        Haptics.selection();
+                        setState(() => _excludeFromBudget = !counts);
+                      },
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1336,6 +1363,68 @@ class _SettingsRow extends StatelessWidget {
                 Icon(Icons.chevron_right, size: 16, color: colors.ink3),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Count toward budget": on by default. Off keeps a one-off (a reimbursed
+/// bill, a trip) out of the budget figures; it still shows in Spent, Activity
+/// and Insights.
+class _BudgetSwitchRow extends StatelessWidget {
+  final bool counts;
+  final ValueChanged<bool> onChanged;
+
+  const _BudgetSwitchRow({
+    super.key,
+    required this.counts,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      container: true,
+      toggled: counts,
+      label: counts
+          ? 'Count toward budget, on'
+          : 'Count toward budget, off, kept out of budget figures',
+      onTap: () => onChanged(!counts),
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: () => onChanged(!counts),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          child: Row(
+            children: [
+              const _RowIconTile(icon: Icons.pie_chart_outline_rounded),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Count toward budget',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: colors.ink,
+                      ),
+                    ),
+                    if (!counts)
+                      Text(
+                        'Kept out of budget figures',
+                        style: AppType.caption.copyWith(color: colors.ink3),
+                      ),
+                  ],
+                ),
+              ),
+              Switch(value: counts, onChanged: onChanged),
+            ],
           ),
         ),
       ),

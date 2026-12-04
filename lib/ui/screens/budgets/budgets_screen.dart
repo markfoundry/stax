@@ -49,7 +49,9 @@ class BudgetsScreen extends ConsumerWidget {
         automaticallyImplyLeading: false,
         title: const Text('Budgets'),
       ),
+      // Not the bottom: the nav bar's glass sits over the scroll end.
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             const MonthSwitcher(padding: EdgeInsets.symmetric(horizontal: 8)),
@@ -137,7 +139,12 @@ class _BudgetsBody extends StatelessWidget {
     final canAddMore = overallPickable || pickableCategories.isNotEmpty;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        16 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         _OverallBudgetCard(
           month: month,

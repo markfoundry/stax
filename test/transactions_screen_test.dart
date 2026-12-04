@@ -14,6 +14,7 @@ import 'package:stax/data/local/enums.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/ui/screens/transactions/transactions_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
+import 'package:stax/utils/clock.dart';
 
 import 'test_utils.dart';
 
@@ -27,7 +28,14 @@ class _FailingDeleteRepo extends TransactionRepository {
 void main() {
   late AppDatabase db;
 
-  tearDown(() => db.close());
+  // The list opens on the current month, so the clock stands in July 2026,
+  // where the rows below are dated.
+  setUp(() => appNow = () => DateTime(2026, 7, 20, 12));
+
+  tearDown(() {
+    appNow = DateTime.now;
+    return db.close();
+  });
 
   /// TransactionsScreen's ListView is taller than the default 800x600 test
   /// surface, which would otherwise leave rows un-built (sliver
@@ -35,6 +43,7 @@ void main() {
   Future<void> pumpTransactionsScreen(
     WidgetTester tester, {
     List<Override> overrides = const [],
+    double textScale = 1,
   }) async {
     tester.view.physicalSize = const Size(1080, 7200);
     tester.view.devicePixelRatio = 3.0;
@@ -46,6 +55,12 @@ void main() {
         overrides: [databaseProvider.overrideWithValue(db), ...overrides],
         child: MaterialApp(
           theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
           home: const TransactionsScreen(),
         ),
       ),
@@ -107,6 +122,42 @@ void main() {
     await pumpTransactionsScreen(tester);
 
     expect(find.text('Nothing here yet'), findsOneWidget);
+
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('an entry kept outside the budget says so in its row', (
+    tester,
+  ) async {
+    db = openTestDatabase(seed: true);
+    final food = await foodCategoryId();
+    final inside = await addTx(food, 'Cafe');
+    final outside = await db.transactionRepository.create(
+      TransactionsCompanion.insert(
+        amountPaise: 500000,
+        type: TransactionType.expense,
+        categoryId: food,
+        payee: const Value('Flight'),
+        occurredAt: DateTime(2026, 7, 6),
+        excludeFromBudget: const Value(true),
+      ),
+    );
+
+    await pumpTransactionsScreen(tester);
+    await settle(tester);
+
+    Finder subtitleOf(int id) => find.descendant(
+      of: find.byKey(ValueKey('txn-row-$id')),
+      matching: find.textContaining('Food & Dining'),
+    );
+    expect(
+      tester.widget<Text>(subtitleOf(outside)).data,
+      contains('Outside budget'),
+    );
+    expect(
+      tester.widget<Text>(subtitleOf(inside)).data,
+      isNot(contains('Outside budget')),
+    );
 
     await drainPendingTimers(tester);
   });
@@ -533,7 +584,7 @@ void main() {
 
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('txn-summary-scope'))).data,
-      'All time',
+      'July',
     );
     expect(find.text('₹200'), findsOneWidget); // 120 + 80
 
@@ -543,7 +594,7 @@ void main() {
 
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('txn-summary-scope'))).data,
-      '1 filter',
+      'July · 1 filter',
     );
     expect(find.text('₹80'), findsOneWidget);
     expect(find.text('₹200'), findsNothing);
@@ -582,5 +633,200 @@ void main() {
     expect(await db.transactionRepository.getById(txId), isNotNull);
 
     await drainPendingTimers(tester);
+  });
+
+  group('month scope', () {
+    String scope(WidgetTester tester) => tester
+        .widget<Text>(find.byKey(const ValueKey('txn-summary-scope')))
+        .data!;
+
+    Future<void> tap(WidgetTester tester, String key) async {
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    testWidgets('opens on the current month, not everything', (tester) async {
+      db = openTestDatabase(seed: true);
+      final foodId = await foodCategoryId();
+      await addTx(foodId, 'Cafe', at: DateTime(2026, 7, 5));
+      await addTx(foodId, 'Bakery', at: DateTime(2026, 6, 20));
+
+      await pumpTransactionsScreen(tester);
+
+      expect(find.text('Cafe'), findsOneWidget);
+      expect(find.text('Bakery'), findsNothing);
+      expect(scope(tester), 'July');
+      expect(find.text('₹120'), findsOneWidget);
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('previous and next page the list by month', (tester) async {
+      db = openTestDatabase(seed: true);
+      final foodId = await foodCategoryId();
+      await addTx(foodId, 'Cafe', at: DateTime(2026, 7, 5));
+      await addTx(foodId, 'Bakery', at: DateTime(2026, 6, 20));
+
+      await pumpTransactionsScreen(tester);
+      await tap(tester, 'month-switcher-prev');
+
+      expect(find.text('Bakery'), findsOneWidget);
+      expect(find.text('Cafe'), findsNothing);
+      expect(scope(tester), 'June');
+
+      await tap(tester, 'month-switcher-next');
+      expect(find.text('Cafe'), findsOneWidget);
+      expect(find.text('Bakery'), findsNothing);
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('All time lists every month and toggles back', (tester) async {
+      db = openTestDatabase(seed: true);
+      final foodId = await foodCategoryId();
+      await addTx(foodId, 'Cafe', at: DateTime(2026, 7, 5));
+      await addTx(foodId, 'Bakery', at: DateTime(2026, 6, 20));
+
+      await pumpTransactionsScreen(tester);
+      await tap(tester, 'txn-all-time-chip');
+
+      expect(find.text('Cafe'), findsOneWidget);
+      expect(find.text('Bakery'), findsOneWidget);
+      expect(scope(tester), 'All time');
+      expect(find.text('₹240'), findsOneWidget);
+
+      await tap(tester, 'txn-all-time-chip');
+      expect(find.text('Bakery'), findsNothing);
+      expect(scope(tester), 'July');
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('an empty month says so, not "no match"', (tester) async {
+      db = openTestDatabase(seed: true);
+      final foodId = await foodCategoryId();
+      await addTx(foodId, 'Bakery', at: DateTime(2026, 6, 20));
+
+      await pumpTransactionsScreen(tester);
+
+      expect(find.text('Nothing in July'), findsOneWidget);
+      expect(find.text('Bakery'), findsNothing);
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('search stays inside the month shown', (tester) async {
+      db = openTestDatabase(seed: true);
+      final foodId = await foodCategoryId();
+      await addTx(foodId, 'Cafe', at: DateTime(2026, 7, 5));
+      await addTx(foodId, 'Bakery', at: DateTime(2026, 6, 20));
+
+      await pumpTransactionsScreen(tester);
+      await tester.enterText(find.byType(TextField), 'bak');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Bakery'), findsNothing);
+      expect(find.text('No transactions match your search'), findsOneWidget);
+
+      await tap(tester, 'txn-all-time-chip');
+      expect(find.text('Bakery'), findsOneWidget);
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('the month controls sit at the left edge, labels centred in '
+        'their pills', (tester) async {
+      db = openTestDatabase(seed: true);
+      final foodId = await foodCategoryId();
+      await addTx(foodId, 'Cafe', at: DateTime(2026, 7, 5));
+
+      await pumpTransactionsScreen(tester);
+
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('month-switcher-prev'))).dx,
+        lessThan(16),
+      );
+      for (final key in ['txn-all-time-chip', 'txn-type-chip-expense']) {
+        final pill = find.byKey(ValueKey(key));
+        final label = find.descendant(of: pill, matching: find.byType(Text));
+        expect(
+          (tester.getCenter(label).dy - tester.getCenter(pill).dy).abs(),
+          lessThan(1),
+          reason: key,
+        );
+      }
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('the filter chips and month controls fit at 1.3x and 2x text', (
+      tester,
+    ) async {
+      db = openTestDatabase(seed: true);
+      final foodId = await foodCategoryId();
+      await addTx(foodId, 'Cafe', at: DateTime(2026, 7, 5));
+      await addTx(foodId, 'Bakery', at: DateTime(2026, 6, 20));
+
+      for (final scale in [1.3, 2.0]) {
+        await pumpTransactionsScreen(tester, textScale: scale);
+        await tap(tester, 'month-switcher-prev');
+        expect(tester.takeException(), isNull, reason: 'scale $scale');
+        expect(find.byKey(const ValueKey('txn-all-time-chip')), findsOneWidget);
+        await drainPendingTimers(tester);
+      }
+    });
+
+    testWidgets('the type chips narrow the month and are 48dp targets', (
+      tester,
+    ) async {
+      db = openTestDatabase(seed: true);
+      final foodId = await foodCategoryId();
+      await addTx(foodId, 'Cafe', at: DateTime(2026, 7, 5));
+      await db.transactionRepository.create(
+        TransactionsCompanion.insert(
+          amountPaise: 500000,
+          type: TransactionType.income,
+          categoryId: foodId,
+          payee: const Value('Salary'),
+          occurredAt: DateTime(2026, 7, 1),
+        ),
+      );
+
+      await pumpTransactionsScreen(tester);
+      expect(find.text('Salary'), findsOneWidget);
+
+      await tap(tester, 'txn-type-chip-expense');
+      expect(find.text('Cafe'), findsOneWidget);
+      expect(find.text('Salary'), findsNothing);
+      expect(scope(tester), 'July · 1 filter');
+      expect(
+        tester
+            .getSize(find.byKey(const ValueKey('txn-type-chip-expense')))
+            .height,
+        greaterThanOrEqualTo(48),
+      );
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('chips and controls are 48dp tall and labeled', (tester) async {
+      final handle = tester.ensureSemantics();
+      db = openTestDatabase(seed: true);
+      final foodId = await foodCategoryId();
+      await addTx(foodId, 'Cafe', at: DateTime(2026, 7, 5));
+
+      await pumpTransactionsScreen(tester);
+
+      expect(
+        tester.getSize(find.byKey(const ValueKey('txn-all-time-chip'))).height,
+        greaterThanOrEqualTo(48),
+      );
+      expect(find.bySemanticsLabel('All time'), findsOneWidget);
+
+      handle.dispose();
+      await drainPendingTimers(tester);
+    });
   });
 }

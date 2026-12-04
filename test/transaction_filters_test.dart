@@ -22,6 +22,7 @@ void main() {
     createdAt: DateTime(2026, 7, 10, 12),
     updatedAt: DateTime(2026, 7, 10, 12),
     source: TransactionSource.manual,
+    excludeFromBudget: false,
   );
 
   group('isActive / activeGroupCount', () {
@@ -258,15 +259,42 @@ void main() {
       TransactionFilters f, {
       bool typeChip = false,
       bool searching = false,
+      String? monthLabel,
     }) => summaryScopeLabel(
       f,
       typeChip: typeChip,
       searching: searching,
+      monthLabel: monthLabel,
       now: now,
     );
 
     test('says "All time" when nothing narrows the list', () {
       expect(label(TransactionFilters.empty), 'All time');
+    });
+
+    test('names the month being shown, with the filters on top of it', () {
+      expect(
+        label(TransactionFilters.empty, monthLabel: 'November'),
+        'November',
+      );
+      expect(
+        label(
+          const TransactionFilters(type: TransactionType.income),
+          searching: true,
+          monthLabel: 'November',
+        ),
+        'November · 2 filters',
+      );
+    });
+
+    test('a date range replaces the month', () {
+      final f = TransactionFilters(
+        dateRange: DateTimeRange(
+          start: DateTime(2026, 11, 1),
+          end: DateTime(2026, 11, 28),
+        ),
+      );
+      expect(label(f, monthLabel: 'November'), 'Nov 1 - 28');
     });
 
     test('names a date range, short inside one month', () {

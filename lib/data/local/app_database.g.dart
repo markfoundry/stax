@@ -1730,6 +1730,21 @@ class $TransactionsTable extends Transactions
       'REFERENCES recurring_rules (id) ON DELETE SET NULL',
     ),
   );
+  static const VerificationMeta _excludeFromBudgetMeta = const VerificationMeta(
+    'excludeFromBudget',
+  );
+  @override
+  late final GeneratedColumn<bool> excludeFromBudget = GeneratedColumn<bool>(
+    'exclude_from_budget',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("exclude_from_budget" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1745,6 +1760,7 @@ class $TransactionsTable extends Transactions
     source,
     receiptPath,
     recurringRuleId,
+    excludeFromBudget,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1836,6 +1852,15 @@ class $TransactionsTable extends Transactions
         ),
       );
     }
+    if (data.containsKey('exclude_from_budget')) {
+      context.handle(
+        _excludeFromBudgetMeta,
+        excludeFromBudget.isAcceptableOrUnknown(
+          data['exclude_from_budget']!,
+          _excludeFromBudgetMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1901,6 +1926,10 @@ class $TransactionsTable extends Transactions
         DriftSqlType.int,
         data['${effectivePrefix}recurring_rule_id'],
       ),
+      excludeFromBudget: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}exclude_from_budget'],
+      )!,
     );
   }
 
@@ -1941,6 +1970,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
 
   /// Set when this transaction was materialized from a recurring rule.
   final int? recurringRuleId;
+
+  /// An expense the user kept out of the budget (a one-off, a reimbursed
+  /// bill). It still counts in Spent totals, Activity and Insights; only the
+  /// budget figures (Budgets, Left to spend, pace, alerts, the widget ring)
+  /// leave it out. Only ever set on expenses.
+  final bool excludeFromBudget;
   const Transaction({
     required this.id,
     required this.amountPaise,
@@ -1955,6 +1990,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     required this.source,
     this.receiptPath,
     this.recurringRuleId,
+    required this.excludeFromBudget,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1990,6 +2026,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     if (!nullToAbsent || recurringRuleId != null) {
       map['recurring_rule_id'] = Variable<int>(recurringRuleId);
     }
+    map['exclude_from_budget'] = Variable<bool>(excludeFromBudget);
     return map;
   }
 
@@ -2016,6 +2053,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       recurringRuleId: recurringRuleId == null && nullToAbsent
           ? const Value.absent()
           : Value(recurringRuleId),
+      excludeFromBudget: Value(excludeFromBudget),
     );
   }
 
@@ -2042,6 +2080,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       ),
       receiptPath: serializer.fromJson<String?>(json['receiptPath']),
       recurringRuleId: serializer.fromJson<int?>(json['recurringRuleId']),
+      excludeFromBudget: serializer.fromJson<bool>(json['excludeFromBudget']),
     );
   }
   @override
@@ -2065,6 +2104,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       ),
       'receiptPath': serializer.toJson<String?>(receiptPath),
       'recurringRuleId': serializer.toJson<int?>(recurringRuleId),
+      'excludeFromBudget': serializer.toJson<bool>(excludeFromBudget),
     };
   }
 
@@ -2082,6 +2122,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     TransactionSource? source,
     Value<String?> receiptPath = const Value.absent(),
     Value<int?> recurringRuleId = const Value.absent(),
+    bool? excludeFromBudget,
   }) => Transaction(
     id: id ?? this.id,
     amountPaise: amountPaise ?? this.amountPaise,
@@ -2098,6 +2139,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     recurringRuleId: recurringRuleId.present
         ? recurringRuleId.value
         : this.recurringRuleId,
+    excludeFromBudget: excludeFromBudget ?? this.excludeFromBudget,
   );
   Transaction copyWithCompanion(TransactionsCompanion data) {
     return Transaction(
@@ -2124,6 +2166,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       recurringRuleId: data.recurringRuleId.present
           ? data.recurringRuleId.value
           : this.recurringRuleId,
+      excludeFromBudget: data.excludeFromBudget.present
+          ? data.excludeFromBudget.value
+          : this.excludeFromBudget,
     );
   }
 
@@ -2142,7 +2187,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ..write('updatedAt: $updatedAt, ')
           ..write('source: $source, ')
           ..write('receiptPath: $receiptPath, ')
-          ..write('recurringRuleId: $recurringRuleId')
+          ..write('recurringRuleId: $recurringRuleId, ')
+          ..write('excludeFromBudget: $excludeFromBudget')
           ..write(')'))
         .toString();
   }
@@ -2162,6 +2208,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     source,
     receiptPath,
     recurringRuleId,
+    excludeFromBudget,
   );
   @override
   bool operator ==(Object other) =>
@@ -2179,7 +2226,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           other.updatedAt == this.updatedAt &&
           other.source == this.source &&
           other.receiptPath == this.receiptPath &&
-          other.recurringRuleId == this.recurringRuleId);
+          other.recurringRuleId == this.recurringRuleId &&
+          other.excludeFromBudget == this.excludeFromBudget);
 }
 
 class TransactionsCompanion extends UpdateCompanion<Transaction> {
@@ -2196,6 +2244,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
   final Value<TransactionSource> source;
   final Value<String?> receiptPath;
   final Value<int?> recurringRuleId;
+  final Value<bool> excludeFromBudget;
   const TransactionsCompanion({
     this.id = const Value.absent(),
     this.amountPaise = const Value.absent(),
@@ -2210,6 +2259,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.source = const Value.absent(),
     this.receiptPath = const Value.absent(),
     this.recurringRuleId = const Value.absent(),
+    this.excludeFromBudget = const Value.absent(),
   });
   TransactionsCompanion.insert({
     this.id = const Value.absent(),
@@ -2225,6 +2275,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.source = const Value.absent(),
     this.receiptPath = const Value.absent(),
     this.recurringRuleId = const Value.absent(),
+    this.excludeFromBudget = const Value.absent(),
   }) : amountPaise = Value(amountPaise),
        type = Value(type),
        categoryId = Value(categoryId),
@@ -2243,6 +2294,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Expression<int>? source,
     Expression<String>? receiptPath,
     Expression<int>? recurringRuleId,
+    Expression<bool>? excludeFromBudget,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -2258,6 +2310,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       if (source != null) 'source': source,
       if (receiptPath != null) 'receipt_path': receiptPath,
       if (recurringRuleId != null) 'recurring_rule_id': recurringRuleId,
+      if (excludeFromBudget != null) 'exclude_from_budget': excludeFromBudget,
     });
   }
 
@@ -2275,6 +2328,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Value<TransactionSource>? source,
     Value<String?>? receiptPath,
     Value<int?>? recurringRuleId,
+    Value<bool>? excludeFromBudget,
   }) {
     return TransactionsCompanion(
       id: id ?? this.id,
@@ -2290,6 +2344,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       source: source ?? this.source,
       receiptPath: receiptPath ?? this.receiptPath,
       recurringRuleId: recurringRuleId ?? this.recurringRuleId,
+      excludeFromBudget: excludeFromBudget ?? this.excludeFromBudget,
     );
   }
 
@@ -2339,6 +2394,9 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     if (recurringRuleId.present) {
       map['recurring_rule_id'] = Variable<int>(recurringRuleId.value);
     }
+    if (excludeFromBudget.present) {
+      map['exclude_from_budget'] = Variable<bool>(excludeFromBudget.value);
+    }
     return map;
   }
 
@@ -2357,7 +2415,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
           ..write('updatedAt: $updatedAt, ')
           ..write('source: $source, ')
           ..write('receiptPath: $receiptPath, ')
-          ..write('recurringRuleId: $recurringRuleId')
+          ..write('recurringRuleId: $recurringRuleId, ')
+          ..write('excludeFromBudget: $excludeFromBudget')
           ..write(')'))
         .toString();
   }
@@ -8173,6 +8232,7 @@ typedef $$TransactionsTableCreateCompanionBuilder =
       Value<TransactionSource> source,
       Value<String?> receiptPath,
       Value<int?> recurringRuleId,
+      Value<bool> excludeFromBudget,
     });
 typedef $$TransactionsTableUpdateCompanionBuilder =
     TransactionsCompanion Function({
@@ -8189,6 +8249,7 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<TransactionSource> source,
       Value<String?> receiptPath,
       Value<int?> recurringRuleId,
+      Value<bool> excludeFromBudget,
     });
 
 final class $$TransactionsTableReferences
@@ -8326,6 +8387,11 @@ class $$TransactionsTableFilterComposer
 
   ColumnFilters<String> get receiptPath => $composableBuilder(
     column: $table.receiptPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get excludeFromBudget => $composableBuilder(
+    column: $table.excludeFromBudget,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8483,6 +8549,11 @@ class $$TransactionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get excludeFromBudget => $composableBuilder(
+    column: $table.excludeFromBudget,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CategoriesTableOrderingComposer get categoryId {
     final $$CategoriesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -8595,6 +8666,11 @@ class $$TransactionsTableAnnotationComposer
 
   GeneratedColumn<String> get receiptPath => $composableBuilder(
     column: $table.receiptPath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get excludeFromBudget => $composableBuilder(
+    column: $table.excludeFromBudget,
     builder: (column) => column,
   );
 
@@ -8739,6 +8815,7 @@ class $$TransactionsTableTableManager
                 Value<TransactionSource> source = const Value.absent(),
                 Value<String?> receiptPath = const Value.absent(),
                 Value<int?> recurringRuleId = const Value.absent(),
+                Value<bool> excludeFromBudget = const Value.absent(),
               }) => TransactionsCompanion(
                 id: id,
                 amountPaise: amountPaise,
@@ -8753,6 +8830,7 @@ class $$TransactionsTableTableManager
                 source: source,
                 receiptPath: receiptPath,
                 recurringRuleId: recurringRuleId,
+                excludeFromBudget: excludeFromBudget,
               ),
           createCompanionCallback:
               ({
@@ -8769,6 +8847,7 @@ class $$TransactionsTableTableManager
                 Value<TransactionSource> source = const Value.absent(),
                 Value<String?> receiptPath = const Value.absent(),
                 Value<int?> recurringRuleId = const Value.absent(),
+                Value<bool> excludeFromBudget = const Value.absent(),
               }) => TransactionsCompanion.insert(
                 id: id,
                 amountPaise: amountPaise,
@@ -8783,6 +8862,7 @@ class $$TransactionsTableTableManager
                 source: source,
                 receiptPath: receiptPath,
                 recurringRuleId: recurringRuleId,
+                excludeFromBudget: excludeFromBudget,
               ),
           withReferenceMapper: (p0) => p0
               .map(

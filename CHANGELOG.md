@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Home: "Where it went" is a donut with the month's total in the middle and a legend (colour,
+  name, share, amount), largest first. Neutral and small categories gather into one "Everything
+  else" row; one that stands alone keeps its own name. The legend drops under the donut on a
+  narrow card or at large text. Replaces the stacked bar.
+- Activity: opens on the current month instead of everything. A month switcher sits on top (the
+  same month Home, Insights and Budgets share) with an All time chip beside it; the summary names
+  the month, and an empty month says so. A date range from the filter sheet replaces the month.
+- Activity: the All / Expense / Income chips are 48dp pills like the Add screen's.
+- Bottom bar: a floating frosted-glass pill, inset from the edges, with a highlight that slides
+  behind the chosen tab. The strip around it is transparent: Home, Activity, Insights and Budgets
+  scroll under the glass and still end clear of it. Labels stay on every tab and are capped at
+  1.3x text so the pill never overflows. The glass is mostly opaque (80% light, 86% dark) because
+  idle labels must keep 4.5:1 contrast over whatever blurs behind them, and it turns solid when
+  the system asks for high contrast. The chosen label is ink (not lime) in the light theme for
+  the same reason.
+- Add: the date row's chips (Today, Yesterday, calendar, time) are squarer and shorter, 12dp
+  corners and 36dp tall. The tap area is still 48dp.
+- Budgets: a "Count toward budget" switch on the Add screen for expenses, on by default. Turn it
+  off for a one-off (a trip, a reimbursed bill) and the entry leaves the budget figures: the
+  Budgets tab, Home's Left to spend, ring and pace, budget alerts and the widget ring. It still
+  counts in Spent, Activity and Insights; Home shows "outside budget" under Spent and Activity
+  marks the row. Backups keep it; CSV export does not. The database moves to v7 (one new column,
+  every existing entry keeps counting).
+
 ## 1.3.2+6 - 2026-12-03
 
 Add screen polish, a basic numpad option and a haptics pass. One small schema change (v6: a

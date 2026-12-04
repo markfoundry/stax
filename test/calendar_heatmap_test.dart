@@ -31,6 +31,43 @@ void main() {
     );
   }
 
+  testWidgets('a bottom inset from the shell does not stretch the grid', (
+    tester,
+  ) async {
+    // The shell's floating bar reports its height as MediaQuery's bottom
+    // padding; a scroll view with no padding of its own would add it.
+    Future<double> heightWith(double bottomInset) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(padding: EdgeInsets.only(bottom: bottomInset)),
+                child: SingleChildScrollView(
+                  child: CalendarHeatmap(
+                    year: 2026,
+                    month: 7,
+                    dailySpendPaise: List<int>.filled(31, 0),
+                    currency: defaultCurrency,
+                    onDayTap: (_) {},
+                    today: DateTime(2026, 7, 9),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return tester.getSize(find.byType(CalendarHeatmap)).height;
+    }
+
+    final bare = await heightWith(0);
+    expect(await heightWith(84), bare);
+  });
+
   testWidgets('a spend day announces its date and amount, not just a colour', (
     tester,
   ) async {

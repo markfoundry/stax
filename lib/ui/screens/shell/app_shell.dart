@@ -212,6 +212,9 @@ class _AppShellState extends State<AppShell>
       canPop: false,
       onPopInvokedWithResult: _handlePopInvoked,
       child: Scaffold(
+        // Tabs run under the glass pill; each one pads its own scroll end by
+        // the bottom inset this exposes (bar height incl. banners).
+        extendBody: true,
         body: FadeScaleTransition(
           animation: _tabFade,
           child: IndexedStack(

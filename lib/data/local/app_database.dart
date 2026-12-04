@@ -56,7 +56,7 @@ class AppDatabase extends _$AppDatabase {
   final bool seedOnCreate;
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -96,6 +96,10 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 6) {
         await m.addColumn(settings, settings.calculatorPad);
+      }
+      if (from < 7) {
+        // Existing entries all count toward the budget, as before.
+        await m.addColumn(transactions, transactions.excludeFromBudget);
       }
     },
     beforeOpen: (details) async {
