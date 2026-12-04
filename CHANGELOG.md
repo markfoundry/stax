@@ -18,6 +18,8 @@
   idle labels must keep 4.5:1 contrast over whatever blurs behind them, and it turns solid when
   the system asks for high contrast. The chosen label is ink (not lime) in the light theme for
   the same reason.
+- Add: the date row's chips (Today, Yesterday, calendar, time) are squarer and shorter, 12dp
+  corners and 36dp tall. The tap area is still 48dp.
 
 ## 1.3.2+6 - 2026-12-03
 

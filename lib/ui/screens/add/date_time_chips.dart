@@ -6,6 +6,11 @@ import '../../utils/formatters.dart';
 import '../../widgets/choice_pill.dart';
 import '../../widgets/pressable_scale.dart';
 
+/// The date row's chips are squarer and shorter than the app's other pills:
+/// a 12dp corner and a 36dp pill, still inside a 48dp tap area.
+const double _chipRadius = 12;
+const double _chipHeight = 36;
+
 /// When the entry happened: Today and Yesterday chips, a calendar chip (just
 /// the glyph until another date is picked, then that date), and the time of
 /// day as a small pill. Sized so all four share one line on a phone. Each only
@@ -111,6 +116,8 @@ class _DateChip extends StatelessWidget {
       selected: selected,
       semanticLabel: semanticLabel ?? label!,
       onTap: onTap,
+      radius: _chipRadius,
+      height: _chipHeight,
       padding: EdgeInsets.symmetric(horizontal: label == null ? 12 : 10),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -143,30 +150,38 @@ class _TimePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    const shape = StadiumBorder();
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(_chipRadius),
+    );
     return Semantics(
       button: true,
       label: 'Time, $label',
       onTap: onTap,
       excludeSemantics: true,
       child: PressableScale(
-        child: Material(
-          color: colors.card2,
-          shape: shape,
-          child: InkWell(
-            customBorder: shape,
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Center(
-                  widthFactor: 1,
-                  child: Text(
-                    label,
-                    style: AppType.secondary.copyWith(
-                      color: colors.ink2,
-                      fontWeight: FontWeight.w700,
+        child: TapAreaPad(
+          onTap: onTap,
+          child: Material(
+            color: colors.card2,
+            shape: shape,
+            child: InkWell(
+              customBorder: shape,
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: _chipHeight,
+                  minWidth: 48,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Center(
+                    widthFactor: 1,
+                    child: Text(
+                      label,
+                      style: AppType.secondary.copyWith(
+                        color: colors.ink2,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
