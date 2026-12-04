@@ -22,6 +22,7 @@ void main() {
     createdAt: DateTime(2026, 7, 10, 12),
     updatedAt: DateTime(2026, 7, 10, 12),
     source: TransactionSource.manual,
+    excludeFromBudget: false,
   );
 
   group('isActive / activeGroupCount', () {

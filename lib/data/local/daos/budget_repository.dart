@@ -238,8 +238,10 @@ class BudgetRepository extends DatabaseAccessor<AppDatabase>
     int? categoryId,
     _MonthRange range,
   ) {
+    // Entries the user kept out of the budget never count toward it.
     final inRange =
         transactions.type.equalsValue(TransactionType.expense) &
+        transactions.excludeFromBudget.equals(false) &
         transactions.occurredAt.isBiggerOrEqualValue(range.start) &
         transactions.occurredAt.isSmallerThanValue(range.endExclusive);
     if (categoryId == null) {

@@ -32,6 +32,7 @@ Transaction tx(
     updatedAt: on,
     source: TransactionSource.manual,
     recurringRuleId: ruleId,
+    excludeFromBudget: false,
   );
 }
 

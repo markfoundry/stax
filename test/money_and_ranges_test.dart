@@ -146,6 +146,7 @@ void main() {
       source: TransactionSource.manual,
       receiptPath: null,
       recurringRuleId: null,
+      excludeFromBudget: false,
     );
 
     final filters = TransactionFilters(

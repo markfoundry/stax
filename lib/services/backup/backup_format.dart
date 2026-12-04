@@ -539,6 +539,8 @@ Transaction _transaction(_Row r) {
     ),
     receiptPath: r.textOrNull('receiptPath'),
     recurringRuleId: r.idOrNull('recurringRuleId'),
+    // Absent in backups made before the switch existed.
+    excludeFromBudget: r.boolOr('excludeFromBudget', false),
   );
 }
 
@@ -706,6 +708,7 @@ Map<String, Object?> _transactionJson(Transaction t) => {
   'source': t.source.name,
   'receiptPath': t.receiptPath,
   'recurringRuleId': t.recurringRuleId,
+  'excludeFromBudget': t.excludeFromBudget,
 };
 
 Map<String, Object?> _tagJson(Tag t) => {

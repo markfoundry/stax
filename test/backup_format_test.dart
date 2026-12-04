@@ -261,6 +261,39 @@ void main() {
       );
     });
   });
+
+  group('excludeFromBudget', () {
+    Map<String, dynamic> file() =>
+        jsonDecode(_goodJson) as Map<String, dynamic>;
+    Map<String, dynamic> firstTransaction(Map<String, dynamic> f) =>
+        ((f['data'] as Map<String, dynamic>)['transactions'] as List).first
+            as Map<String, dynamic>;
+    Uint8List enc(Object? o) => Uint8List.fromList(utf8.encode(jsonEncode(o)));
+
+    test('a backup from before the switch restores as counted', () {
+      final tx = BackupData.parse(enc(file())).transactions.single;
+
+      expect(tx.excludeFromBudget, isFalse);
+    });
+
+    test('the flag survives a read, a write and a read again', () {
+      final f = file();
+      firstTransaction(f)['excludeFromBudget'] = true;
+
+      final once = BackupData.parse(enc(f));
+      expect(once.transactions.single.excludeFromBudget, isTrue);
+
+      final written = once.toJson(
+        appVersion: '1.3.2',
+        schemaVersion: 7,
+        exportedAt: DateTime.utc(2026, 12, 4),
+      );
+      expect(firstTransaction(written.cast())['excludeFromBudget'], isTrue);
+
+      final twice = BackupData.parse(enc(written));
+      expect(twice.transactions.single.excludeFromBudget, isTrue);
+    });
+  });
 }
 
 const _goodJson = '''

@@ -406,6 +406,7 @@ void main() {
             createdAt: DateTime(2026, 1, 1),
             updatedAt: DateTime(2026, 1, 1),
             source: TransactionSource.manual,
+            excludeFromBudget: false,
           ),
         ],
         budgets: good.budgets,

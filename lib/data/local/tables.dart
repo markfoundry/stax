@@ -80,6 +80,13 @@ class Transactions extends Table {
     #id,
     onDelete: KeyAction.setNull,
   )();
+
+  /// An expense the user kept out of the budget (a one-off, a reimbursed
+  /// bill). It still counts in Spent totals, Activity and Insights; only the
+  /// budget figures (Budgets, Left to spend, pace, alerts, the widget ring)
+  /// leave it out. Only ever set on expenses.
+  BoolColumn get excludeFromBudget =>
+      boolean().withDefault(const Constant(false))();
 }
 
 /// A spend cap for a category (or overall, when [categoryId] is null) over
