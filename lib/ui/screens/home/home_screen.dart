@@ -710,6 +710,8 @@ class _HeroCardContentState extends State<_HeroCardContent>
             border: Border(top: BorderSide(color: colors.line)),
           ),
           child: Row(
+            // Top-aligned: the Spent note must not push Income down.
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: _MiniFigure(

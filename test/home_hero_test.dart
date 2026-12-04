@@ -256,6 +256,11 @@ void main() {
         ),
         findsOneWidget,
       );
+      // The extra line under Spent must not push Income out of line.
+      expect(
+        tester.getTopLeft(find.text('Income')).dy,
+        tester.getTopLeft(find.text('Spent')).dy,
+      );
 
       await drain(tester);
     });
