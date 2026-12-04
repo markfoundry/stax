@@ -65,6 +65,9 @@ class CalendarHeatmap extends StatelessWidget {
         const SizedBox(height: 6),
         GridView.builder(
           shrinkWrap: true,
+          // A scroll view pads itself by the ambient MediaQuery inset, and the
+          // shell's floating bar now reports its height as the bottom inset.
+          padding: EdgeInsets.zero,
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 7,

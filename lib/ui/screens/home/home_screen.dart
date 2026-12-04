@@ -877,7 +877,7 @@ class _MiniFigure extends StatelessWidget {
             padding: const EdgeInsets.only(top: 2),
             child: Text(
               note!,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: AppType.caption.copyWith(color: colors.ink3),
             ),
