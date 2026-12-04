@@ -20,6 +20,12 @@
   the same reason.
 - Add: the date row's chips (Today, Yesterday, calendar, time) are squarer and shorter, 12dp
   corners and 36dp tall. The tap area is still 48dp.
+- Budgets: a "Count toward budget" switch on the Add screen for expenses, on by default. Turn it
+  off for a one-off (a trip, a reimbursed bill) and the entry leaves the budget figures: the
+  Budgets tab, Home's Left to spend, ring and pace, budget alerts and the widget ring. It still
+  counts in Spent, Activity and Insights; Home shows "outside budget" under Spent and Activity
+  marks the row. Backups keep it; CSV export does not. The database moves to v7 (one new column,
+  every existing entry keeps counting).
 
 ## 1.3.2+6 - 2026-12-03
 

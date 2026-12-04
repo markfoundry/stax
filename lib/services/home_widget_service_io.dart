@@ -119,18 +119,24 @@ class HomeWidgetService {
 
     final budgetPaise = overall?.budgetedPaise ?? 0;
     final hasBudget = budgetPaise > 0;
+    // The budget figures below leave out entries the user kept outside the
+    // budget; the "spent this month" text and the category shares stay the
+    // month's total, like the in-app Spent figure.
+    final budgetSpentPaise = overall?.spentPaise ?? spentPaise;
     // Clamped the same way the in-app ring clamps it (home_screen.dart's
     // _HeroCardContent): an over-budget month still shows a full ring/bar,
     // with the overage called out separately in the "left" text instead.
     final progress = hasBudget
-        ? (spentPaise / budgetPaise).clamp(0.0, 1.0)
+        ? (budgetSpentPaise / budgetPaise).clamp(0.0, 1.0)
         : 0.0;
     final progressPct = (progress * 100).round();
     // Text uses the true share (113% used), only the bar is clamped.
-    final usedPct = hasBudget ? (spentPaise * 100 / budgetPaise).round() : 0;
-    final isOverBudget = hasBudget && spentPaise > budgetPaise;
+    final usedPct = hasBudget
+        ? (budgetSpentPaise * 100 / budgetPaise).round()
+        : 0;
+    final isOverBudget = hasBudget && budgetSpentPaise > budgetPaise;
     // Unsigned: the words "left" / "over" carry the sign.
-    final remainingPaise = (budgetPaise - spentPaise).abs();
+    final remainingPaise = (budgetPaise - budgetSpentPaise).abs();
 
     try {
       await Future.wait([

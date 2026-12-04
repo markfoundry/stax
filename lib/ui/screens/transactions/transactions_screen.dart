@@ -753,6 +753,8 @@ class _TxnRow extends StatelessWidget {
     final subtitleParts = [
       if (category != null) category!.name,
       if (account != null) account!.name,
+      // So a budget that looks short of an expense has an answer in the list.
+      if (transaction.excludeFromBudget) 'Outside budget',
     ];
 
     return Material(

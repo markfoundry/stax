@@ -265,14 +265,22 @@ class _HeroCard extends ConsumerWidget {
               height: 300,
               child: Center(child: CircularProgressIndicator()),
             )
-          : _Held<(int, int)>(
+          : _Held<(int, int, int)>(
               signal: settle,
-              value: (spentAsync.value ?? 0, incomeAsync.value ?? 0),
+              value: (
+                spentAsync.value ?? 0,
+                incomeAsync.value ?? 0,
+                _budgetSpent(
+                  budgetsAsync.value ?? const <BudgetVsSpent>[],
+                  spentAsync.value ?? 0,
+                ),
+              ),
               builder: (v) => _HeroCardContent(
                 month: month,
                 isPast: isPast,
                 spent: v.$1,
                 income: v.$2,
+                budgetSpent: v.$3,
                 budgets: budgetsAsync.value ?? const <BudgetVsSpent>[],
                 currency: currency,
                 onSetBudget: onSetBudget,
@@ -317,6 +325,12 @@ class _HeldState<T> extends State<_Held<T>> {
   }
 }
 
+/// What counts against the overall budget: the budget's own spend, which
+/// leaves out entries kept outside the budget. With no overall budget there is
+/// nothing to leave them out of, so it is the month's total [spent].
+int _budgetSpent(List<BudgetVsSpent> budgets, int spent) =>
+    budgets.where((b) => b.categoryId == null).firstOrNull?.spentPaise ?? spent;
+
 int _overallBudget(List<BudgetVsSpent> budgets) =>
     budgets.where((b) => b.categoryId == null).firstOrNull?.budgetedPaise ?? 0;
 
@@ -326,7 +340,13 @@ int _overallBudget(List<BudgetVsSpent> budgets) =>
 class _HeroCardContent extends StatefulWidget {
   final MonthKey month;
   final bool isPast;
+
+  /// Everything spent in the month: the Spent figure.
   final int spent;
+
+  /// The part of [spent] that counts against the overall budget: the ring,
+  /// the pace and what is left.
+  final int budgetSpent;
   final int income;
   final List<BudgetVsSpent> budgets;
   final Currency currency;
@@ -337,6 +357,7 @@ class _HeroCardContent extends StatefulWidget {
     required this.month,
     required this.isPast,
     required this.spent,
+    required this.budgetSpent,
     required this.income,
     required this.budgets,
     required this.currency,
@@ -361,6 +382,7 @@ class _HeroCardContentState extends State<_HeroCardContent>
 
   /// Settle start values; null = entrance (ring only, figure final).
   int? _fromSpent;
+  int? _fromBudgetSpent;
   int _fromIncome = 0;
   bool _crossed = false;
 
@@ -395,13 +417,14 @@ class _HeroCardContentState extends State<_HeroCardContent>
     if (plays == _plays) return;
     _plays = plays;
     _fromSpent = old.spent;
+    _fromBudgetSpent = old.budgetSpent;
     _fromIncome = old.income;
     final budget = _overallBudget(widget.budgets);
     bool past(int spent, double f) => budget > 0 && spent >= budget * f;
     _crossed = [
       0.8,
       1.0,
-    ].any((f) => !past(old.spent, f) && past(widget.spent, f));
+    ].any((f) => !past(old.budgetSpent, f) && past(widget.budgetSpent, f));
     if (Motion.reduce(context)) {
       _c.value = 1;
       _onStatus(AnimationStatus.completed);
@@ -427,18 +450,22 @@ class _HeroCardContentState extends State<_HeroCardContent>
         builder: (context, _) {
           final t = _c.value;
           final from = _fromSpent;
+          final fromBudget = _fromBudgetSpent;
           int roll(int a, int b) =>
               (a + (b - a) * _rollInterval.transform(t)).round();
-          final ringFrom = from == null ? 0.0 : _used(from);
+          final ringFrom = fromBudget == null ? 0.0 : _used(fromBudget);
           return _buildHero(
             context,
             shownSpent: from == null ? widget.spent : roll(from, widget.spent),
+            shownBudgetSpent: fromBudget == null
+                ? widget.budgetSpent
+                : roll(fromBudget, widget.budgetSpent),
             shownIncome: from == null
                 ? widget.income
                 : roll(_fromIncome, widget.income),
             ring:
                 ringFrom +
-                (_used(widget.spent) - ringFrom) *
+                (_used(widget.budgetSpent) - ringFrom) *
                     Motion.sweepCurve.transform(t),
           );
         },
@@ -449,6 +476,7 @@ class _HeroCardContentState extends State<_HeroCardContent>
   Widget _buildHero(
     BuildContext context, {
     required int shownSpent,
+    required int shownBudgetSpent,
     required int shownIncome,
     required double ring,
   }) {
@@ -462,14 +490,14 @@ class _HeroCardContentState extends State<_HeroCardContent>
     final budget = _overallBudget(widget.budgets);
     final pace = budget > 0
         ? computePace(
-            spent: spent,
+            spent: widget.budgetSpent,
             budget: budget,
             year: month.year,
             month: month.month,
             now: appNow(),
           )
         : null;
-    final shownLeft = budget - shownSpent;
+    final shownLeft = budget - shownBudgetSpent;
 
     final String label;
     final String figure;
@@ -477,7 +505,10 @@ class _HeroCardContentState extends State<_HeroCardContent>
     final _HeroNote? line;
     final String semantics;
     if (widget.isPast) {
-      final summary = PastMonthSummary(spent: spent, budget: budget);
+      final summary = PastMonthSummary(
+        spent: widget.budgetSpent,
+        budget: budget,
+      );
       final monthName = monthFullName(month.month);
       label = 'Spent in $monthName';
       figure = money(shownSpent);
@@ -686,6 +717,11 @@ class _HeroCardContentState extends State<_HeroCardContent>
                   value: money(shownSpent),
                   icon: Icons.arrow_outward_rounded,
                   color: colors.ink,
+                  // The part kept out of the budget, so Spent still adds up
+                  // against what the ring and "left" show.
+                  note: budget > 0 && spent > widget.budgetSpent
+                      ? '${money(spent - widget.budgetSpent)} outside budget'
+                      : null,
                 ),
               ),
               const SizedBox(width: 12),
@@ -795,11 +831,15 @@ class _MiniFigure extends StatelessWidget {
   final IconData icon;
   final Color color;
 
+  /// A small line under the value, if there is something to add.
+  final String? note;
+
   const _MiniFigure({
     required this.label,
     required this.value,
     required this.icon,
     required this.color,
+    this.note,
   });
 
   @override
@@ -830,6 +870,16 @@ class _MiniFigure extends StatelessWidget {
             style: tabularFigures(AppType.headline.copyWith(color: color)),
           ),
         ),
+        if (note != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              note!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.caption.copyWith(color: colors.ink3),
+            ),
+          ),
       ],
     );
   }

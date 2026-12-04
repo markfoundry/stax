@@ -126,6 +126,42 @@ void main() {
     await drainPendingTimers(tester);
   });
 
+  testWidgets('an entry kept outside the budget says so in its row', (
+    tester,
+  ) async {
+    db = openTestDatabase(seed: true);
+    final food = await foodCategoryId();
+    final inside = await addTx(food, 'Cafe');
+    final outside = await db.transactionRepository.create(
+      TransactionsCompanion.insert(
+        amountPaise: 500000,
+        type: TransactionType.expense,
+        categoryId: food,
+        payee: const Value('Flight'),
+        occurredAt: DateTime(2026, 7, 6),
+        excludeFromBudget: const Value(true),
+      ),
+    );
+
+    await pumpTransactionsScreen(tester);
+    await settle(tester);
+
+    Finder subtitleOf(int id) => find.descendant(
+      of: find.byKey(ValueKey('txn-row-$id')),
+      matching: find.textContaining('Food & Dining'),
+    );
+    expect(
+      tester.widget<Text>(subtitleOf(outside)).data,
+      contains('Outside budget'),
+    );
+    expect(
+      tester.widget<Text>(subtitleOf(inside)).data,
+      isNot(contains('Outside budget')),
+    );
+
+    await drainPendingTimers(tester);
+  });
+
   testWidgets('tapping a transaction row opens it in the edit screen', (
     tester,
   ) async {
