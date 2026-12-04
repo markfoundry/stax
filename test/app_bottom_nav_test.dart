@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stax/ui/theme/app_theme.dart';
@@ -19,6 +21,7 @@ Future<void> pumpNav(
   double width = 360,
   double textScale = 1,
   bool reduceMotion = false,
+  bool highContrast = false,
   ValueChanged<AppTab>? onTab,
   VoidCallback? onAdd,
 }) async {
@@ -32,6 +35,7 @@ Future<void> pumpNav(
         data: MediaQuery.of(context).copyWith(
           textScaler: TextScaler.linear(textScale),
           disableAnimations: reduceMotion,
+          highContrast: highContrast,
         ),
         child: child!,
       ),
@@ -62,6 +66,12 @@ Color? _labelColor(WidgetTester tester, AppTab tab) => tester
     .style
     .color;
 
+double _contrast(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+}
+
 void main() {
   group('floating pill', () {
     testWidgets('floats 16dp in from each side and 12dp above the bottom', (
@@ -74,7 +84,9 @@ void main() {
       expect(pill.right, 344);
       expect(pill.height, 64);
       expect(pill.bottom, 800 - 12);
-      // 8 above + 64 pill + 12 below: screens end 84dp up, not 60dp.
+      // 8 above + 64 pill + 12 below. The strip is transparent (the shell
+      // extends the body under it), so this is the inset tabs pad their
+      // scroll ends by.
       expect(tester.getSize(find.byType(AppBottomNav)).height, 84);
     });
 
@@ -172,5 +184,81 @@ void main() {
       expect(_labelColor(tester, AppTab.home), StaxColors.light.ink);
       expect(_labelColor(tester, AppTab.transactions), StaxColors.light.ink3);
     });
+  });
+  group('frosted glass', () {
+    BackdropFilter filterOf(WidgetTester tester) =>
+        tester.widget<BackdropFilter>(
+          find.ancestor(
+            of: find.byKey(const ValueKey('nav-pill')),
+            matching: find.byType(BackdropFilter),
+          ),
+        );
+
+    testWidgets('blurs what scrolls behind it, clipped to the pill', (
+      tester,
+    ) async {
+      await pumpNav(tester);
+
+      expect(filterOf(tester).enabled, isTrue);
+      // The blur is only ever applied inside the pill's own outline: the
+      // clip around the filter is exactly the pill.
+      final clip = find
+          .ancestor(
+            of: find.byType(BackdropFilter),
+            matching: find.byType(ClipPath),
+          )
+          .first;
+      expect(
+        tester.getRect(clip),
+        tester.getRect(find.byKey(const ValueKey('nav-pill'))),
+      );
+    });
+
+    testWidgets('high contrast turns the glass solid', (tester) async {
+      await pumpNav(tester, highContrast: true);
+
+      expect(filterOf(tester).enabled, isFalse);
+      final fill = tester.widget<Material>(
+        find.byKey(const ValueKey('nav-pill')),
+      );
+      expect(fill.color!.a, 1);
+    });
+
+    // The fill is translucent, so idle labels sit on whatever blurs behind
+    // them. Assume the worst realistic backdrop: a theme accent covering half
+    // the pill's footprint after the blur (no real screen is one flat colour).
+    for (final entry in {
+      'dark': (AppTheme.dark, StaxColors.dark),
+      'light': (AppTheme.light, StaxColors.light),
+    }.entries) {
+      testWidgets('${entry.key}: idle labels keep 4.5:1 over blurred accents', (
+        tester,
+      ) async {
+        final (theme, colors) = entry.value;
+        await pumpNav(tester, theme: theme);
+        final fill = tester
+            .widget<Material>(find.byKey(const ValueKey('nav-pill')))
+            .color!;
+
+        for (final accent in [
+          colors.brand,
+          colors.data,
+          colors.good,
+          colors.warn,
+          colors.crit,
+          colors.ink,
+        ]) {
+          final backdrop = Color.alphaBlend(
+            accent.withValues(alpha: 0.5),
+            colors.bg,
+          );
+          expect(
+            _contrast(colors.ink3, Color.alphaBlend(fill, backdrop)),
+            greaterThanOrEqualTo(4.5),
+            reason: '${entry.key} over $accent',
+          );
+        }
+      });
+    }
   });
 }

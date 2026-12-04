@@ -360,7 +360,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 }
 
                 return ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  // The bottom inset is the nav bar: rows scroll under it.
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    4,
+                    16,
+                    16 + MediaQuery.paddingOf(context).bottom,
+                  ),
                   children: [
                     _SummaryStrip(
                       scope: scopeLabel,

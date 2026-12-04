@@ -59,7 +59,13 @@ class HomeScreen extends ConsumerWidget {
       body: SafeArea(
         bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+          // The bottom inset is the nav bar: content scrolls under its glass.
+          padding: EdgeInsets.fromLTRB(
+            16,
+            6,
+            16,
+            16 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             const _Header(),
             const MonthSwitcher(padding: EdgeInsets.only(bottom: 4)),

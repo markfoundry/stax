@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
@@ -7,15 +9,17 @@ import 'pressable_scale.dart';
 
 enum AppTab { home, transactions, stats, budget }
 
-/// Floating pill bottom bar with 5 equal slots: Home, Activity, a lime
-/// circular "Add", Insights, Budgets. A tinted highlight slides behind the
-/// chosen tab on [Motion.springNav].
+/// Floating frosted-glass pill bottom bar with 5 equal slots: Home, Activity,
+/// a lime circular "Add", Insights, Budgets. A tinted highlight slides behind
+/// the chosen tab on [Motion.springNav].
 ///
 /// Add stays inline with the other four, not a raised FAB: it is an action,
 /// so it is never highlighted and has no slot of its own in [_slotOf].
 ///
-/// The pill sits in the Scaffold's bottom slot, so screens end above it and
-/// need no extra bottom padding. Labels are clamped to 1.3x text scale so the
+/// The strip around the pill is transparent: the shell sets `extendBody`, so
+/// tab content scrolls under the glass. Each tab therefore pads the end of its
+/// scroll view by `MediaQuery.paddingOf(context).bottom`, which the Scaffold
+/// sets to the height of this bar. Labels are clamped to 1.3x text scale so the
 /// fixed-height pill never overflows.
 class AppBottomNav extends StatefulWidget {
   final AppTab currentTab;
@@ -38,6 +42,7 @@ class _AppBottomNavState extends State<AppBottomNav>
   static const _slots = 5;
   static const _pillHeight = 64.0;
   static const _pillInset = 6.0;
+  static const _blur = 22.0;
 
   /// Position of the highlight in slot units (0 to 4). Unbounded so the
   /// spring may overshoot a hair.
@@ -78,108 +83,128 @@ class _AppBottomNavState extends State<AppBottomNav>
   Widget build(BuildContext context) {
     final colors = context.colors;
     final light = Theme.of(context).brightness == Brightness.light;
+    // Glass turns solid when the system asks for more contrast.
+    final glass = !MediaQuery.highContrastOf(context);
     final shape = StadiumBorder(side: BorderSide(color: colors.line));
     return SafeArea(
       top: false,
       child: Padding(
-        // The top gap keeps a list that ends above the pill from touching it.
+        // Content scrolls under all of this; the gaps just float the pill.
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        child: DecoratedBox(
-          // Light only: in dark the card is barely above the page, so the
-          // border carries the edge and a shadow would just muddy it.
-          decoration: ShapeDecoration(
-            shape: shape,
-            shadows: light
-                ? [
-                    BoxShadow(
-                      color: colors.ink.withValues(alpha: 0.06),
-                      offset: const Offset(0, 2),
-                      blurRadius: 4,
+        child: CustomPaint(
+          // Light only: in dark the rim carries the edge. Outside the pill
+          // only, or it would show through the glass.
+          painter: light ? _OutsideShadowPainter(colors.ink) : null,
+          foregroundPainter: glass ? _RimPainter(colors.line, light) : null,
+          child: ClipPath(
+            clipper: const ShapeBorderClipper(shape: StadiumBorder()),
+            child: BackdropFilter(
+              enabled: glass,
+              filter: ImageFilter.blur(sigmaX: _blur, sigmaY: _blur),
+              child: Material(
+                key: const ValueKey('nav-pill'),
+                // The fill is set by contrast, not taste: idle labels (ink3)
+                // must hold 4.5:1 over blurred coloured content, which needs
+                // 0.80 in light and 0.86 in dark. Dark is mostly solid.
+                color: colors.card.withValues(
+                  alpha: !glass
+                      ? 1
+                      : light
+                      ? 0.80
+                      : 0.86,
+                ),
+                shape: glass ? const StadiumBorder() : shape,
+                clipBehavior: Clip.antiAlias,
+                child: DecoratedBox(
+                  // A faint sheen from the top edge: the "liquid" lift.
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.white.withValues(alpha: light ? 0.55 : 0.08),
+                        Colors.white.withValues(alpha: 0),
+                      ],
+                      stops: const [0, 0.6],
                     ),
-                    BoxShadow(
-                      color: colors.ink.withValues(alpha: 0.12),
-                      offset: const Offset(0, 10),
-                      blurRadius: 28,
-                      spreadRadius: -6,
-                    ),
-                  ]
-                : null,
-          ),
-          child: Material(
-            key: const ValueKey('nav-pill'),
-            color: colors.card,
-            shape: shape,
-            clipBehavior: Clip.antiAlias,
-            child: SizedBox(
-              height: _pillHeight,
-              child: Padding(
-                padding: const EdgeInsets.all(_pillInset),
-                child: MediaQuery.withClampedTextScaling(
-                  maxScaleFactor: 1.3,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: AnimatedBuilder(
-                          animation: _slot,
-                          builder: (context, _) => Align(
-                            alignment: Alignment(
-                              -1 + 2 * _slot.value / (_slots - 1),
-                              0,
-                            ),
-                            child: FractionallySizedBox(
-                              key: const ValueKey('nav-pill-highlight'),
-                              widthFactor: 1 / _slots,
-                              heightFactor: 1,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 2,
-                                ),
-                                child: DecoratedBox(
-                                  decoration: ShapeDecoration(
-                                    color: colors.brandSoft,
-                                    shape: const StadiumBorder(),
+                  ),
+                  child: SizedBox(
+                    height: _pillHeight,
+                    child: Padding(
+                      padding: const EdgeInsets.all(_pillInset),
+                      child: MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 1.3,
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: AnimatedBuilder(
+                                animation: _slot,
+                                builder: (context, _) => Align(
+                                  alignment: Alignment(
+                                    -1 + 2 * _slot.value / (_slots - 1),
+                                    0,
+                                  ),
+                                  child: FractionallySizedBox(
+                                    key: const ValueKey('nav-pill-highlight'),
+                                    widthFactor: 1 / _slots,
+                                    heightFactor: 1,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 2,
+                                      ),
+                                      child: DecoratedBox(
+                                        decoration: ShapeDecoration(
+                                          color: colors.brandSoft,
+                                          shape: const StadiumBorder(),
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
+                            Row(
+                              children: [
+                                _NavItem(
+                                  key: const ValueKey('nav-item-home'),
+                                  icon: Icons.home_rounded,
+                                  label: 'Home',
+                                  selected: widget.currentTab == AppTab.home,
+                                  onTap: () =>
+                                      widget.onTabSelected(AppTab.home),
+                                ),
+                                _NavItem(
+                                  key: const ValueKey('nav-item-transactions'),
+                                  icon: Icons.receipt_long_rounded,
+                                  label: 'Activity',
+                                  selected:
+                                      widget.currentTab == AppTab.transactions,
+                                  onTap: () =>
+                                      widget.onTabSelected(AppTab.transactions),
+                                ),
+                                _AddNavItem(onTap: widget.onAddTap),
+                                _NavItem(
+                                  key: const ValueKey('nav-item-stats'),
+                                  icon: Icons.bar_chart_rounded,
+                                  label: 'Insights',
+                                  selected: widget.currentTab == AppTab.stats,
+                                  onTap: () =>
+                                      widget.onTabSelected(AppTab.stats),
+                                ),
+                                _NavItem(
+                                  key: const ValueKey('nav-item-budget'),
+                                  icon: Icons.pie_chart_outline_rounded,
+                                  label: 'Budgets',
+                                  selected: widget.currentTab == AppTab.budget,
+                                  onTap: () =>
+                                      widget.onTabSelected(AppTab.budget),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                      Row(
-                        children: [
-                          _NavItem(
-                            key: const ValueKey('nav-item-home'),
-                            icon: Icons.home_rounded,
-                            label: 'Home',
-                            selected: widget.currentTab == AppTab.home,
-                            onTap: () => widget.onTabSelected(AppTab.home),
-                          ),
-                          _NavItem(
-                            key: const ValueKey('nav-item-transactions'),
-                            icon: Icons.receipt_long_rounded,
-                            label: 'Activity',
-                            selected: widget.currentTab == AppTab.transactions,
-                            onTap: () =>
-                                widget.onTabSelected(AppTab.transactions),
-                          ),
-                          _AddNavItem(onTap: widget.onAddTap),
-                          _NavItem(
-                            key: const ValueKey('nav-item-stats'),
-                            icon: Icons.bar_chart_rounded,
-                            label: 'Insights',
-                            selected: widget.currentTab == AppTab.stats,
-                            onTap: () => widget.onTabSelected(AppTab.stats),
-                          ),
-                          _NavItem(
-                            key: const ValueKey('nav-item-budget'),
-                            icon: Icons.pie_chart_outline_rounded,
-                            label: 'Budgets',
-                            selected: widget.currentTab == AppTab.budget,
-                            onTap: () => widget.onTabSelected(AppTab.budget),
-                          ),
-                        ],
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -189,6 +214,73 @@ class _AppBottomNavState extends State<AppBottomNav>
       ),
     );
   }
+}
+
+/// Paints the pill's drop shadow with the pill's own footprint cut out, so
+/// nothing shows through the translucent glass.
+class _OutsideShadowPainter extends CustomPainter {
+  const _OutsideShadowPainter(this.ink);
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pill = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(size.height / 2),
+    );
+    canvas.save();
+    canvas.clipPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(Rect.fromLTWH(-80, -80, size.width + 160, size.height + 200))
+        ..addRRect(pill),
+    );
+    void shadow(double alpha, double dy, double blur, double spread) {
+      canvas.drawRRect(
+        pill.shift(Offset(0, dy)).inflate(spread),
+        Paint()
+          ..color = ink.withValues(alpha: alpha)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, blur / 2),
+      );
+    }
+
+    shadow(0.06, 2, 4, 0);
+    shadow(0.12, 10, 28, -6);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_OutsideShadowPainter old) => old.ink != ink;
+}
+
+/// A 1px rim, lit from the top: bright where the glass catches the light,
+/// fading to the plain border colour at the bottom.
+class _RimPainter extends CustomPainter {
+  const _RimPainter(this.line, this.light);
+  final Color line;
+  final bool light;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        rect.deflate(0.5),
+        Radius.circular(size.height / 2),
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color.lerp(line, Colors.white, light ? 0.5 : 0.35)!, line],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RimPainter old) => old.line != line || old.light != light;
 }
 
 class _NavItem extends StatelessWidget {
