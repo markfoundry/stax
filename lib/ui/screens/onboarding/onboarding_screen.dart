@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../state/capture_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/currency.dart';
@@ -392,25 +393,24 @@ class _DoneStep extends StatelessWidget {
   }
 }
 
-class _PrivacyChips extends StatelessWidget {
+class _PrivacyChips extends ConsumerWidget {
   const _PrivacyChips();
 
-  static const _labels = [
-    'SMS only if you opt in',
-    'No account',
-    'No ads',
-    'Nothing uploaded',
-  ];
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final labels = [
+      if (ref.watch(smsCaptureFeatureProvider)) 'SMS only if you opt in',
+      'No account',
+      'No ads',
+      'Nothing uploaded',
+    ];
     return Wrap(
       spacing: 7,
       runSpacing: 7,
       alignment: WrapAlignment.center,
       children: [
-        for (final label in _labels)
+        for (final label in labels)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
             decoration: BoxDecoration(

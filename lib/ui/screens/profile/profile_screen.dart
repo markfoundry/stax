@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../state/capture_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/formatters.dart';
@@ -63,7 +64,7 @@ class ProfileScreen extends ConsumerWidget {
             const SizedBox(height: 18),
             Center(
               child: Text(
-                'On-device only · SMS opt-in · no account · no ads',
+                ref.watch(privacyTaglineProvider),
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,

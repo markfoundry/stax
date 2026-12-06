@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../services/backup/backup_format.dart';
 import '../../../services/backup/backup_restore_service.dart';
 import '../../../state/backup_providers.dart';
+import '../../../state/capture_providers.dart';
 import '../../../state/database_providers.dart';
+import '../../../utils/sms_capture_switch.dart';
 import '../../utils/formatters.dart';
 import '../../widgets/confirm_dialog.dart';
 
@@ -55,7 +57,10 @@ Future<void> runRestoreFromBackup(BuildContext context, WidgetRef ref) async {
   final confirmed = await showConfirmDialog(
     context,
     title: 'Replace everything on this phone with this backup?',
-    message: backupSummary(backup),
+    message: backupSummary(
+      backup,
+      mentionsReviewQueue: ref.read(smsCaptureFeatureProvider),
+    ),
     confirmLabel: 'Replace everything',
   );
   if (!confirmed || !context.mounted) return;
@@ -99,7 +104,10 @@ String _n(int count, String one, [String? many]) =>
 String _day(DateTime d) => '${d.day} ${monthShortName(d.month)} ${d.year}';
 
 /// What the confirm dialog tells the user the backup holds.
-String backupSummary(BackupData b) {
+///
+/// [mentionsReviewQueue] adds the To review line; only builds with SMS
+/// capture have that queue.
+String backupSummary(BackupData b, {bool mentionsReviewQueue = kSmsCapture}) {
   final lines = <String>[
     if (b.exportedAt != null) 'Saved ${_day(b.exportedAt!.toLocal())}',
     _n(b.transactions.length, 'transaction'),
@@ -126,6 +134,8 @@ String backupSummary(BackupData b) {
       'Your current data is saved to a safety copy on this phone first.',
     );
   }
-  lines.add('Anything waiting in To review is cleared.');
+  if (mentionsReviewQueue) {
+    lines.add('Anything waiting in To review is cleared.');
+  }
   return lines.join('\n');
 }

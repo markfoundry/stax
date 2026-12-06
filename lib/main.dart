@@ -202,9 +202,22 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
         changes: widgetChangeSignals(ref.read(databaseProvider)),
       );
     }
-    // Cold start: native flag mirrors the saved opt-in, then drain.
-    final captures = ref.read(captureSyncProvider);
-    unawaited(captures.reassertEnabled().then((_) => captures.sync()));
+    if (ref.read(smsCaptureFeatureProvider)) {
+      // Cold start: native flag mirrors the saved opt-in, then drain.
+      final captures = ref.read(captureSyncProvider);
+      unawaited(captures.reassertEnabled().then((_) => captures.sync()));
+    } else {
+      // No SMS capture in this build: rows from an earlier build stay, but
+      // any raw SMS text they held is cleared.
+      unawaited(
+        ref
+            .read(captureServiceProvider)
+            .purgeRawText()
+            .catchError(
+              (Object e) => debugPrint('StaxApp.initState: purge failed ($e)'),
+            ),
+      );
+    }
   }
 
   @override
@@ -219,7 +232,9 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _onClockMoved();
-      unawaited(ref.read(captureSyncProvider).sync());
+      if (ref.read(smsCaptureFeatureProvider)) {
+        unawaited(ref.read(captureSyncProvider).sync());
+      }
       // Re-arm: the pending timer was computed against the old "now", and
       // if the device slept through its deadline it may never have fired.
       _scheduleMidnightTick();

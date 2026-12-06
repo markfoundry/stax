@@ -25,6 +25,9 @@ class PendingReviewCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Off in builds without SMS capture: rows from an earlier build stay in
+    // the database, only the way in is hidden.
+    if (!ref.watch(smsCaptureFeatureProvider)) return const SizedBox.shrink();
     final count = ref.watch(pendingCountProvider).value ?? 0;
     final auto = ref.watch(recentAutoAddedProvider).value?.length ?? 0;
     if (count == 0 && auto == 0) return const SizedBox.shrink();

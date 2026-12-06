@@ -11,6 +11,7 @@ import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/services/backup/snapshot_store.dart';
 import 'package:stax/state/backup_providers.dart';
+import 'package:stax/state/capture_providers.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/ui/screens/settings/settings_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
@@ -64,6 +65,7 @@ void main() {
     WidgetTester tester, {
     required Uint8List? file,
     SnapshotStore? snapshots,
+    bool smsCapture = false,
   }) async {
     tester.view.physicalSize = const Size(800, 1400);
     tester.view.devicePixelRatio = 1.0;
@@ -78,6 +80,7 @@ void main() {
           snapshotStoreProvider.overrideWithValue(
             () async => snapshots ?? store,
           ),
+          smsCaptureFeatureProvider.overrideWithValue(smsCapture),
         ],
         child: MaterialApp(theme: AppTheme.dark, home: const SettingsScreen()),
       ),
@@ -127,7 +130,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('settings-backup-restore')));
     await settle(tester);
 
-    expect(find.textContaining('SMS text is never included'), findsOneWidget);
+    // No SMS capture in this build, so no SMS wording.
+    expect(find.textContaining('SMS'), findsNothing);
     expect(find.text('Back up now'), findsOneWidget);
     expect(
       find.text('Replaces everything on this phone with a backup file'),

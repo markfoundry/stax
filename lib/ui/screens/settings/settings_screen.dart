@@ -166,24 +166,27 @@ class SettingsScreen extends ConsumerWidget {
             _SettingsGroup(
               header: 'Reminders & alerts',
               children: [
-                _SettingsTile(
-                  key: const ValueKey('settings-auto-capture'),
-                  icon: Icons.sms_outlined,
-                  label: 'Auto-capture',
-                  value: !(settings?.smsCaptureEnabled ?? false)
-                      ? 'Off'
-                      : ref.watch(smsPermissionProvider).value == false
-                      ? 'Needs permission'
-                      : 'On',
-                  onTap: () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const AutoCaptureScreen(),
-                      ),
-                    );
-                    if (context.mounted) ref.invalidate(smsPermissionProvider);
-                  },
-                ),
+                if (ref.watch(smsCaptureFeatureProvider))
+                  _SettingsTile(
+                    key: const ValueKey('settings-auto-capture'),
+                    icon: Icons.sms_outlined,
+                    label: 'Auto-capture',
+                    value: !(settings?.smsCaptureEnabled ?? false)
+                        ? 'Off'
+                        : ref.watch(smsPermissionProvider).value == false
+                        ? 'Needs permission'
+                        : 'On',
+                    onTap: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const AutoCaptureScreen(),
+                        ),
+                      );
+                      if (context.mounted) {
+                        ref.invalidate(smsPermissionProvider);
+                      }
+                    },
+                  ),
                 if (ref.watch(notificationsSupportedProvider)) ...[
                   _SettingsSwitchTile(
                     key: const ValueKey('settings-budget-alerts-switch'),
@@ -253,14 +256,16 @@ Future<void> _eraseAllData(BuildContext context, WidgetRef ref) async {
       .read(settingsRepositoryProvider)
       .updateSettings(const SettingsCompanion(smsCaptureEnabled: Value(false)));
   // Native side also re-asserts from the flag on next start.
-  unawaited(
-    ref
-        .read(smsCaptureChannelProvider)
-        .setEnabled(false)
-        .catchError(
-          (Object e) => debugPrint('_eraseAllData: setEnabled failed ($e)'),
-        ),
-  );
+  if (ref.read(smsCaptureFeatureProvider)) {
+    unawaited(
+      ref
+          .read(smsCaptureChannelProvider)
+          .setEnabled(false)
+          .catchError(
+            (Object e) => debugPrint('_eraseAllData: setEnabled failed ($e)'),
+          ),
+    );
+  }
   if (context.mounted) {
     _toast(context, 'All data erased');
   }
@@ -629,11 +634,11 @@ Future<void> _openCreatorProfile() => launchUrl(
   mode: LaunchMode.externalApplication,
 );
 
-class _PrivacyFooter extends StatelessWidget {
+class _PrivacyFooter extends ConsumerWidget {
   const _PrivacyFooter();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final mutedStyle = TextStyle(
       fontSize: 11.5,
@@ -647,10 +652,7 @@ class _PrivacyFooter extends StatelessWidget {
           children: [
             Icon(Icons.lock_outline, size: 13, color: colors.ink3),
             const SizedBox(width: 6),
-            Text(
-              'On-device only · SMS opt-in · no account · no ads',
-              style: mutedStyle,
-            ),
+            Text(ref.watch(privacyTaglineProvider), style: mutedStyle),
           ],
         ),
         const SizedBox(height: 6),
@@ -710,6 +712,7 @@ void _exportMonthlyReport(BuildContext context) {
 }
 
 void _showBackupSheet(BuildContext context, WidgetRef ref) {
+  final smsCapture = ref.read(smsCaptureFeatureProvider);
   showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -758,8 +761,8 @@ void _showBackupSheet(BuildContext context, WidgetRef ref) {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'A backup holds your transactions, budgets, goals, '
-                  'categories, tags, recurring rules and settings. SMS text '
-                  'is never included.',
+                  'categories, tags, recurring rules and settings.'
+                  '${smsCapture ? ' SMS text is never included.' : ''}',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,

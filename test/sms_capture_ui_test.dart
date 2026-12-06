@@ -142,6 +142,9 @@ void main() {
         overrides: [
           databaseProvider.overrideWithValue(db),
           smsCaptureChannelProvider.overrideWithValue(channel),
+          // These tests cover the SMS screens, so the switch is on here.
+          // The off side is test/sms_capture_switch_test.dart.
+          smsCaptureFeatureProvider.overrideWithValue(true),
         ],
         child: MaterialApp(
           theme: AppTheme.dark,

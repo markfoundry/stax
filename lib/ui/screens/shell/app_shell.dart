@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stax/services/web_utils.dart';
 
 import '../../../data/local/enums.dart';
+import '../../../state/capture_providers.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/settle_signal.dart';
 import '../../../state/widget_launch.dart';
@@ -77,7 +78,11 @@ class _AppShellState extends State<AppShell>
     if (uri.scheme != 'stax') return;
     if (uri.host == 'pending') {
       // The capture notification (stax://pending) opens the review inbox.
-      _afterNextFrame(() => openPendingScreen(context));
+      // Builds without SMS capture have no inbox and ignore the link.
+      final container = ProviderScope.containerOf(context, listen: false);
+      if (container.read(smsCaptureFeatureProvider)) {
+        _afterNextFrame(() => openPendingScreen(context));
+      }
       return;
     }
     final request = WidgetAddRequest.fromUri(uri);

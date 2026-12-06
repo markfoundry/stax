@@ -4,7 +4,20 @@ import '../data/local/app_database.dart';
 import '../services/capture/capture_service.dart';
 import '../services/capture/capture_sync.dart';
 import '../services/capture_native/sms_capture_channel.dart';
+import '../utils/sms_capture_switch.dart';
 import 'database_providers.dart';
+
+/// Whether SMS capture is part of this build. Defaults to [kSmsCapture];
+/// tests override it to cover both sides of the switch.
+final smsCaptureFeatureProvider = Provider<bool>((ref) => kSmsCapture);
+
+/// The privacy line under Profile and Settings, and the SMS-free wording
+/// while the switch is off.
+final privacyTaglineProvider = Provider<String>(
+  (ref) => ref.watch(smsCaptureFeatureProvider)
+      ? 'On-device only · SMS opt-in · no account · no ads'
+      : 'On-device only · no account · no ads',
+);
 
 /// Both overridable in tests (fake service, fake channel).
 final captureServiceProvider = Provider<CaptureService>(
