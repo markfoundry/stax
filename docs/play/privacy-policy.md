@@ -1,11 +1,8 @@
 # Stax privacy policy
 
-Draft. Fill in the `[...]` items, then host this text on a public page and
-paste that URL into Play Console.
-
-Last updated: `[date]`
-App: Stax (Android), package `com.markfoundry.stax`
-Developer: `[developer name, owner to confirm]`
+**Last updated:** 6 December 2026  
+**App:** Stax (Android), package `com.markfoundry.stax`  
+**Developer:** Priyanshu Garg
 
 Stax is an expense tracker. It keeps your data on your phone. This page says
 what Stax stores, what it never collects, and how you remove it.
@@ -125,4 +122,3 @@ updated before that version is released, and the date above will change.
 ## Contact
 
 - Questions or requests: https://github.com/markfoundry/stax/issues
-- Email: `[contact email]`
