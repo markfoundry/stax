@@ -59,10 +59,7 @@ void main() {
       ..reset()
       ..start();
     final month = await db.transactionRepository
-        .watchInRange(
-          from: DateTime(2026, 7),
-          toExclusive: DateTime(2026, 8),
-        )
+        .watchInRange(from: DateTime(2026, 7), toExclusive: DateTime(2026, 8))
         .first;
     final monthMs = sw.elapsedMilliseconds;
     // ignore: avoid_print
@@ -98,56 +95,60 @@ void main() {
     expect(detail, isNot(contains('TEMP B-TREE')));
   });
 
-  test('watchInRange bounds: start included, end excluded, null is open', () async {
-    final db = openTestDatabase(seed: true);
-    addTearDown(db.close);
-    final cat = (await db.categoryRepository.getAll()).first.id;
-    Future<void> add(String payee, DateTime at) => db.transactionRepository
-        .create(
-          TransactionsCompanion.insert(
-            amountPaise: 100,
-            type: TransactionType.expense,
-            categoryId: cat,
-            occurredAt: at,
-            payee: Value(payee),
-          ),
-        );
-    await add('june-last', DateTime(2026, 6, 30, 23, 59, 59));
-    await add('july-first', DateTime(2026, 7));
-    await add('july-last', DateTime(2026, 7, 31, 23, 59, 59));
-    await add('august-first', DateTime(2026, 8));
+  test(
+    'watchInRange bounds: start included, end excluded, null is open',
+    () async {
+      final db = openTestDatabase(seed: true);
+      addTearDown(db.close);
+      final cat = (await db.categoryRepository.getAll()).first.id;
+      Future<void> add(String payee, DateTime at) =>
+          db.transactionRepository.create(
+            TransactionsCompanion.insert(
+              amountPaise: 100,
+              type: TransactionType.expense,
+              categoryId: cat,
+              occurredAt: at,
+              payee: Value(payee),
+            ),
+          );
+      await add('june-last', DateTime(2026, 6, 30, 23, 59, 59));
+      await add('july-first', DateTime(2026, 7));
+      await add('july-last', DateTime(2026, 7, 31, 23, 59, 59));
+      await add('august-first', DateTime(2026, 8));
 
-    Future<List<String?>> payees({DateTime? from, DateTime? to}) async =>
-        (await db.transactionRepository
-                .watchInRange(from: from, toExclusive: to)
-                .first)
-            .map((t) => t.payee)
-            .toList();
+      Future<List<String?>> payees({DateTime? from, DateTime? to}) async =>
+          (await db.transactionRepository
+                  .watchInRange(from: from, toExclusive: to)
+                  .first)
+              .map((t) => t.payee)
+              .toList();
 
-    expect(await payees(from: DateTime(2026, 7), to: DateTime(2026, 8)), [
-      'july-last',
-      'july-first',
-    ]);
-    expect(await payees(from: DateTime(2026, 7)), [
-      'august-first',
-      'july-last',
-      'july-first',
-    ]);
-    expect(await payees(to: DateTime(2026, 7)), ['june-last']);
-    expect(await payees(), hasLength(4));
-  });
+      expect(await payees(from: DateTime(2026, 7), to: DateTime(2026, 8)), [
+        'july-last',
+        'july-first',
+      ]);
+      expect(await payees(from: DateTime(2026, 7)), [
+        'august-first',
+        'july-last',
+        'july-first',
+      ]);
+      expect(await payees(to: DateTime(2026, 7)), ['june-last']);
+      expect(await payees(), hasLength(4));
+    },
+  );
 
   test('upgrading from schema v7 adds the index and keeps the rows', () async {
     // v8 is v7 plus the index, so a v7 file is today's tables without it.
     final current = openTestDatabase();
-    final ddl = (await current
-            .customSelect(
-              "SELECT sql FROM sqlite_master WHERE type = 'table' "
-              "AND name NOT LIKE 'sqlite_%'",
-            )
-            .get())
-        .map((r) => r.read<String>('sql'))
-        .toList();
+    final ddl =
+        (await current
+                .customSelect(
+                  "SELECT sql FROM sqlite_master WHERE type = 'table' "
+                  "AND name NOT LIKE 'sqlite_%'",
+                )
+                .get())
+            .map((r) => r.read<String>('sql'))
+            .toList();
     await current.close();
 
     final db = AppDatabase(
