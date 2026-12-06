@@ -61,23 +61,23 @@ bundle is for local testing only: Play rejects it.
 
 ## 3. Versions
 
-Version comes from `pubspec.yaml`: `version: 1.3.2+6`.
+Version comes from `pubspec.yaml`: `version: 1.4.0+7`.
 
-- `1.3.2` becomes `versionName` (what users see).
-- `6` becomes `versionCode` (what Play compares).
+- `1.4.0` becomes `versionName` (what users see).
+- `7` becomes `versionCode` (what Play compares).
 - `flutter build ... --build-name=X --build-number=N` overrides both.
 
 **versionCode must go up on every upload to Play**, including uploads to
 internal and closed testing. Play rejects a bundle whose code was already
 used, even if that upload was never released. versionName may stay the same.
 
-The repo is at `1.3.2+6` today. That is the version name of the earlier
-sideloaded 1.3.2, but the code now holds the Unreleased changes (database v7,
-the new application id). Bump the version before the first upload.
+The repo is at `1.4.0+7`, the first Play version. The last sideloaded build
+was `1.3.2+6` under the old application id. If `7` has already been uploaded
+to any Play track, bump the build number before the next upload.
 
 To cut a release:
 
-1. Pick the next version, for example `1.4.0+7`.
+1. Pick the next version, for example `1.4.1+8`.
 2. Change `version:` in `pubspec.yaml` and `kAppVersion` in
    `lib/utils/app_info.dart` together (`test/app_info_test.dart` fails if
    they differ).

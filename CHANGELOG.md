@@ -2,6 +2,58 @@
 
 ## Unreleased
 
+## 1.4.0+7 - 2026-12-06
+
+The first Google Play version. No SMS capture in this version, exact amounts everywhere, a much
+faster Activity on a long history, and a round of fixes from an independent review. The database
+moves to v8 (v7: the budget switch below; v8: an index, no data change). Upgrades from every
+earlier version are tested.
+
+### No SMS in this version
+- SMS capture is not part of this version and is planned for a later update. The app has no SMS
+  permission and no SMS receiver, the Android SMS classes are not in the APK, and the SMS screens
+  (Auto-capture, To review, Merchant rules) are not compiled into the app. What stays: the database
+  tables for captures, so a backup from an SMS build restores, and the code those tables need.
+  One switch (`--dart-define=STAX_SMS_CAPTURE=true`) brings it all back, Dart and Android; the
+  tests that open SMS screens need the same define. Rows an earlier build captured stay in the
+  database untouched, and merchant rules and card links restored from an SMS-era backup are kept
+  (and written into new backups) though this version has no screen for them.
+
+### Fixed in this version
+- Money: amounts show their paise. A 199.50 entry read "₹200" on its row and rows did not add up
+  to the total above them. Rows, totals, budgets, goals, reports, notifications and widgets are
+  exact now (whole amounts still print without ".00"); only the compact k / L / M form rounds.
+- Activity on a long history: the list read every transaction and built every row, and each write
+  re-read the whole table. It now reads only the month (or date range) on screen from the
+  database, through a new index on the date, and builds day cards as they scroll in. With 20,000
+  transactions, All time went from about 42 seconds and 20,000 rows built to under a second and
+  one screenful. Insights, the trend and budget suggestions no longer load every row either.
+- Upgrading from the very first schema (v1) failed with "duplicate column name". Each upgrade step
+  now skips what is already there, and `test/schemas` holds the real schema of every version so
+  the upgrade from each one is tested.
+- Receipt photos: a shared image was copied into the app the moment it arrived and never deleted.
+  It is now copied only when you save the entry, deleted when the entry is deleted (after the Undo
+  window), and leftovers are cleaned up when the app starts. A path to a photo that is not on this
+  phone (a backup restored on a new phone) is cleared.
+- Erase all data also removes the receipt photos and the safety copies kept from earlier restores,
+  and the confirmation lists exactly what goes.
+- CSV import: an amount cell must be a plain number. `=1+1` used to import as 11.00 and `1e5` as
+  15.00; such rows and zero amounts are now skipped, and the report says how many rows were
+  skipped, why, and which row numbers. Currency symbols, Indian and Western grouping, European
+  decimals and (480.00) negatives still import. Export already neutralised formula-looking text;
+  that is now tested for every column.
+- A database that cannot be opened showed a spinner for ever. There is now a plain error screen
+  with Retry, Copy details (error type and message only) and the location of the two newest
+  safety copies. It offers nothing destructive.
+- Reminders & alerts: when notifications are blocked for Stax in Android settings, the switches
+  read Off and say so, and tapping one asks again or says where to allow it.
+- Settings > About > Privacy policy opens the hosted policy in your browser.
+- The Month start setting stays hidden: wiring it into every "this month" boundary (queries,
+  budgets, widgets, the month switcher) is a larger change than this release takes. The value is
+  still read and written in backups, so nothing is lost.
+- Android's phone-to-phone transfer copies only small app preferences. Transactions, receipts and
+  safety copies are not copied: move them with Back up now and Restore. The privacy policy says so.
+
 ### Changed
 - Home: "Where it went" is a donut with the month's total in the middle and a legend (colour,
   name, share, amount), largest first. Neutral and small categories gather into one "Everything
@@ -28,11 +80,6 @@
   every existing entry keeps counting).
 
 ### Google Play build
-- SMS capture is off in this build and planned for a later update. The shipped app has no SMS
-  permission, receiver, notification or screen: no Auto-capture row in Settings, no To review card
-  on Home or Activity, nothing about SMS in onboarding, Settings, Profile or the backup sheets.
-  One switch (`--dart-define=STAX_SMS_CAPTURE=true`) brings it all back, Dart and Android. Rows an
-  earlier build captured stay in the database untouched.
 - The Android application id is now `com.markfoundry.stax` (the Kotlin code keeps its `in.stax.stax`
   namespace). It installs next to a build with the old id, not over it: move your data with Back up
   now, then Restore. Anything waiting in To review does not travel in a backup, and receipt photos
