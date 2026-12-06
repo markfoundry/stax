@@ -1,0 +1,75 @@
+name: Bug report
+description: Something does not work the way it should
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. A few details make it much quicker to fix.
+        Please do not include personal data (for example real amounts, payee names, account numbers or SMS text). Use made-up values.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: The steps, as short as you can make them.
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: "Phone and Android version"
+      description: "e.g. Pixel 8, Android 15"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "Stax version"
+      description: "Settings > About"
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: "Screen"
+      description: "e.g. Home, Add entry, Insights, Budgets, SMS capture"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Which part is it about?"
+      options:
+        - "Adding or editing entries"
+        - "Budgets"
+        - "Insights and reports"
+        - "SMS capture and review"
+        - "Backup, restore or CSV"
+        - "Widgets"
+        - "Something else"
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots or a screen recording help. Check they show no personal data.
+  - type: checkboxes
+    id: check
+    attributes:
+      label: Before you send
+      options:
+        - label: "I looked through the open issues and this is not a duplicate"
+          required: true
+        - label: "I removed personal data from everything I attached"
+          required: true
