@@ -2,10 +2,6 @@
     <!-- Android 13+ (API 33) gates every local notification behind this
          runtime-requestable permission - see NotificationService.requestPermission. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <!-- SMS auto-capture (opt-in, see sms/SmsCaptureReceiver.kt): declared only,
-         requested at runtime when the user enables capture / history import. -->
-    <uses-permission android:name="android.permission.RECEIVE_SMS"/>
-    <uses-permission android:name="android.permission.READ_SMS"/>
     <application
         android:label="Stax"
         android:name="${applicationName}"
@@ -156,15 +152,9 @@
                 android:resource="@xml/quick_add_widget_info"/>
         </receiver>
 
-        <!-- SMS auto-capture: only the system (BROADCAST_SMS) can deliver here;
-             inert until the opt-in flag is on. -->
-        <receiver android:name=".sms.SmsCaptureReceiver"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter>
-                <action android:name="android.provider.Telephony.SMS_RECEIVED"/>
-            </intent-filter>
-        </receiver>
+        <!-- No SMS permission or receiver here: they live in the :sms_capture
+             module, merged only when the STAX_SMS_CAPTURE define is true
+             (see lib/utils/sms_capture_switch.dart). -->
 
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

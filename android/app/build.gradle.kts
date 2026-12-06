@@ -1,8 +1,24 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// The one SMS switch, shared with Dart (lib/utils/sms_capture_switch.dart):
+//   flutter build ... --dart-define=STAX_SMS_CAPTURE=true
+// Off by default. Flutter hands every --dart-define to Gradle as the
+// "dart-defines" property, each one base64 encoded, comma separated.
+val smsCapture: Boolean =
+    (project.findProperty("dart-defines") as String?)
+        .orEmpty()
+        .split(",")
+        .filter { it.isNotBlank() }
+        .any { define ->
+            runCatching { String(Base64.getDecoder().decode(define)) }
+                .getOrNull() == "STAX_SMS_CAPTURE=true"
+        }
 
 android {
     namespace = "in.stax.stax"
@@ -31,6 +47,10 @@ android {
     }
 
     buildTypes {
+        // :sms_capture has debug and release; Flutter's profile uses release.
+        configureEach {
+            if (name == "profile") matchingFallbacks += listOf("release")
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
@@ -57,4 +77,14 @@ flutter {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     testImplementation("junit:junit:4.13.2")
+
+    // SMS permissions and receiver (manifest only). Not part of a default build.
+    if (smsCapture) {
+        // error level: Flutter runs Gradle with -q, which hides warnings.
+        logger.error(
+            "STAX_SMS_CAPTURE=true: this build declares RECEIVE_SMS and READ_SMS. " +
+                "Do not upload it to Play without the SMS permission declaration.",
+        )
+        implementation(project(":sms_capture"))
+    }
 }

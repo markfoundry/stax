@@ -24,3 +24,5 @@ plugins {
 }
 
 include(":app")
+// Manifest-only: SMS permissions and receiver, used only when the SMS switch is on.
+include(":sms_capture")

@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug-only adb control for SMS capture; DUMP limits callers to adb shell. -->
+        <receiver android:name="in.stax.stax.sms.SmsDebugReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="in.stax.stax.debug.SMS_SET_ENABLED"/>
+                <action android:name="in.stax.stax.debug.SMS_QUEUE_SIZE"/>
+                <action android:name="in.stax.stax.debug.SMS_PEEK"/>
+                <action android:name="in.stax.stax.debug.SMS_READ_INBOX"/>
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
