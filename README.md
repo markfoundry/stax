@@ -4,6 +4,8 @@ A private, on-device expense tracker for Android. Log spending and income, set
 budgets, and see where your money goes, with everything stored locally on your
 phone. No account, no cloud, minimal permissions.
 
+Website: <https://markfoundry.github.io/stax/>
+
 ## What's new in 1.1
 
 - Home answers "Left to spend", with a pace tick on the budget ring and one pace sentence
