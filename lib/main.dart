@@ -16,6 +16,7 @@ import 'package:stax/services/receipt_scan/share_intent_service.dart';
 import 'package:stax/state/backup_providers.dart';
 import 'package:stax/state/capture_providers.dart';
 import 'package:stax/state/database_providers.dart';
+import 'package:stax/state/platform_support.dart';
 import 'package:stax/state/settings_providers.dart';
 import 'package:stax/state/transaction_providers.dart';
 import 'package:stax/state/widget_launch.dart';
@@ -25,6 +26,7 @@ import 'package:stax/ui/screens/startup/database_error_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 import 'package:stax/ui/utils/currency.dart';
 import 'package:stax/utils/clock.dart';
+import 'utils/sms_capture_switch.dart';
 
 /// Shared with [ShareIntentService] so it can push a prefilled Add screen
 /// on a share intent without needing a BuildContext of its own.
@@ -303,7 +305,7 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
         changes: widgetChangeSignals(ref.read(databaseProvider)),
       );
     }
-    if (ref.read(smsCaptureFeatureProvider)) {
+    if (kSmsCapture && ref.read(smsCaptureFeatureProvider)) {
       // Cold start: native flag mirrors the saved opt-in, then drain.
       final captures = ref.read(captureSyncProvider);
       unawaited(captures.reassertEnabled().then((_) => captures.sync()));
@@ -338,8 +340,10 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      // The user may be coming back from Android's notification settings.
+      ref.invalidate(notificationsAllowedProvider);
       _onClockMoved();
-      if (ref.read(smsCaptureFeatureProvider)) {
+      if (kSmsCapture && ref.read(smsCaptureFeatureProvider)) {
         unawaited(ref.read(captureSyncProvider).sync());
       }
       // Re-arm: the pending timer was computed against the old "now", and

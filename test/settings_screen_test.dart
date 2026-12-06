@@ -4,6 +4,8 @@
 
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -283,6 +285,138 @@ void main() {
     );
 
     await drainPendingTimers(tester);
+  });
+
+  group('notifications blocked in Android settings', () {
+    Switch switchOf(WidgetTester tester, String key) => tester.widget<Switch>(
+      find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byType(Switch),
+      ),
+    );
+
+    Future<void> pumpBlocked(
+      WidgetTester tester, {
+      required bool allowed,
+      bool grantOnRequest = false,
+      List<String>? requests,
+    }) async {
+      db = openTestDatabase(seed: true);
+      var granted = allowed;
+      extraOverrides = [
+        receiptStoreProvider.overrideWithValue(() async => null),
+        snapshotStoreProvider.overrideWithValue(() async => null),
+        notificationPermissionProvider.overrideWithValue((
+          isAllowed: () async => granted,
+          request: () async {
+            requests?.add('request');
+            if (grantOnRequest) granted = true;
+            return granted;
+          },
+        )),
+      ];
+      addTearDown(() => extraOverrides = const []);
+      await pumpSettingsScreen(tester);
+    }
+
+    testWidgets('the switches read Off and say why, though saved as on', (
+      tester,
+    ) async {
+      await pumpBlocked(tester, allowed: false);
+
+      final saved = await db.settingsRepository.getSettings();
+      expect(saved.budgetAlertsEnabled, isTrue);
+      expect(saved.billRemindersEnabled, isTrue);
+      expect(switchOf(tester, 'settings-budget-alerts-switch').value, isFalse);
+      expect(switchOf(tester, 'settings-bill-reminders-switch').value, isFalse);
+      expect(
+        find.text('Off: notifications are blocked for Stax'),
+        findsNWidgets(2),
+      );
+      // No lead-time row for reminders that cannot show.
+      expect(
+        find.byKey(const ValueKey('settings-bill-reminder-lead-days')),
+        findsNothing,
+      );
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('allowed: the switches show the saved values, no note', (
+      tester,
+    ) async {
+      await pumpBlocked(tester, allowed: true);
+
+      expect(switchOf(tester, 'settings-budget-alerts-switch').value, isTrue);
+      expect(switchOf(tester, 'settings-bill-reminders-switch').value, isTrue);
+      expect(
+        find.text('Off: notifications are blocked for Stax'),
+        findsNothing,
+      );
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('tapping a blocked switch asks again; still refused, it '
+        'says where to allow it', (tester) async {
+      final requests = <String>[];
+      await pumpBlocked(tester, allowed: false, requests: requests);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('settings-bill-reminders-switch')),
+          matching: find.byType(Switch),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(requests, ['request']);
+      expect(
+        find.textContaining('Allow notifications for Stax'),
+        findsOneWidget,
+      );
+      expect(switchOf(tester, 'settings-bill-reminders-switch').value, isFalse);
+      // The saved choice is untouched.
+      expect(
+        (await db.settingsRepository.getSettings()).billRemindersEnabled,
+        isTrue,
+      );
+      await tester.pump(const Duration(seconds: 5));
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('granting on the second ask turns the switches back on', (
+      tester,
+    ) async {
+      await pumpBlocked(tester, allowed: false, grantOnRequest: true);
+      // Saved as off, so the tap means "turn on".
+      await db.settingsRepository.updateSettings(
+        const SettingsCompanion(billRemindersEnabled: Value(false)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('settings-bill-reminders-switch')),
+          matching: find.byType(Switch),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(
+        (await db.settingsRepository.getSettings()).billRemindersEnabled,
+        isTrue,
+      );
+      expect(switchOf(tester, 'settings-bill-reminders-switch').value, isTrue);
+      expect(switchOf(tester, 'settings-budget-alerts-switch').value, isTrue);
+      expect(
+        find.text('Off: notifications are blocked for Stax'),
+        findsNothing,
+      );
+      await drainPendingTimers(tester);
+    });
   });
 
   group('About > Privacy policy', () {

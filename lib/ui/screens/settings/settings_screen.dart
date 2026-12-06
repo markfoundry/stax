@@ -29,6 +29,7 @@ import 'monthly_report_sheet.dart';
 import 'recurring_entries_screen.dart';
 import 'tags_screen.dart';
 import '../../theme/motion.dart';
+import '../../../utils/sms_capture_switch.dart';
 
 /// Settings: a Profile entry, currency + month-start pickers, a working
 /// System/Light/Dark theme toggle, a Categories entry, Export/Backup
@@ -48,6 +49,9 @@ class SettingsScreen extends ConsumerWidget {
     final budgetAlertsEnabled = settings?.budgetAlertsEnabled ?? true;
     final billRemindersEnabled = settings?.billRemindersEnabled ?? true;
     final billReminderLeadDays = settings?.billReminderLeadDays ?? 1;
+    // What Android says, not what the switches were last set to.
+    final notificationsAllowed =
+        ref.watch(notificationsAllowedProvider).value ?? true;
     final calculatorPad = ref.watch(calculatorPadProvider);
 
     return Scaffold(
@@ -168,7 +172,7 @@ class SettingsScreen extends ConsumerWidget {
             _SettingsGroup(
               header: 'Reminders & alerts',
               children: [
-                if (ref.watch(smsCaptureFeatureProvider))
+                if (kSmsCapture && ref.watch(smsCaptureFeatureProvider))
                   _SettingsTile(
                     key: const ValueKey('settings-auto-capture'),
                     icon: Icons.sms_outlined,
@@ -194,21 +198,34 @@ class SettingsScreen extends ConsumerWidget {
                     key: const ValueKey('settings-budget-alerts-switch'),
                     icon: Icons.donut_large_outlined,
                     label: 'Budget alerts',
-                    value: budgetAlertsEnabled,
-                    onChanged: (enabled) => ref
-                        .read(settingsControllerProvider)
-                        .updateBudgetAlertsEnabled(enabled),
+                    // Never On while Android is blocking notifications.
+                    value: budgetAlertsEnabled && notificationsAllowed,
+                    caption: notificationsAllowed ? null : _blockedCaption,
+                    onChanged: (enabled) async {
+                      if (!await _ensureNotificationsAllowed(context, ref)) {
+                        return;
+                      }
+                      await ref
+                          .read(settingsControllerProvider)
+                          .updateBudgetAlertsEnabled(enabled);
+                    },
                   ),
                   _SettingsSwitchTile(
                     key: const ValueKey('settings-bill-reminders-switch'),
                     icon: Icons.notifications_outlined,
                     label: 'Bill reminders',
-                    value: billRemindersEnabled,
-                    onChanged: (enabled) => ref
-                        .read(settingsControllerProvider)
-                        .updateBillRemindersEnabled(enabled),
+                    value: billRemindersEnabled && notificationsAllowed,
+                    caption: notificationsAllowed ? null : _blockedCaption,
+                    onChanged: (enabled) async {
+                      if (!await _ensureNotificationsAllowed(context, ref)) {
+                        return;
+                      }
+                      await ref
+                          .read(settingsControllerProvider)
+                          .updateBillRemindersEnabled(enabled);
+                    },
                   ),
-                  if (billRemindersEnabled)
+                  if (billRemindersEnabled && notificationsAllowed)
                     _SettingsTile(
                       key: const ValueKey('settings-bill-reminder-lead-days'),
                       icon: Icons.schedule_outlined,
@@ -242,6 +259,34 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Under an alert switch while Android is not showing Stax's notifications.
+const _blockedCaption = 'Off: notifications are blocked for Stax';
+
+/// True when Android will show notifications. Otherwise asks for the
+/// permission once; if that does not grant it (Android stops asking after
+/// two refusals) says where to allow it, and the switch stays off.
+Future<bool> _ensureNotificationsAllowed(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  if (ref.read(notificationsAllowedProvider).value ?? true) return true;
+  var granted = false;
+  try {
+    granted = await ref.read(notificationPermissionProvider).request();
+  } catch (e) {
+    debugPrint('_ensureNotificationsAllowed: failed (${e.runtimeType})');
+  }
+  ref.invalidate(notificationsAllowedProvider);
+  if (!granted && context.mounted) {
+    _toast(
+      context,
+      'Allow notifications for Stax in Android Settings > Apps > Stax > '
+      'Notifications, then switch this on.',
+    );
+  }
+  return granted;
 }
 
 void _toast(BuildContext context, String message) {
@@ -283,7 +328,7 @@ Future<void> _eraseAllData(BuildContext context, WidgetRef ref) async {
       .read(settingsRepositoryProvider)
       .updateSettings(const SettingsCompanion(smsCaptureEnabled: Value(false)));
   // Native side also re-asserts from the flag on next start.
-  if (ref.read(smsCaptureFeatureProvider)) {
+  if (kSmsCapture && ref.read(smsCaptureFeatureProvider)) {
     unawaited(
       ref
           .read(smsCaptureChannelProvider)
@@ -768,7 +813,7 @@ void _exportMonthlyReport(BuildContext context) {
 }
 
 void _showBackupSheet(BuildContext context, WidgetRef ref) {
-  final smsCapture = ref.read(smsCaptureFeatureProvider);
+  final smsCapture = kSmsCapture && ref.read(smsCaptureFeatureProvider);
   showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -818,7 +863,7 @@ void _showBackupSheet(BuildContext context, WidgetRef ref) {
                 child: Text(
                   'A backup holds your transactions, budgets, goals, '
                   'categories, tags, recurring rules and settings.'
-                  '${smsCapture ? ' SMS text is never included.' : ''}',
+                  '${kSmsCapture && smsCapture ? ' SMS text is never included.' : ''}',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,

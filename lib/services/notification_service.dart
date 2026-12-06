@@ -72,6 +72,19 @@ class NotificationService {
     return await android.requestNotificationsPermission() ?? false;
   }
 
+  /// Whether Android will show this app's notifications at all (the
+  /// runtime permission on Android 13+, the app-level switch before that).
+  /// True where the question does not apply.
+  Future<bool> areEnabled() async {
+    if (kIsWeb) return true;
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (android == null) return true;
+    return await android.areNotificationsEnabled() ?? true;
+  }
+
   Future<void> showNow({
     required int id,
     required String title,
