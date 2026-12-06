@@ -27,6 +27,29 @@
   marks the row. Backups keep it; CSV export does not. The database moves to v7 (one new column,
   every existing entry keeps counting).
 
+### Google Play build
+- SMS capture is off in this build and planned for a later update. The shipped app has no SMS
+  permission, receiver, notification or screen: no Auto-capture row in Settings, no To review card
+  on Home or Activity, nothing about SMS in onboarding, Settings, Profile or the backup sheets.
+  One switch (`--dart-define=STAX_SMS_CAPTURE=true`) brings it all back, Dart and Android. Rows an
+  earlier build captured stay in the database untouched.
+- The Android application id is now `com.markfoundry.stax` (the Kotlin code keeps its `in.stax.stax`
+  namespace). It installs next to a build with the old id, not over it: move your data with Back up
+  now, then Restore. Anything waiting in To review does not travel in a backup, and receipt photos
+  are not in the file; clear the queue first.
+- Release builds sign with the upload key in `android/key.properties` when it exists, and stop with
+  a plain message if it is incomplete. Without it they use the debug key and print a loud warning.
+- Release paperwork drafts (privacy policy, Data safety answers, store listing, releasing steps,
+  console checklist) are in `docs/play`.
+
+### Fixed
+- Bill reminders: the notification plugin's scheduled-notification receivers were never declared in
+  the manifest, so the alarm for a reminder had nothing to deliver to. They are declared now
+  (also `RECEIVE_BOOT_COMPLETED`, so reminders survive a restart). Verify on a phone: set a bill
+  reminder a minute ahead.
+- Home-screen widgets are updated by their full class name, which keeps them updating under the new
+  application id.
+
 ## 1.3.2+6 - 2026-12-03
 
 Add screen polish, a basic numpad option and a haptics pass. One small schema change (v6: a

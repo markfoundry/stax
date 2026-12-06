@@ -25,44 +25,39 @@ phone. No account, no cloud, minimal permissions.
 - Full backup and restore (JSON, never includes SMS text), CSV import / export
 - Home-screen widgets (this month, budget, spend trend, quick add)
 - Share a payment receipt or text into Stax to log it
-- Opt-in auto-capture of bank SMS into a To review inbox
 - Multiple currencies, dark / light theme, first-run onboarding
 
 ## Privacy
 
 All data lives in a local SQLite database on the device. Stax makes no network
-calls and has no analytics or backend, and it requests no camera, location or
-contacts permissions. SMS access is opt-in only (see below).
+calls, has no analytics or backend, and the release build has no internet
+permission. It asks for no camera, location, contacts or SMS permission. Its
+permissions are for notifications (the budget alerts and bill reminders you
+switch on) and what those need, such as re-scheduling after a restart; the full
+list is in [`docs/play/data-safety.md`](docs/play/data-safety.md). Draft Play
+Store paperwork, including the privacy policy, is in [`docs/play`](docs/play).
 
-## Auto-capture from bank SMS (opt-in)
+## Planned
 
-Off by default. Turn it on in Settings > Auto-capture; Stax shows what it reads
-first and asks for the SMS permission only after you agree.
-
-- Reads only SMS from bank-style sender IDs (like AX-HDFCBK), never 10-digit
-  contact numbers.
-- Keeps amount, type, merchant, account last-4 and time. Each capture waits in
-  To review. The SMS text is held on the phone only until Stax reads out the
-  amount (usually the next time you open it), then deleted; turning capture
-  off deletes any held text. It is never in a backup or CSV export.
-- Nothing leaves the phone.
-- Optional Import last 90 days: asks to read SMS at that moment, reads only
-  bank-style sender IDs (never chats) and puts each match in To review. Running
-  it again adds nothing twice.
-- Merchant rules lists what Stax learned per merchant; turn auto-add off or
-  forget a merchant there.
-- Android 13+ sideloads: if the permission is blocked, open App info > three
-  dots > Allow restricted settings, then try again.
-- Emulator test: `adb emu sms send AX-HDFCBK "Rs 250.00 debited from A/c XX1234 to VPA swiggy@icici UPI Ref 123456789012"`
+Opt-in capture of bank SMS into a To review inbox is planned for a later
+update. It is not in the first Play version: that build has no SMS permission,
+receiver or screen. The code stays in the repo behind one build switch
+(`--dart-define=STAX_SMS_CAPTURE=true`, see `lib/utils/sms_capture_switch.dart`).
 
 ## Build
 
-Requires the Flutter stable SDK. From `app/`:
+Requires the Flutter stable SDK. From the repository root:
 
 ```bash
 flutter pub get
 flutter build apk --release --target-platform android-arm64 --split-per-abi
 ```
+
+The Android application id is `com.markfoundry.stax`. Without
+`android/key.properties` the release build is signed with the debug key and
+prints a warning; that is fine for local use only. For Google Play (upload
+key, `flutter build appbundle --release`, version rules), see
+[`docs/play/RELEASING.md`](docs/play/RELEASING.md).
 
 ## Licence
 
