@@ -34,7 +34,7 @@ is in `store-listing.md`, `data-safety.md` and `privacy-policy.md`.
 - [ ] Financial features declaration (see `store-listing.md`)
 - [ ] Health apps: No
 - [ ] Advertising ID declaration: the app does not use it
-- [ ] Permissions declarations: the release manifest declares none that need a form; re-check after `aapt2 dump permissions`
+- [ ] Permissions declarations: re-check `aapt2 dump permissions`. Foreground service: the manifest has `FOREGROUND_SERVICE`, which comes from WorkManager (the widget plugin); the app starts no foreground service. If Play Console asks for a foreground service declaration, answer from that `[verify in Play Console]`. Dropping WorkManager's permissions is possible but untested
 - [ ] Exact alarms declaration: not needed if the manifest has no SCHEDULE_EXACT_ALARM or USE_EXACT_ALARM (the app schedules inexact notifications)
 
 ## Store listing

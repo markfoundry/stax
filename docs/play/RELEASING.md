@@ -70,6 +70,10 @@ Version comes from `pubspec.yaml`: `version: 1.3.2+6`.
 internal and closed testing. Play rejects a bundle whose code was already
 used, even if that upload was never released. versionName may stay the same.
 
+The repo is at `1.3.2+6` today. That is the version name of the earlier
+sideloaded 1.3.2, but the code now holds the Unreleased changes (database v7,
+the new application id). Bump the version before the first upload.
+
 To cut a release:
 
 1. Pick the next version, for example `1.4.0+7`.
