@@ -2,6 +2,8 @@
 // widget_test.dart's header comment on why this can't be exercised through
 // the full app shell).
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -13,6 +15,7 @@ import 'package:stax/state/database_providers.dart';
 import 'package:stax/state/platform_support.dart';
 import 'package:stax/ui/screens/settings/settings_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
+import 'package:stax/utils/app_info.dart';
 
 import 'memory_receipt_store.dart';
 import 'memory_snapshot_store.dart';
@@ -280,5 +283,68 @@ void main() {
     );
 
     await drainPendingTimers(tester);
+  });
+
+  group('About > Privacy policy', () {
+    testWidgets('opens the hosted policy in the browser', (tester) async {
+      db = openTestDatabase(seed: true);
+      final opened = <Uri>[];
+      extraOverrides = [
+        receiptStoreProvider.overrideWithValue(() async => null),
+        snapshotStoreProvider.overrideWithValue(() async => null),
+        linkOpenerProvider.overrideWithValue((uri) async {
+          opened.add(uri);
+          return true;
+        }),
+      ];
+      addTearDown(() => extraOverrides = const []);
+      await pumpSettingsScreen(tester);
+
+      expect(find.text('About'), findsOneWidget);
+      final row = find.byKey(const ValueKey('settings-privacy-policy-link'));
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pump();
+
+      expect(opened, [
+        Uri.parse('https://markfoundry.github.io/stax/privacy/'),
+      ]);
+      expect(kPrivacyPolicyUrl, 'https://markfoundry.github.io/stax/privacy/');
+      expect(find.textContaining('Could not open'), findsNothing);
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('with no browser, it shows the address instead', (
+      tester,
+    ) async {
+      db = openTestDatabase(seed: true);
+      extraOverrides = [
+        receiptStoreProvider.overrideWithValue(() async => null),
+        snapshotStoreProvider.overrideWithValue(() async => null),
+        linkOpenerProvider.overrideWithValue((uri) async => false),
+      ];
+      addTearDown(() => extraOverrides = const []);
+      await pumpSettingsScreen(tester);
+
+      final row = find.byKey(const ValueKey('settings-privacy-policy-link'));
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(
+        find.textContaining('markfoundry.github.io/stax/privacy/'),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 5));
+      await drainPendingTimers(tester);
+    });
+  });
+
+  test('the Play checklist names the same privacy policy address', () {
+    expect(
+      File('docs/play/CHECKLIST.md').readAsStringSync(),
+      contains(kPrivacyPolicyUrl),
+    );
   });
 }

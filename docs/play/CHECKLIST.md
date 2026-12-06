@@ -18,11 +18,11 @@ is in `store-listing.md`, `data-safety.md` and `privacy-policy.md`.
 - [ ] `flutter build appbundle --release` signed with the upload key, not the debug key
 - [ ] `aapt2 dump permissions` shows no SMS permission and no INTERNET
 - [ ] versionCode higher than anything uploaded before
-- [ ] Privacy policy hosted on a public URL (a GitHub Pages page or any public page; Play needs a URL, not a file)
+- [ ] Privacy policy hosted at https://markfoundry.github.io/stax/privacy/ (Play needs a URL, not a file). The app links to the same address from Settings > About > Privacy policy, so check it loads before the build goes out
 
 ## Set up your app (App content)
 
-- [ ] Privacy policy: paste the hosted URL
+- [ ] Privacy policy: paste https://markfoundry.github.io/stax/privacy/
 - [ ] App access: all functionality available without login
 - [ ] Ads: the app contains no ads
 - [ ] Content rating: run the IARC questionnaire (answers in `store-listing.md`)

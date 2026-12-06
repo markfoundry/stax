@@ -223,6 +223,18 @@ class SettingsScreen extends ConsumerWidget {
                 ],
               ],
             ),
+            _SettingsGroup(
+              header: 'About',
+              children: [
+                _SettingsTile(
+                  key: const ValueKey('settings-privacy-policy-link'),
+                  icon: Icons.privacy_tip_outlined,
+                  label: 'Privacy policy',
+                  value: '',
+                  onTap: () => _openPrivacyPolicy(context, ref),
+                ),
+              ],
+            ),
             const SizedBox(height: 22),
             const _PrivacyFooter(),
           ],
@@ -645,6 +657,30 @@ class _SettingsSwitchTile extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Opens a link in the user's browser; false when nothing could open it.
+/// Replaceable in tests (url_launcher is a platform channel).
+final linkOpenerProvider = Provider<Future<bool> Function(Uri)>(
+  (ref) =>
+      (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
+);
+
+/// Settings > About > Privacy policy: hands [kPrivacyPolicyUrl] to the
+/// browser. If no browser takes it, the address is shown so it can be typed.
+Future<void> _openPrivacyPolicy(BuildContext context, WidgetRef ref) async {
+  var opened = false;
+  try {
+    opened = await ref.read(linkOpenerProvider)(Uri.parse(kPrivacyPolicyUrl));
+  } catch (e) {
+    debugPrint('_openPrivacyPolicy: launch failed (${e.runtimeType})');
+  }
+  if (!opened && context.mounted) {
+    _toast(
+      context,
+      'Could not open a browser. The policy is at $kPrivacyPolicyUrl',
     );
   }
 }

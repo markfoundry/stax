@@ -62,9 +62,9 @@ storage access. What it does declare:
 
 ## Network
 
-The release build declares no internet permission. Tapping the creator's name
-in Settings opens `github.com/Priyans-hu` in your browser. That is your
-browser's connection, not Stax's.
+The release build declares no internet permission. Two links in Settings open
+in your browser: the creator's name (`github.com/Priyans-hu`) and About >
+Privacy policy (this page). That is your browser's connection, not Stax's.
 
 ## Backup, export and sharing
 

@@ -76,7 +76,7 @@ paragraph (the licence is PolyForm Strict, so say "source-available", not
 
 - Website: https://github.com/markfoundry/stax
 - Email: `[contact email]`
-- Privacy policy URL: `[hosted privacy policy URL]` (host `privacy-policy.md`
+- Privacy policy URL: https://markfoundry.github.io/stax/privacy/ (host `privacy-policy.md`
   on a public page first, see CHECKLIST.md)
 
 ## Content rating questionnaire (IARC)

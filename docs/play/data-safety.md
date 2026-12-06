@@ -58,7 +58,7 @@ Data types, one by one (select none of them as collected):
   bookkeeping values). The database, receipt photos and safety copies live in
   `app_flutter`, which no rule includes, so they are not transferred; the
   user moves them with Settings > Back up now and Restore.
-- Privacy policy URL: `[hosted privacy policy URL]`, text in `privacy-policy.md`.
+- Privacy policy URL: https://markfoundry.github.io/stax/privacy/, text in `privacy-policy.md`.
 
 ## Keep this form true
 
