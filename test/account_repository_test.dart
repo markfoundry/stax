@@ -63,7 +63,10 @@ void main() {
 
     final all = await db.accountRepository.getAll();
 
-    expect(all.map((a) => a.name), containsAll(['Cash', 'UPI', 'Card', 'Bank']));
+    expect(
+      all.map((a) => a.name),
+      containsAll(['Cash', 'UPI', 'Card', 'Bank']),
+    );
     expect(all, hasLength(4));
   });
 }

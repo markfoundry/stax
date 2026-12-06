@@ -55,7 +55,8 @@ class HomeWidgetService {
   static const _thisMonthProvider = 'ThisMonthWidgetProvider';
   static const _thisMonthCompactProvider = 'ThisMonthCompactWidgetProvider';
   static const _budgetCompactProvider = 'BudgetCompactWidgetProvider';
-  static const _budgetCompactSquareProvider = 'BudgetCompactSquareWidgetProvider';
+  static const _budgetCompactSquareProvider =
+      'BudgetCompactSquareWidgetProvider';
   static const _spendTrendProvider = 'SpendTrendWidgetProvider';
   static const _spendTrendCompactProvider = 'SpendTrendCompactWidgetProvider';
   static const _quickAddProvider = 'QuickAddWidgetProvider';
@@ -68,10 +69,9 @@ class HomeWidgetService {
   static const _spark4x2Size = Size(220, 54);
   static const _spark2x2Size = Size(80, 34);
 
-  static Future<bool?> _update(String provider) =>
-      HomeWidget.updateWidget(
-        qualifiedAndroidName: '$_providerPackage.$provider',
-      );
+  static Future<bool?> _update(String provider) => HomeWidget.updateWidget(
+    qualifiedAndroidName: '$_providerPackage.$provider',
+  );
 
   /// Calls [onUri] with the URI of the widget tap that launched the app
   /// (cold start) and of every later tap while it runs (warm start).
@@ -80,9 +80,11 @@ class HomeWidgetService {
       if (uri != null) onUri(uri);
     }
 
-    HomeWidget.initiallyLaunchedFromHomeWidget().then(handle).catchError(
-      (Object e) => debugPrint('HomeWidgetService.listenForLaunches: $e'),
-    );
+    HomeWidget.initiallyLaunchedFromHomeWidget()
+        .then(handle)
+        .catchError(
+          (Object e) => debugPrint('HomeWidgetService.listenForLaunches: $e'),
+        );
     HomeWidget.widgetClicked.listen(handle);
   }
 
@@ -157,7 +159,10 @@ class HomeWidgetService {
         // Which calendar month this push describes. Every provider compares
         // it with the clock at bind time and never shows these numbers as
         // another month's (see WidgetMonth / StaxWidgetProvider).
-        HomeWidget.saveWidgetData<String>('widget_month', widgetMonthStamp(month)),
+        HomeWidget.saveWidgetData<String>(
+          'widget_month',
+          widgetMonthStamp(month),
+        ),
         HomeWidget.saveWidgetData<String>(
           'widget_month_label',
           monthFullName(month.month),
@@ -237,7 +242,9 @@ class HomeWidgetService {
         _update(_spendTrendCompactProvider),
       ]);
     } on Exception catch (e) {
-      debugPrint('HomeWidgetService.sync: failed to push spend-trend widget data ($e)');
+      debugPrint(
+        'HomeWidgetService.sync: failed to push spend-trend widget data ($e)',
+      );
     }
   }
 
@@ -268,8 +275,9 @@ class HomeWidgetService {
       deltaText = spentPaise == 0 ? 'No spend yet' : 'New';
       direction = 'flat';
     } else {
-      final deltaPct = (((spentPaise - lastMonthTotalPaise) / lastMonthTotalPaise) * 100)
-          .round();
+      final deltaPct =
+          (((spentPaise - lastMonthTotalPaise) / lastMonthTotalPaise) * 100)
+              .round();
       if (deltaPct > 0) {
         deltaText = '↑$deltaPct%';
         direction = 'up';
@@ -353,7 +361,10 @@ class HomeWidgetService {
     for (var i = 0; i < 3; i++) {
       final cat = i < categories.length ? categories[i] : null;
       writes.addAll([
-        HomeWidget.saveWidgetData<int>('qa_cat_${i + 1}_id', cat?.categoryId ?? 0),
+        HomeWidget.saveWidgetData<int>(
+          'qa_cat_${i + 1}_id',
+          cat?.categoryId ?? 0,
+        ),
         HomeWidget.saveWidgetData<String>(
           'qa_cat_${i + 1}_name',
           cat?.categoryName ?? '',

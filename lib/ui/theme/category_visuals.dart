@@ -40,10 +40,7 @@ CategoryVisual categoryVisual(Category category, StaxColors colors) {
     return CategoryVisual(color: palette.shopping, icon: Icons.shopping_bag);
   }
   if (name.contains('transport')) {
-    return CategoryVisual(
-      color: palette.transport,
-      icon: Icons.directions_car,
-    );
+    return CategoryVisual(color: palette.transport, icon: Icons.directions_car);
   }
   if (name.contains('bill')) {
     return CategoryVisual(color: palette.bills, icon: Icons.receipt_long);
@@ -93,10 +90,7 @@ CategoryVisual categoryVisualForNameAndColor(
     return CategoryVisual(color: palette.shopping, icon: Icons.shopping_bag);
   }
   if (lower.contains('transport')) {
-    return CategoryVisual(
-      color: palette.transport,
-      icon: Icons.directions_car,
-    );
+    return CategoryVisual(color: palette.transport, icon: Icons.directions_car);
   }
   if (lower.contains('bill')) {
     return CategoryVisual(color: palette.bills, icon: Icons.receipt_long);

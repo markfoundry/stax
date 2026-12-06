@@ -29,7 +29,10 @@ void main() {
         ),
       );
       await db.budgetRepository.create(
-        BudgetsCompanion.insert(amountPaise: 500000, periodStart: DateTime(2026, 7)),
+        BudgetsCompanion.insert(
+          amountPaise: 500000,
+          periodStart: DateTime(2026, 7),
+        ),
       );
       await db.recurringRuleRepository.create(
         RecurringRulesCompanion.insert(
@@ -62,34 +65,40 @@ void main() {
     },
   );
 
-  test('eraseAllData is a no-op-safe call on an already-empty database', () async {
-    db = openTestDatabase(seed: true);
+  test(
+    'eraseAllData is a no-op-safe call on an already-empty database',
+    () async {
+      db = openTestDatabase(seed: true);
 
-    await db.eraseAllData();
+      await db.eraseAllData();
 
-    expect(await db.transactionRepository.getAll(), isEmpty);
-    final categoriesAfter = await db.categoryRepository.getAll();
-    expect(categoriesAfter, hasLength(9));
-    final accountsAfter = await db.accountRepository.getAll();
-    expect(accountsAfter, hasLength(4));
-  });
+      expect(await db.transactionRepository.getAll(), isEmpty);
+      final categoriesAfter = await db.categoryRepository.getAll();
+      expect(categoriesAfter, hasLength(9));
+      final accountsAfter = await db.accountRepository.getAll();
+      expect(accountsAfter, hasLength(4));
+    },
+  );
 
-  test('a fresh category from eraseAllData can immediately take new transactions', () async {
-    db = openTestDatabase(seed: true);
-    await db.eraseAllData();
+  test(
+    'a fresh category from eraseAllData can immediately take new transactions',
+    () async {
+      db = openTestDatabase(seed: true);
+      await db.eraseAllData();
 
-    final categories = await db.categoryRepository.getAll();
-    final foodId = categories.firstWhere((c) => c.name == 'Food & Dining').id;
+      final categories = await db.categoryRepository.getAll();
+      final foodId = categories.firstWhere((c) => c.name == 'Food & Dining').id;
 
-    final txId = await db.transactionRepository.create(
-      TransactionsCompanion.insert(
-        amountPaise: 5000,
-        type: TransactionType.expense,
-        categoryId: foodId,
-        occurredAt: DateTime(2026, 7, 5),
-      ),
-    );
+      final txId = await db.transactionRepository.create(
+        TransactionsCompanion.insert(
+          amountPaise: 5000,
+          type: TransactionType.expense,
+          categoryId: foodId,
+          occurredAt: DateTime(2026, 7, 5),
+        ),
+      );
 
-    expect(await db.transactionRepository.getById(txId), isNotNull);
-  });
+      expect(await db.transactionRepository.getById(txId), isNotNull);
+    },
+  );
 }

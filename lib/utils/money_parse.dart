@@ -61,14 +61,15 @@ int? parseMoneyToMinorUnits(String input) {
   } else if (lastComma >= 0 || lastDot >= 0) {
     final only = lastComma >= 0 ? lastComma : lastDot;
     final separator = s[only];
-    final occurrences = separator == ',' ? ','.allMatches(s) : '.'.allMatches(s);
+    final occurrences = separator == ','
+        ? ','.allMatches(s)
+        : '.'.allMatches(s);
     final tail = s.length - only - 1;
     // A grouping run never starts with a zero group, so "0.005" is a
     // fraction even though it has the three-digit tail that otherwise
     // signals thousands.
     final isGrouping =
-        occurrences.length > 1 ||
-        (tail == 3 && only > 0 && !s.startsWith('0'));
+        occurrences.length > 1 || (tail == 3 && only > 0 && !s.startsWith('0'));
     decimalAt = isGrouping ? -1 : only;
   } else {
     decimalAt = -1;

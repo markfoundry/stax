@@ -31,21 +31,32 @@ class EmptyState extends StatelessWidget {
         Container(
           width: iconSize,
           height: iconSize,
-          decoration: BoxDecoration(color: colors.card2, shape: BoxShape.circle),
+          decoration: BoxDecoration(
+            color: colors.card2,
+            shape: BoxShape.circle,
+          ),
           child: Icon(icon, size: iconSize * 0.45, color: colors.ink3),
         ),
         const SizedBox(height: 12),
         Text(
           title,
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: colors.ink),
+          style: TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w800,
+            color: colors.ink,
+          ),
         ),
         if (subtitle != null) ...[
           const SizedBox(height: 4),
           Text(
             subtitle!,
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: colors.ink3),
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: colors.ink3,
+            ),
           ),
         ],
       ],

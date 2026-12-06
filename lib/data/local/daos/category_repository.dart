@@ -19,13 +19,13 @@ class CategoryRepository extends DatabaseAccessor<AppDatabase>
   Future<Category?> getById(int id) =>
       (select(categories)..where((c) => c.id.equals(id))).getSingleOrNull();
 
-  Future<List<Category>> getAll() =>
-      (select(categories)..orderBy([(c) => OrderingTerm.asc(c.sortOrder)]))
-          .get();
+  Future<List<Category>> getAll() => (select(
+    categories,
+  )..orderBy([(c) => OrderingTerm.asc(c.sortOrder)])).get();
 
-  Stream<List<Category>> watchAll() =>
-      (select(categories)..orderBy([(c) => OrderingTerm.asc(c.sortOrder)]))
-          .watch();
+  Stream<List<Category>> watchAll() => (select(
+    categories,
+  )..orderBy([(c) => OrderingTerm.asc(c.sortOrder)])).watch();
 
   /// Window the Add screen's "Frequent" row counts transactions over.
   static const frequentWindow = Duration(days: 30);
@@ -47,37 +47,45 @@ class CategoryRepository extends DatabaseAccessor<AppDatabase>
         ? CategoryKind.expense
         : CategoryKind.income;
 
-    final query = select(categories).join([
-      innerJoin(transactions, transactions.categoryId.equalsExp(categories.id)),
-    ])
-      ..addColumns([uses, lastUsed])
-      ..where(
-        categories.archived.equals(false) &
-            categories.kind.isInValues([kindForType, CategoryKind.both]) &
-            transactions.type.equalsValue(type) &
-            transactions.occurredAt.isBiggerOrEqualValue(
-              now.subtract(frequentWindow),
+    final query =
+        select(categories).join([
+            innerJoin(
+              transactions,
+              transactions.categoryId.equalsExp(categories.id),
             ),
-      )
-      ..groupBy([categories.id]);
+          ])
+          ..addColumns([uses, lastUsed])
+          ..where(
+            categories.archived.equals(false) &
+                categories.kind.isInValues([kindForType, CategoryKind.both]) &
+                transactions.type.equalsValue(type) &
+                transactions.occurredAt.isBiggerOrEqualValue(
+                  now.subtract(frequentWindow),
+                ),
+          )
+          ..groupBy([categories.id]);
 
     return query.watch().map((rows) {
-      final ranked = [
-        for (final row in rows)
-          (
-            category: row.readTable(categories),
-            uses: row.read(uses) ?? 0,
-            lastUsed: row.read(lastUsed),
-          ),
-      ]..sort((a, b) {
-          if (a.uses != b.uses) return b.uses.compareTo(a.uses);
-          final byRecency = (b.lastUsed ?? DateTime.fromMillisecondsSinceEpoch(0))
-              .compareTo(a.lastUsed ?? DateTime.fromMillisecondsSinceEpoch(0));
-          if (byRecency != 0) return byRecency;
-          return a.category.name.toLowerCase().compareTo(
-            b.category.name.toLowerCase(),
-          );
-        });
+      final ranked =
+          [
+            for (final row in rows)
+              (
+                category: row.readTable(categories),
+                uses: row.read(uses) ?? 0,
+                lastUsed: row.read(lastUsed),
+              ),
+          ]..sort((a, b) {
+            if (a.uses != b.uses) return b.uses.compareTo(a.uses);
+            final byRecency =
+                (b.lastUsed ?? DateTime.fromMillisecondsSinceEpoch(0))
+                    .compareTo(
+                      a.lastUsed ?? DateTime.fromMillisecondsSinceEpoch(0),
+                    );
+            if (byRecency != 0) return byRecency;
+            return a.category.name.toLowerCase().compareTo(
+              b.category.name.toLowerCase(),
+            );
+          });
       return [for (final entry in ranked.take(limit)) entry.category];
     });
   }
@@ -131,10 +139,14 @@ class CategoryRepository extends DatabaseAccessor<AppDatabase>
     final txCount = (await (select(
       transactions,
     )..where((t) => t.categoryId.equals(categoryId))).get()).length;
-    final budgetCount = (await (select(budgets)..where(
-      (b) =>
-          b.categoryId.equals(categoryId) & b.amountPaise.isBiggerThanValue(0),
-    )).get()).length;
+    final budgetCount =
+        (await (select(budgets)..where(
+                  (b) =>
+                      b.categoryId.equals(categoryId) &
+                      b.amountPaise.isBiggerThanValue(0),
+                ))
+                .get())
+            .length;
     final ruleCount = (await (select(
       recurringRules,
     )..where((r) => r.categoryId.equals(categoryId))).get()).length;
@@ -178,41 +190,35 @@ class CategoryRepository extends DatabaseAccessor<AppDatabase>
       final usage = await usageOf(id);
 
       if (usage.transactionCount > 0) {
-        await (update(
-          transactions,
-        )..where((t) => t.categoryId.equals(id))).write(
-          TransactionsCompanion(categoryId: Value(fallbackId)),
-        );
+        await (update(transactions)..where((t) => t.categoryId.equals(id)))
+            .write(TransactionsCompanion(categoryId: Value(fallbackId)));
       }
       if (usage.recurringRuleCount > 0) {
-        await (update(
-          recurringRules,
-        )..where((r) => r.categoryId.equals(id))).write(
-          RecurringRulesCompanion(categoryId: Value(fallbackId)),
-        );
+        await (update(recurringRules)..where((r) => r.categoryId.equals(id)))
+            .write(RecurringRulesCompanion(categoryId: Value(fallbackId)));
       }
       if (usage.budgetCount > 0) {
         // A zero-amount row only means "this budget ended here" (see
         // BudgetRepository.removeForMonth). Moved onto [fallbackId] it would
         // end that category's own budget instead, so it goes with [id].
-        await (delete(budgets)..where(
-          (b) => b.categoryId.equals(id) & b.amountPaise.equals(0),
-        )).go();
+        await (delete(budgets)
+              ..where((b) => b.categoryId.equals(id) & b.amountPaise.equals(0)))
+            .go();
         final staleBudgets = await (select(
           budgets,
         )..where((b) => b.categoryId.equals(id))).get();
         for (final budget in staleBudgets) {
-          final conflict = await (select(budgets)..where(
-            (b) =>
-                b.categoryId.equals(fallbackId) &
-                b.periodStart.equals(budget.periodStart),
-          )).getSingleOrNull();
+          final conflict =
+              await (select(budgets)..where(
+                    (b) =>
+                        b.categoryId.equals(fallbackId) &
+                        b.periodStart.equals(budget.periodStart),
+                  ))
+                  .getSingleOrNull();
           // Other already has a budget for this period - leave this one
           // alone, it cascade-deletes with the category just below.
           if (conflict != null) continue;
-          await (update(
-            budgets,
-          )..where((b) => b.id.equals(budget.id))).write(
+          await (update(budgets)..where((b) => b.id.equals(budget.id))).write(
             BudgetsCompanion(categoryId: Value(fallbackId)),
           );
         }

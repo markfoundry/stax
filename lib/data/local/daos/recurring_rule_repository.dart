@@ -16,9 +16,7 @@ class RecurringRuleRepository extends DatabaseAccessor<AppDatabase>
       into(recurringRules).insert(_withAnchorDay(entry));
 
   Future<RecurringRule?> getById(int id) =>
-      (select(
-        recurringRules,
-      )..where((r) => r.id.equals(id))).getSingleOrNull();
+      (select(recurringRules)..where((r) => r.id.equals(id))).getSingleOrNull();
 
   Future<List<RecurringRule>> getAll() => select(recurringRules).get();
 
@@ -34,33 +32,31 @@ class RecurringRuleRepository extends DatabaseAccessor<AppDatabase>
   ///   the paused stretch instead of back-posting one row per missed period
   ///   at the next catch-up: a subscription paused for three months owes
   ///   nothing for those months. A date the caller chose on purpose stands.
-  Future<int> updateRecurringRule(
-    int id,
-    RecurringRulesCompanion entry,
-  ) => transaction(() async {
-    final existing = await getById(id);
-    var next = entry;
-    final keepsDate =
-        existing != null &&
-        (!entry.nextRunAt.present ||
-            entry.nextRunAt.value == existing.nextRunAt);
-    if (keepsDate) {
-      final resumed =
-          entry.active.present && entry.active.value && !existing.active;
-      final resumeAt = resumed
-          ? _firstOccurrenceAfter(existing, appNow())
-          : null;
-      next = entry.copyWith(
-        nextRunAt: resumeAt == null ? null : Value(resumeAt),
-        anchorDay: entry.anchorDay.present
-            ? null
-            : Value(existing.anchorDay ?? existing.nextRunAt.day),
-      );
-    }
-    return (update(
-      recurringRules,
-    )..where((r) => r.id.equals(id))).write(_withAnchorDay(next));
-  });
+  Future<int> updateRecurringRule(int id, RecurringRulesCompanion entry) =>
+      transaction(() async {
+        final existing = await getById(id);
+        var next = entry;
+        final keepsDate =
+            existing != null &&
+            (!entry.nextRunAt.present ||
+                entry.nextRunAt.value == existing.nextRunAt);
+        if (keepsDate) {
+          final resumed =
+              entry.active.present && entry.active.value && !existing.active;
+          final resumeAt = resumed
+              ? _firstOccurrenceAfter(existing, appNow())
+              : null;
+          next = entry.copyWith(
+            nextRunAt: resumeAt == null ? null : Value(resumeAt),
+            anchorDay: entry.anchorDay.present
+                ? null
+                : Value(existing.anchorDay ?? existing.nextRunAt.day),
+          );
+        }
+        return (update(
+          recurringRules,
+        )..where((r) => r.id.equals(id))).write(_withAnchorDay(next));
+      });
 
   /// Derives [RecurringRules.anchorDay] from the companion's own
   /// `nextRunAt` whenever the caller sets a date but not an anchor - which
@@ -83,8 +79,9 @@ class RecurringRuleRepository extends DatabaseAccessor<AppDatabase>
   Future<List<RecurringRule>> dueRules({DateTime? asOf}) {
     final now = asOf ?? appNow();
     return (select(recurringRules)..where(
-      (r) => r.active.equals(true) & r.nextRunAt.isSmallerOrEqualValue(now),
-    )).get();
+          (r) => r.active.equals(true) & r.nextRunAt.isSmallerOrEqualValue(now),
+        ))
+        .get();
   }
 
   /// Materializes every occurrence a due rule has missed into

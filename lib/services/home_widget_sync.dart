@@ -14,7 +14,11 @@ import '../data/local/app_database.dart';
 /// nothing); currency and month-start changes poke the scheduler directly.
 Stream<void> widgetChangeSignals(AppDatabase db) => db
     .tableUpdates(
-      TableUpdateQuery.onAllTables([db.transactions, db.budgets, db.categories]),
+      TableUpdateQuery.onAllTables([
+        db.transactions,
+        db.budgets,
+        db.categories,
+      ]),
     )
     .map((_) {});
 

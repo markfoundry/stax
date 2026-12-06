@@ -33,7 +33,10 @@ void main() {
     for (final surface in {'card': c.card, 'card2': c.card2}.entries) {
       for (final role in roles.entries) {
         test('${entry.key}: ${role.key} >= 4.5:1 on ${surface.key}', () {
-          expect(contrast(role.value, surface.value), greaterThanOrEqualTo(4.5));
+          expect(
+            contrast(role.value, surface.value),
+            greaterThanOrEqualTo(4.5),
+          );
         });
       }
     }

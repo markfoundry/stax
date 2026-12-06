@@ -217,7 +217,10 @@ void main() {
     test('a currency written without decimals prints whole amounts bare', () {
       final jpy = currencyForCode('JPY');
       expect(formatRupees(120000, currency: jpy), '¥1,200');
-      expect(formatSignedRupees(120000, isIncome: false, currency: jpy), '−¥1,200');
+      expect(
+        formatSignedRupees(120000, isIncome: false, currency: jpy),
+        '−¥1,200',
+      );
     });
 
     test('a stored fraction is never hidden, whatever the currency', () {

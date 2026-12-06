@@ -63,11 +63,15 @@ class TagRepository extends DatabaseAccessor<AppDatabase>
   /// Tags attached to [transactionId], name-ordered - prefills the tag
   /// chips when opening an existing transaction for edit.
   Future<List<Tag>> tagsForTransaction(int transactionId) async {
-    final query = select(tags).join([
-        innerJoin(transactionTags, transactionTags.tagId.equalsExp(tags.id)),
-      ])
-      ..where(transactionTags.transactionId.equals(transactionId))
-      ..orderBy([OrderingTerm.asc(tags.name)]);
+    final query =
+        select(tags).join([
+            innerJoin(
+              transactionTags,
+              transactionTags.tagId.equalsExp(tags.id),
+            ),
+          ])
+          ..where(transactionTags.transactionId.equals(transactionId))
+          ..orderBy([OrderingTerm.asc(tags.name)]);
     final rows = await query.get();
     return [for (final row in rows) row.readTable(tags)];
   }
@@ -75,7 +79,8 @@ class TagRepository extends DatabaseAccessor<AppDatabase>
   /// Every (transactionId, tagId) link - lets callers build a
   /// transactionId -> tags map for a whole list in one shot instead of one
   /// query per row (see transactionTagLinksProvider).
-  Stream<List<TransactionTag>> watchAllLinks() => select(transactionTags).watch();
+  Stream<List<TransactionTag>> watchAllLinks() =>
+      select(transactionTags).watch();
 
   /// Replaces every tag on [transactionId] with exactly [tagIds]: clears the
   /// existing links then inserts the new set, so callers don't have to diff

@@ -51,15 +51,15 @@ void main() {
 
       // getAll() returns newest-first; sort so the assertion reads
       // chronologically.
-      final occurred = (await db.transactionRepository.getAll())
-          .map((t) => t.occurredAt)
-          .toList()
-        ..sort();
-      expect(
-        occurred,
-        [DateTime(2026, 1, 31), DateTime(2026, 2, 28)],
-        reason: 'February clamps to the 28th rather than spilling into March',
-      );
+      final occurred =
+          (await db.transactionRepository.getAll())
+              .map((t) => t.occurredAt)
+              .toList()
+            ..sort();
+      expect(occurred, [
+        DateTime(2026, 1, 31),
+        DateTime(2026, 2, 28),
+      ], reason: 'February clamps to the 28th rather than spilling into March');
 
       final rule = await db.recurringRuleRepository.getById(id);
       expect(rule!.nextRunAt.month, 3, reason: 'next occurrence is in March');
@@ -73,8 +73,9 @@ void main() {
         asOf: DateTime(2026, 2, 28, 23, 59),
       );
 
-      final february = (await db.transactionRepository.getAll())
-          .where((t) => t.occurredAt.month == 2);
+      final february = (await db.transactionRepository.getAll()).where(
+        (t) => t.occurredAt.month == 2,
+      );
       expect(february, hasLength(1));
     });
 
@@ -86,10 +87,11 @@ void main() {
         asOf: DateTime(2026, 9, 30, 23, 59),
       );
 
-      final occurred = (await db.transactionRepository.getAll())
-          .map((t) => t.occurredAt)
-          .toList()
-        ..sort();
+      final occurred =
+          (await db.transactionRepository.getAll())
+              .map((t) => t.occurredAt)
+              .toList()
+            ..sort();
       expect(occurred, [DateTime(2026, 8, 31), DateTime(2026, 9, 30)]);
     });
 
@@ -139,15 +141,15 @@ void main() {
         asOf: DateTime(2029, 3, 1),
       );
 
-      final occurred = (await db.transactionRepository.getAll())
-          .map((t) => t.occurredAt)
-          .toList()
-        ..sort();
-      expect(
-        occurred,
-        [DateTime(2028, 2, 29), DateTime(2029, 2, 28)],
-        reason: 'not Mar 1 2029, which is where normalization used to land',
-      );
+      final occurred =
+          (await db.transactionRepository.getAll())
+              .map((t) => t.occurredAt)
+              .toList()
+            ..sort();
+      expect(occurred, [
+        DateTime(2028, 2, 29),
+        DateTime(2029, 2, 28),
+      ], reason: 'not Mar 1 2029, which is where normalization used to land');
     });
   });
 
@@ -228,27 +230,30 @@ void main() {
     expect(await db.recurringRuleRepository.getById(id), isNull);
   });
 
-  test('dueRules only returns active rules whose nextRunAt has arrived', () async {
-    final due = await db.recurringRuleRepository.create(
-      monthlyRule(nextRunAt: DateTime(2026, 7, 1)),
-    );
-    await db.recurringRuleRepository.create(
-      monthlyRule(nextRunAt: DateTime(2026, 8, 1)), // future
-    );
-    final inactiveId = await db.recurringRuleRepository.create(
-      monthlyRule(nextRunAt: DateTime(2026, 6, 1)),
-    );
-    await db.recurringRuleRepository.updateRecurringRule(
-      inactiveId,
-      const RecurringRulesCompanion(active: Value(false)),
-    );
+  test(
+    'dueRules only returns active rules whose nextRunAt has arrived',
+    () async {
+      final due = await db.recurringRuleRepository.create(
+        monthlyRule(nextRunAt: DateTime(2026, 7, 1)),
+      );
+      await db.recurringRuleRepository.create(
+        monthlyRule(nextRunAt: DateTime(2026, 8, 1)), // future
+      );
+      final inactiveId = await db.recurringRuleRepository.create(
+        monthlyRule(nextRunAt: DateTime(2026, 6, 1)),
+      );
+      await db.recurringRuleRepository.updateRecurringRule(
+        inactiveId,
+        const RecurringRulesCompanion(active: Value(false)),
+      );
 
-    final result = await db.recurringRuleRepository.dueRules(
-      asOf: DateTime(2026, 7, 15),
-    );
+      final result = await db.recurringRuleRepository.dueRules(
+        asOf: DateTime(2026, 7, 15),
+      );
 
-    expect(result.map((r) => r.id), [due]);
-  });
+      expect(result.map((r) => r.id), [due]);
+    },
+  );
 
   test(
     'generateDueTransactions materializes a transaction and advances nextRunAt',
@@ -257,9 +262,8 @@ void main() {
         monthlyRule(nextRunAt: DateTime(2026, 7, 1)),
       );
 
-      final createdIds = await db.recurringRuleRepository.generateDueTransactions(
-        asOf: DateTime(2026, 7, 15),
-      );
+      final createdIds = await db.recurringRuleRepository
+          .generateDueTransactions(asOf: DateTime(2026, 7, 15));
 
       expect(createdIds, hasLength(1));
       final tx = await db.transactionRepository.getById(createdIds.single);
@@ -275,7 +279,10 @@ void main() {
 
   test('generateDueTransactions deactivates a rule once past endAt', () async {
     final ruleId = await db.recurringRuleRepository.create(
-      monthlyRule(nextRunAt: DateTime(2026, 7, 1), endAt: DateTime(2026, 7, 20)),
+      monthlyRule(
+        nextRunAt: DateTime(2026, 7, 1),
+        endAt: DateTime(2026, 7, 20),
+      ),
     );
 
     await db.recurringRuleRepository.generateDueTransactions(

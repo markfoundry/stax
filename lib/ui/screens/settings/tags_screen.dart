@@ -31,7 +31,10 @@ class TagsScreen extends ConsumerWidget {
         child: tagsAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (err, st) => Center(
-            child: Text('Could not load tags', style: TextStyle(color: colors.crit)),
+            child: Text(
+              'Could not load tags',
+              style: TextStyle(color: colors.crit),
+            ),
           ),
           data: (tags) {
             return ListView(
@@ -41,12 +44,24 @@ class TagsScreen extends ConsumerWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 32),
                     child: Center(
-                      child: Text('No tags yet', style: TextStyle(color: colors.ink3, fontWeight: FontWeight.w600)),
+                      child: Text(
+                        'No tags yet',
+                        style: TextStyle(
+                          color: colors.ink3,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   )
                 else
                   for (var i = 0; i < tags.length; i++) ...[
-                    if (i > 0) Divider(height: 1, color: colors.line2, indent: 16, endIndent: 16),
+                    if (i > 0)
+                      Divider(
+                        height: 1,
+                        color: colors.line2,
+                        indent: 16,
+                        endIndent: 16,
+                      ),
                     _TagRow(
                       tag: tags[i],
                       onTap: () => openTagSheet(context, editing: tags[i]),
@@ -90,7 +105,10 @@ class _TagRow extends StatelessWidget {
       key: ValueKey('tag-row-${tag.id}'),
       onTap: onTap,
       leading: CategoryIconBubble(icon: Icons.sell_rounded, color: color),
-      title: Text(tag.name, style: TextStyle(fontWeight: FontWeight.w700, color: colors.ink)),
+      title: Text(
+        tag.name,
+        style: TextStyle(fontWeight: FontWeight.w700, color: colors.ink),
+      ),
     );
   }
 }
@@ -122,7 +140,11 @@ class _AddTagButton extends StatelessWidget {
             child: Center(
               child: Text(
                 '+ Add tag',
-                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: colors.brand),
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                  color: colors.brand,
+                ),
               ),
             ),
           ),
@@ -180,7 +202,9 @@ class _TagFormSheetState extends ConsumerState<TagFormSheet> {
 
   void _showMessage(String message) {
     Haptics.warning();
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _save() async {
@@ -223,7 +247,8 @@ class _TagFormSheetState extends ConsumerState<TagFormSheet> {
     final confirmed = await showConfirmDialog(
       context,
       title: 'Delete this tag?',
-      message: 'It will be removed from any transactions it\'s attached to. This cannot be undone.',
+      message:
+          'It will be removed from any transactions it\'s attached to. This cannot be undone.',
     );
     if (!confirmed || !mounted) return;
 
@@ -244,7 +269,9 @@ class _TagFormSheetState extends ConsumerState<TagFormSheet> {
     final title = _isEditing ? 'Edit tag' : 'Add tag';
 
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
@@ -252,7 +279,14 @@ class _TagFormSheetState extends ConsumerState<TagFormSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: colors.ink)),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: colors.ink,
+                ),
+              ),
               const SizedBox(height: 18),
               Text('NAME', style: _sectionLabelStyle(colors)),
               const SizedBox(height: 6),
@@ -260,7 +294,11 @@ class _TagFormSheetState extends ConsumerState<TagFormSheet> {
                 key: const ValueKey('tag-name-field'),
                 controller: _nameController,
                 autofocus: !_isEditing,
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: colors.ink),
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: colors.ink,
+                ),
                 decoration: const InputDecoration(hintText: 'e.g. Work'),
               ),
               const SizedBox(height: 16),
@@ -289,11 +327,18 @@ class _TagFormSheetState extends ConsumerState<TagFormSheet> {
                               ? SizedBox(
                                   width: 18,
                                   height: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: colors.brandOn),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: colors.brandOn,
+                                  ),
                                 )
                               : Text(
                                   _isEditing ? 'Save changes' : 'Add tag',
-                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: colors.brandOn),
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: colors.brandOn,
+                                  ),
                                 ),
                         ),
                       ),
@@ -309,7 +354,11 @@ class _TagFormSheetState extends ConsumerState<TagFormSheet> {
                     onTap: _saving ? null : _delete,
                     child: Text(
                       'Delete tag',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: colors.crit),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: colors.crit,
+                      ),
                     ),
                   ),
                 ),

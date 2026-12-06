@@ -67,7 +67,10 @@ void main() {
         );
 
         expect(notifications.scheduled, isEmpty);
-        expect(notifications.cancelled, contains(billReminderNotificationId(2)));
+        expect(
+          notifications.cancelled,
+          contains(billReminderNotificationId(2)),
+        );
       },
     );
 

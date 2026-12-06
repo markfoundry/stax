@@ -62,21 +62,30 @@ void main() {
     // The sheet's title and its (not-yet-editing) save button both read
     // "Add tag" - two matches confirms the sheet is open.
     expect(find.text('Add tag'), findsNWidgets(2));
-    await tester.enterText(find.byKey(const ValueKey('tag-name-field')), 'Work');
+    await tester.enterText(
+      find.byKey(const ValueKey('tag-name-field')),
+      'Work',
+    );
     await tester.tap(find.byKey(const ValueKey('tag-save-btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Work'), findsOneWidget);
-    final created = (await db.tagRepository.getAll()).firstWhere((t) => t.name == 'Work');
+    final created = (await db.tagRepository.getAll()).firstWhere(
+      (t) => t.name == 'Work',
+    );
     expect(created.color, isNotEmpty);
 
     await drainPendingTimers(tester);
   });
 
-  testWidgets('Tapping a tag opens edit mode and renaming updates it', (tester) async {
+  testWidgets('Tapping a tag opens edit mode and renaming updates it', (
+    tester,
+  ) async {
     db = openTestDatabase();
-    await db.tagRepository.create(TagsCompanion.insert(name: 'Errands', color: '#42A5F5'));
+    await db.tagRepository.create(
+      TagsCompanion.insert(name: 'Errands', color: '#42A5F5'),
+    );
     await pumpTagsScreen(tester);
 
     await tester.tap(find.text('Errands'));
@@ -84,7 +93,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Edit tag'), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('tag-name-field')), 'Chores');
+    await tester.enterText(
+      find.byKey(const ValueKey('tag-name-field')),
+      'Chores',
+    );
     await tester.tap(find.byKey(const ValueKey('tag-save-btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -103,7 +115,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.enterText(find.byKey(const ValueKey('tag-name-field')), 'Travel');
+    await tester.enterText(
+      find.byKey(const ValueKey('tag-name-field')),
+      'Travel',
+    );
     // Swatches have no individual keys/text - tap the second one directly.
     final swatch = find.byWidgetPredicate((w) => w is GestureDetector).at(1);
     await tester.tap(swatch);
@@ -112,13 +127,17 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    final created = (await db.tagRepository.getAll()).firstWhere((t) => t.name == 'Travel');
+    final created = (await db.tagRepository.getAll()).firstWhere(
+      (t) => t.name == 'Travel',
+    );
     expect(created.color, isNotEmpty);
 
     await drainPendingTimers(tester);
   });
 
-  testWidgets('Deleting a tag removes it and untags any transaction using it', (tester) async {
+  testWidgets('Deleting a tag removes it and untags any transaction using it', (
+    tester,
+  ) async {
     db = openTestDatabase(seed: true);
     final tagId = await db.tagRepository.create(
       TagsCompanion.insert(name: 'Work', color: '#42A5F5'),
@@ -159,9 +178,13 @@ void main() {
     await drainPendingTimers(tester);
   });
 
-  testWidgets('Cancelling the delete confirmation keeps the tag', (tester) async {
+  testWidgets('Cancelling the delete confirmation keeps the tag', (
+    tester,
+  ) async {
     db = openTestDatabase();
-    await db.tagRepository.create(TagsCompanion.insert(name: 'Work', color: '#42A5F5'));
+    await db.tagRepository.create(
+      TagsCompanion.insert(name: 'Work', color: '#42A5F5'),
+    );
     await pumpTagsScreen(tester);
 
     await tester.tap(find.text('Work'));
@@ -183,35 +206,43 @@ void main() {
     await drainPendingTimers(tester);
   });
 
-  testWidgets('Saving with a blank name shows a message and does not create a tag', (
+  testWidgets(
+    'Saving with a blank name shows a message and does not create a tag',
+    (tester) async {
+      db = openTestDatabase();
+      await pumpTagsScreen(tester);
+
+      await tester.tap(find.text('+ Add tag'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.tap(find.byKey(const ValueKey('tag-save-btn')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Enter a tag name'), findsOneWidget);
+      expect(await db.tagRepository.getAll(), isEmpty);
+
+      await drainPendingTimers(tester);
+    },
+  );
+
+  testWidgets('a case variant of an existing tag is refused with a message', (
     tester,
   ) async {
     db = openTestDatabase();
+    await db.tagRepository.create(
+      TagsCompanion.insert(name: 'Work', color: '#42A5F5'),
+    );
     await pumpTagsScreen(tester);
 
     await tester.tap(find.text('+ Add tag'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-
-    await tester.tap(find.byKey(const ValueKey('tag-save-btn')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.text('Enter a tag name'), findsOneWidget);
-    expect(await db.tagRepository.getAll(), isEmpty);
-
-    await drainPendingTimers(tester);
-  });
-
-  testWidgets('a case variant of an existing tag is refused with a message', (tester) async {
-    db = openTestDatabase();
-    await db.tagRepository.create(TagsCompanion.insert(name: 'Work', color: '#42A5F5'));
-    await pumpTagsScreen(tester);
-
-    await tester.tap(find.text('+ Add tag'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.enterText(find.byKey(const ValueKey('tag-name-field')), ' work ');
+    await tester.enterText(
+      find.byKey(const ValueKey('tag-name-field')),
+      ' work ',
+    );
     await tester.tap(find.byKey(const ValueKey('tag-save-btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));

@@ -83,7 +83,9 @@ void main() {
     await drainPendingTimers(tester);
   });
 
-  testWidgets('an emoji name gets a whole emoji for its avatar', (tester) async {
+  testWidgets('an emoji name gets a whole emoji for its avatar', (
+    tester,
+  ) async {
     db = openTestDatabase(seed: true);
     await db.settingsRepository.updateSettings(
       const SettingsCompanion(displayName: Value('👩‍💻 Dev')),

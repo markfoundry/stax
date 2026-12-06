@@ -231,39 +231,43 @@ void main() {
     },
   );
 
-  test('re-importing the same file skips duplicates instead of doubling', () async {
-    const csv =
-        'date,amount,category,payee\n'
-        '2026-07-01,100,food & dining,Cafe\n'
-        '2026-07-02,250,food & dining,Deli\n';
+  test(
+    're-importing the same file skips duplicates instead of doubling',
+    () async {
+      const csv =
+          'date,amount,category,payee\n'
+          '2026-07-01,100,food & dining,Cafe\n'
+          '2026-07-02,250,food & dining,Deli\n';
 
-    final first = await const CsvImportService().importCsv(
-      csvContent: csv,
-      transactionRepository: db.transactionRepository,
-      categoryRepository: db.categoryRepository,
-      accountRepository: db.accountRepository,
-      database: db,
-    );
-    final second = await const CsvImportService().importCsv(
-      csvContent: csv,
-      transactionRepository: db.transactionRepository,
-      categoryRepository: db.categoryRepository,
-      accountRepository: db.accountRepository,
-      database: db,
-    );
+      final first = await const CsvImportService().importCsv(
+        csvContent: csv,
+        transactionRepository: db.transactionRepository,
+        categoryRepository: db.categoryRepository,
+        accountRepository: db.accountRepository,
+        database: db,
+      );
+      final second = await const CsvImportService().importCsv(
+        csvContent: csv,
+        transactionRepository: db.transactionRepository,
+        categoryRepository: db.categoryRepository,
+        accountRepository: db.accountRepository,
+        database: db,
+      );
 
-    expect(first.importedCount, 2);
-    expect(second.importedCount, 0);
-    expect(second.duplicatesSkipped, 2);
-    expect(
-      await db.transactionRepository.getAll(),
-      hasLength(2),
-      reason: 'the second import must not double the ledger',
-    );
-  });
+      expect(first.importedCount, 2);
+      expect(second.importedCount, 0);
+      expect(second.duplicatesSkipped, 2);
+      expect(
+        await db.transactionRepository.getAll(),
+        hasLength(2),
+        reason: 'the second import must not double the ledger',
+      );
+    },
+  );
 
   test('a genuinely new row still imports alongside duplicates', () async {
-    const first = 'date,amount,category,payee\n2026-07-01,100,food & dining,Cafe\n';
+    const first =
+        'date,amount,category,payee\n2026-07-01,100,food & dining,Cafe\n';
     const second =
         'date,amount,category,payee\n'
         '2026-07-01,100,food & dining,Cafe\n'

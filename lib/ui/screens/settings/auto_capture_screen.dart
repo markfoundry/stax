@@ -38,7 +38,6 @@ const importText =
     'Stax will ask to read your messages now, and reads only service '
     'messages from sender IDs with letters (like AX-HDFCBK), never chats.';
 
-
 /// Settings > Auto-capture: opt-in disclosure, permission-gated switch, a
 /// status line (icon plus words for every state) and the 90-day import.
 class AutoCaptureScreen extends ConsumerStatefulWidget {

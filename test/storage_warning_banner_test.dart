@@ -30,7 +30,10 @@ void main() {
     storageIsVolatile.value = true;
     await tester.pump();
 
-    expect(find.byKey(const ValueKey('storage-warning-banner')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('storage-warning-banner')),
+      findsOneWidget,
+    );
     expect(
       find.textContaining('Your data is not being saved in this browser'),
       findsOneWidget,
@@ -43,6 +46,9 @@ void main() {
     storageIsVolatile.value = true;
     await pumpBanner(tester);
 
-    expect(find.byKey(const ValueKey('storage-warning-banner')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('storage-warning-banner')),
+      findsOneWidget,
+    );
   });
 }

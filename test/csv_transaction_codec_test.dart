@@ -334,7 +334,11 @@ void main() {
         ),
       ]);
 
-      expect(csv.codeUnitAt(0), 0xFEFF, reason: 'Excel needs the BOM to read UTF-8');
+      expect(
+        csv.codeUnitAt(0),
+        0xFEFF,
+        reason: 'Excel needs the BOM to read UTF-8',
+      );
       final parsed = parseTransactionsCsv(csv);
       expect(parsed.issues, isEmpty);
       expect(parsed.rows.single.row.payee, 'Café naïve 🍜');

@@ -31,7 +31,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [databaseProvider.overrideWithValue(db)],
-        child: MaterialApp(theme: AppTheme.dark, home: const CategoriesScreen()),
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: const CategoriesScreen(),
+        ),
       ),
     );
     await tester.pump();
@@ -58,7 +61,10 @@ void main() {
     // The sheet's title and its (not-yet-editing) save button both read
     // "Add category" - two matches, not one, confirms the sheet is open.
     expect(find.text('Add category'), findsNWidgets(2));
-    await tester.enterText(find.byKey(const ValueKey('category-name-field')), 'Subscriptions');
+    await tester.enterText(
+      find.byKey(const ValueKey('category-name-field')),
+      'Subscriptions',
+    );
     await tester.tap(find.byKey(const ValueKey('category-save-btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -73,7 +79,9 @@ void main() {
     await drainPendingTimers(tester);
   });
 
-  testWidgets('Tapping a category opens edit mode and renaming updates it', (tester) async {
+  testWidgets('Tapping a category opens edit mode and renaming updates it', (
+    tester,
+  ) async {
     db = openTestDatabase(seed: true);
     await pumpCategoriesScreen(tester);
 
@@ -82,7 +90,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Edit category'), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('category-name-field')), 'Wellness');
+    await tester.enterText(
+      find.byKey(const ValueKey('category-name-field')),
+      'Wellness',
+    );
     await tester.tap(find.byKey(const ValueKey('category-save-btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -101,14 +112,19 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.enterText(find.byKey(const ValueKey('category-name-field')), 'Pet care');
+    await tester.enterText(
+      find.byKey(const ValueKey('category-name-field')),
+      'Pet care',
+    );
     await tester.tap(find.byIcon(Icons.pets));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('category-save-btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    final created = (await db.categoryRepository.getAll()).firstWhere((c) => c.name == 'Pet care');
+    final created = (await db.categoryRepository.getAll()).firstWhere(
+      (c) => c.name == 'Pet care',
+    );
     expect(created.icon, 'pets');
 
     await drainPendingTimers(tester);
@@ -119,7 +135,9 @@ void main() {
     (tester) async {
       db = openTestDatabase(seed: true);
       final categories = await db.categoryRepository.getAll();
-      final entertainmentId = categories.firstWhere((c) => c.name == 'Entertainment').id;
+      final entertainmentId = categories
+          .firstWhere((c) => c.name == 'Entertainment')
+          .id;
       final otherId = categories.firstWhere((c) => c.name == 'Other').id;
 
       final txId = await db.transactionRepository.create(
@@ -161,33 +179,36 @@ void main() {
     },
   );
 
-  testWidgets('Deleting a category with no references shows a plain confirmation', (
-    tester,
-  ) async {
-    db = openTestDatabase(seed: true);
-    await pumpCategoriesScreen(tester);
+  testWidgets(
+    'Deleting a category with no references shows a plain confirmation',
+    (tester) async {
+      db = openTestDatabase(seed: true);
+      await pumpCategoriesScreen(tester);
 
-    await tester.tap(find.text('Health')); // nothing references Health here
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Health')); // nothing references Health here
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.tap(find.byKey(const ValueKey('category-delete-link')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byKey(const ValueKey('category-delete-link')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
-    expect(
-      find.text('This category will be permanently removed. This cannot be undone.'),
-      findsOneWidget,
-    );
+      expect(
+        find.text(
+          'This category will be permanently removed. This cannot be undone.',
+        ),
+        findsOneWidget,
+      );
 
-    await tester.tap(find.text('Delete'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Delete'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('Health'), findsNothing);
+      expect(find.text('Health'), findsNothing);
 
-    await drainPendingTimers(tester);
-  });
+      await drainPendingTimers(tester);
+    },
+  );
 
   testWidgets('The Other category cannot be deleted', (tester) async {
     db = openTestDatabase(seed: true);
@@ -203,7 +224,9 @@ void main() {
     await drainPendingTimers(tester);
   });
 
-  testWidgets('Cancelling the delete confirmation keeps the category', (tester) async {
+  testWidgets('Cancelling the delete confirmation keeps the category', (
+    tester,
+  ) async {
     db = openTestDatabase(seed: true);
     await pumpCategoriesScreen(tester);
 
@@ -226,23 +249,32 @@ void main() {
     await drainPendingTimers(tester);
   });
 
-  testWidgets('a case variant of an existing category is refused with a message', (tester) async {
-    db = openTestDatabase(seed: true);
-    final before = (await db.categoryRepository.getAll()).length;
-    await pumpCategoriesScreen(tester);
+  testWidgets(
+    'a case variant of an existing category is refused with a message',
+    (tester) async {
+      db = openTestDatabase(seed: true);
+      final before = (await db.categoryRepository.getAll()).length;
+      await pumpCategoriesScreen(tester);
 
-    await tester.tap(find.text('+ Add category'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.enterText(find.byKey(const ValueKey('category-name-field')), 'health');
-    await tester.tap(find.byKey(const ValueKey('category-save-btn')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('+ Add category'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.enterText(
+        find.byKey(const ValueKey('category-name-field')),
+        'health',
+      );
+      await tester.tap(find.byKey(const ValueKey('category-save-btn')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('A category named "health" already exists'), findsOneWidget);
-    expect(find.byKey(const ValueKey('category-name-field')), findsOneWidget);
-    expect(await db.categoryRepository.getAll(), hasLength(before));
+      expect(
+        find.text('A category named "health" already exists'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('category-name-field')), findsOneWidget);
+      expect(await db.categoryRepository.getAll(), hasLength(before));
 
-    await drainPendingTimers(tester);
-  });
+      await drainPendingTimers(tester);
+    },
+  );
 }

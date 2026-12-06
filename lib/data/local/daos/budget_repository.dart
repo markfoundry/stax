@@ -78,18 +78,16 @@ class BudgetRepository extends DatabaseAccessor<AppDatabase>
       String? categoryName;
       final categoryId = budget.categoryId;
       if (categoryId != null) {
-        final category =
-            await (select(
-              categories,
-            )..where((c) => c.id.equals(categoryId))).getSingleOrNull();
+        final category = await (select(
+          categories,
+        )..where((c) => c.id.equals(categoryId))).getSingleOrNull();
         categoryName = category?.name;
       }
 
       final totalPaise = transactions.amountPaise.sum();
-      final spentQuery =
-          selectOnly(transactions)
-            ..addColumns([totalPaise])
-            ..where(_spendPredicateForBudget(categoryId, range));
+      final spentQuery = selectOnly(transactions)
+        ..addColumns([totalPaise])
+        ..where(_spendPredicateForBudget(categoryId, range));
       final spentRow = await spentQuery.getSingle();
 
       results.add(

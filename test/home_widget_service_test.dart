@@ -38,7 +38,10 @@ void main() {
       return true;
     });
     support = Directory.systemTemp.createTempSync('stax_widget_');
-    messenger.setMockMethodCallHandler(pathChannel, (call) async => support.path);
+    messenger.setMockMethodCallHandler(
+      pathChannel,
+      (call) async => support.path,
+    );
     final categories = await db.categoryRepository.getAll();
     foodId = categories.first.id;
   });
@@ -72,15 +75,18 @@ void main() {
     // Play application id.
     final names = [for (final u in updates) u['qualifiedAndroidName']];
     expect(names, hasLength(7));
-    expect(names, containsAll([
-      'in.stax.stax.ThisMonthWidgetProvider',
-      'in.stax.stax.ThisMonthCompactWidgetProvider',
-      'in.stax.stax.BudgetCompactWidgetProvider',
-      'in.stax.stax.BudgetCompactSquareWidgetProvider',
-      'in.stax.stax.QuickAddWidgetProvider',
-      'in.stax.stax.SpendTrendWidgetProvider',
-      'in.stax.stax.SpendTrendCompactWidgetProvider',
-    ]));
+    expect(
+      names,
+      containsAll([
+        'in.stax.stax.ThisMonthWidgetProvider',
+        'in.stax.stax.ThisMonthCompactWidgetProvider',
+        'in.stax.stax.BudgetCompactWidgetProvider',
+        'in.stax.stax.BudgetCompactSquareWidgetProvider',
+        'in.stax.stax.QuickAddWidgetProvider',
+        'in.stax.stax.SpendTrendWidgetProvider',
+        'in.stax.stax.SpendTrendCompactWidgetProvider',
+      ]),
+    );
     expect(updates.every((u) => u['android'] == null), isTrue);
   });
 
@@ -89,17 +95,30 @@ void main() {
     expect(widgetMonthStamp((year: 2026, month: 11)), '2026-11');
   });
 
-  test('every push carries the current calendar month stamp and label', () async {
-    await sync();
+  test(
+    'every push carries the current calendar month stamp and label',
+    () async {
+      await sync();
 
-    final month = currentMonthKey();
-    expect(pushed['widget_month'], widgetMonthStamp(month));
-    const names = [
-      'January', 'February', 'March', 'April', 'May', 'June', 'July',
-      'August', 'September', 'October', 'November', 'December',
-    ];
-    expect(pushed['widget_month_label'], names[month.month - 1]);
-  });
+      final month = currentMonthKey();
+      expect(pushed['widget_month'], widgetMonthStamp(month));
+      const names = [
+        'January',
+        'February',
+        'March',
+        'April',
+        'May',
+        'June',
+        'July',
+        'August',
+        'September',
+        'October',
+        'November',
+        'December',
+      ];
+      expect(pushed['widget_month_label'], names[month.month - 1]);
+    },
+  );
 
   test('the budget total rides along for the stale state', () async {
     await spend(48000);
@@ -117,35 +136,38 @@ void main() {
     expect(pushed['spent_this_month_text'], '₹480');
   });
 
-  test('an entry kept outside the budget leaves the ring, not the spent text', () async {
-    // 2,250 counted + 5,000 outside, against a 6,000 budget: the total (7,250)
-    // is over the budget, the counted spend (2,250) is not.
-    await spend(225000);
-    await db.transactionRepository.create(
-      TransactionsCompanion.insert(
-        amountPaise: 500000,
-        type: TransactionType.expense,
-        categoryId: foodId,
-        occurredAt: DateTime.now(),
-        excludeFromBudget: const Value(true),
-      ),
-    );
-    await db.budgetRepository.create(
-      BudgetsCompanion.insert(
-        categoryId: const Value(null),
-        amountPaise: 600000,
-        periodStart: DateTime(DateTime.now().year, DateTime.now().month),
-      ),
-    );
+  test(
+    'an entry kept outside the budget leaves the ring, not the spent text',
+    () async {
+      // 2,250 counted + 5,000 outside, against a 6,000 budget: the total (7,250)
+      // is over the budget, the counted spend (2,250) is not.
+      await spend(225000);
+      await db.transactionRepository.create(
+        TransactionsCompanion.insert(
+          amountPaise: 500000,
+          type: TransactionType.expense,
+          categoryId: foodId,
+          occurredAt: DateTime.now(),
+          excludeFromBudget: const Value(true),
+        ),
+      );
+      await db.budgetRepository.create(
+        BudgetsCompanion.insert(
+          categoryId: const Value(null),
+          amountPaise: 600000,
+          periodStart: DateTime(DateTime.now().year, DateTime.now().month),
+        ),
+      );
 
-    await sync();
+      await sync();
 
-    expect(pushed['spent_this_month_text'], '₹7,250');
-    expect(pushed['over_budget'], isFalse);
-    expect(pushed['budget_progress_pct'], 38);
-    expect(pushed['budget_percent_text'], '38%');
-    expect(pushed['left_text'], '₹3,750 left');
-  });
+      expect(pushed['spent_this_month_text'], '₹7,250');
+      expect(pushed['over_budget'], isFalse);
+      expect(pushed['budget_progress_pct'], 38);
+      expect(pushed['budget_percent_text'], '38%');
+      expect(pushed['left_text'], '₹3,750 left');
+    },
+  );
 
   test('no overall budget pushes an empty budget total', () async {
     await spend(48000);
@@ -162,10 +184,10 @@ void main() {
   });
 
   group('quick add chips', () {
-    Future<int> categoryId(String name) async => (await db.categoryRepository
-            .getAll())
-        .firstWhere((c) => c.name == name)
-        .id;
+    Future<int> categoryId(String name) async =>
+        (await db.categoryRepository.getAll())
+            .firstWhere((c) => c.name == name)
+            .id;
 
     Future<void> log(String category, {int daysAgo = 0, int times = 1}) async {
       final id = await categoryId(category);
@@ -181,18 +203,24 @@ void main() {
       }
     }
 
-    test('push id, name and color of the most-used categories, most first', () async {
-      await log('Transport', times: 3);
-      await log('Food & Dining', times: 2);
+    test(
+      'push id, name and color of the most-used categories, most first',
+      () async {
+        await log('Transport', times: 3);
+        await log('Food & Dining', times: 2);
 
-      await sync();
+        await sync();
 
-      expect(pushed['qa_count'], 2);
-      expect(pushed['qa_cat_1_name'], 'Transport');
-      expect(pushed['qa_cat_1_id'], await categoryId('Transport'));
-      expect(pushed['qa_cat_2_name'], 'Food & Dining');
-      expect(pushed['qa_cat_1_color'], matches(RegExp(r'^#[0-9A-Fa-f]{6,8}$')));
-    });
+        expect(pushed['qa_count'], 2);
+        expect(pushed['qa_cat_1_name'], 'Transport');
+        expect(pushed['qa_cat_1_id'], await categoryId('Transport'));
+        expect(pushed['qa_cat_2_name'], 'Food & Dining');
+        expect(
+          pushed['qa_cat_1_color'],
+          matches(RegExp(r'^#[0-9A-Fa-f]{6,8}$')),
+        );
+      },
+    );
 
     test('blank the unused slots so the widget hides them', () async {
       await log('Transport');

@@ -38,7 +38,10 @@ class CategoriesScreen extends ConsumerWidget {
         child: categoriesAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (err, st) => Center(
-            child: Text('Could not load categories', style: TextStyle(color: colors.crit)),
+            child: Text(
+              'Could not load categories',
+              style: TextStyle(color: colors.crit),
+            ),
           ),
           data: (categories) {
             final visible = categories.where((c) => !c.archived).toList();
@@ -53,20 +56,34 @@ class CategoriesScreen extends ConsumerWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 32),
                     child: Center(
-                      child: Text('No categories yet', style: TextStyle(color: colors.ink3, fontWeight: FontWeight.w600)),
+                      child: Text(
+                        'No categories yet',
+                        style: TextStyle(
+                          color: colors.ink3,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   )
                 else
                   for (var i = 0; i < visible.length; i++) ...[
-                    if (i > 0) Divider(height: 1, color: colors.line2, indent: 16, endIndent: 16),
+                    if (i > 0)
+                      Divider(
+                        height: 1,
+                        color: colors.line2,
+                        indent: 16,
+                        endIndent: 16,
+                      ),
                     _CategoryRow(
                       category: visible[i],
-                      onTap: () => _openCategorySheet(context, editing: visible[i]),
+                      onTap: () =>
+                          _openCategorySheet(context, editing: visible[i]),
                     ),
                   ],
                 const SizedBox(height: 12),
                 _AddCategoryButton(
-                  onTap: () => _openCategorySheet(context, nextSortOrder: nextSortOrder),
+                  onTap: () =>
+                      _openCategorySheet(context, nextSortOrder: nextSortOrder),
                 ),
               ],
             );
@@ -86,7 +103,8 @@ void _openCategorySheet(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => CategoryFormSheet(editing: editing, nextSortOrder: nextSortOrder),
+    builder: (_) =>
+        CategoryFormSheet(editing: editing, nextSortOrder: nextSortOrder),
   );
 }
 
@@ -104,10 +122,17 @@ class _CategoryRow extends StatelessWidget {
       key: ValueKey('category-row-${category.id}'),
       onTap: onTap,
       leading: CategoryIconBubble(icon: visual.icon, color: visual.color),
-      title: Text(category.name, style: TextStyle(fontWeight: FontWeight.w700, color: colors.ink)),
+      title: Text(
+        category.name,
+        style: TextStyle(fontWeight: FontWeight.w700, color: colors.ink),
+      ),
       trailing: Text(
         _kindLabel(category.kind),
-        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: colors.ink3),
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: colors.ink3,
+        ),
       ),
     );
   }
@@ -140,7 +165,11 @@ class _AddCategoryButton extends StatelessWidget {
             child: Center(
               child: Text(
                 '+ Add category',
-                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: colors.brand),
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                  color: colors.brand,
+                ),
               ),
             ),
           ),
@@ -181,7 +210,11 @@ class CategoryFormSheet extends ConsumerStatefulWidget {
   /// Only used when creating - the new category's `sortOrder`.
   final int nextSortOrder;
 
-  const CategoryFormSheet({super.key, required this.editing, this.nextSortOrder = 0});
+  const CategoryFormSheet({
+    super.key,
+    required this.editing,
+    this.nextSortOrder = 0,
+  });
 
   @override
   ConsumerState<CategoryFormSheet> createState() => _CategoryFormSheetState();
@@ -238,7 +271,9 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
 
   void _showMessage(String message) {
     Haptics.warning();
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _save() async {
@@ -326,7 +361,9 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
     final title = _isEditing ? 'Edit category' : 'Add category';
 
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
@@ -334,7 +371,14 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: colors.ink)),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: colors.ink,
+                ),
+              ),
               const SizedBox(height: 18),
               Text('NAME', style: _sectionLabelStyle(colors)),
               const SizedBox(height: 6),
@@ -342,13 +386,22 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
                 key: const ValueKey('category-name-field'),
                 controller: _nameController,
                 autofocus: !_isEditing,
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: colors.ink),
-                decoration: const InputDecoration(hintText: 'e.g. Subscriptions'),
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: colors.ink,
+                ),
+                decoration: const InputDecoration(
+                  hintText: 'e.g. Subscriptions',
+                ),
               ),
               const SizedBox(height: 16),
               Text('APPLIES TO', style: _sectionLabelStyle(colors)),
               const SizedBox(height: 6),
-              _KindSegmented(kind: _kind, onChanged: (k) => setState(() => _kind = k)),
+              _KindSegmented(
+                kind: _kind,
+                onChanged: (k) => setState(() => _kind = k),
+              ),
               const SizedBox(height: 16),
               Text('COLOR', style: _sectionLabelStyle(colors)),
               const SizedBox(height: 8),
@@ -383,11 +436,18 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
                               ? SizedBox(
                                   width: 18,
                                   height: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: colors.brandOn),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: colors.brandOn,
+                                  ),
                                 )
                               : Text(
                                   _isEditing ? 'Save changes' : 'Add category',
-                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: colors.brandOn),
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: colors.brandOn,
+                                  ),
                                 ),
                         ),
                       ),
@@ -402,7 +462,11 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
                     child: Text(
                       '"Other" can\'t be deleted - it\'s the fallback for removed categories.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.ink3),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: colors.ink3,
+                      ),
                     ),
                   )
                 else
@@ -412,7 +476,11 @@ class _CategoryFormSheetState extends ConsumerState<CategoryFormSheet> {
                       onTap: _saving ? null : _delete,
                       child: Text(
                         'Delete category',
-                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: colors.crit),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: colors.crit,
+                        ),
                       ),
                     ),
                   ),
@@ -437,10 +505,16 @@ TextStyle _sectionLabelStyle(StaxColors colors) => TextStyle(
 /// non-[CategoryUsage.isEmpty] usage, so there's always at least one part.
 String _usageSummary(CategoryUsage usage) {
   final parts = [
-    if (usage.transactionCount > 0) _countLabel(usage.transactionCount, 'transaction', 'transactions'),
-    if (usage.budgetCount > 0) _countLabel(usage.budgetCount, 'budget', 'budgets'),
+    if (usage.transactionCount > 0)
+      _countLabel(usage.transactionCount, 'transaction', 'transactions'),
+    if (usage.budgetCount > 0)
+      _countLabel(usage.budgetCount, 'budget', 'budgets'),
     if (usage.recurringRuleCount > 0)
-      _countLabel(usage.recurringRuleCount, 'recurring entry', 'recurring entries'),
+      _countLabel(
+        usage.recurringRuleCount,
+        'recurring entry',
+        'recurring entries',
+      ),
   ];
   if (parts.length == 1) return parts.single;
   if (parts.length == 2) return '${parts[0]} and ${parts[1]}';
@@ -491,7 +565,10 @@ class _KindSegmented extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: colors.card2, borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(
+        color: colors.card2,
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: Row(
         children: [
           segment(CategoryKind.expense, 'Expense'),
@@ -502,4 +579,3 @@ class _KindSegmented extends StatelessWidget {
     );
   }
 }
-

@@ -30,7 +30,10 @@ void main() {
   /// .dart: a real (poppable) route underneath, and a tall surface so the
   /// ListView (now including the tag chips) isn't cut short by sliver
   /// virtualization.
-  Future<void> pumpAddScreen(WidgetTester tester, {Transaction? editing}) async {
+  Future<void> pumpAddScreen(
+    WidgetTester tester, {
+    Transaction? editing,
+  }) async {
     tester.view.physicalSize = const Size(1080, 7200);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -45,7 +48,9 @@ void main() {
             body: Builder(
               builder: (context) => TextButton(
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => AddScreen(editing: editing)),
+                  MaterialPageRoute(
+                    builder: (_) => AddScreen(editing: editing),
+                  ),
                 ),
                 child: const Text('open'),
               ),
@@ -74,29 +79,32 @@ void main() {
     ),
   );
 
-  testWidgets('selecting a tag chip and saving attaches it to a new transaction', (
+  testWidgets(
+    'selecting a tag chip and saving attaches it to a new transaction',
+    (tester) async {
+      final tagId = await db.tagRepository.create(
+        TagsCompanion.insert(name: 'Work', color: '#42A5F5'),
+      );
+      await pumpAddScreen(tester);
+
+      await tester.enterText(find.byType(TextField).first, '199');
+      await tester.tap(find.byKey(ValueKey('add-tag-chip-$tagId')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('add-save-btn')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final saved = (await db.transactionRepository.getAll()).single;
+      final tags = await db.tagRepository.tagsForTransaction(saved.id);
+      expect(tags.map((t) => t.id), [tagId]);
+
+      await drainPendingTimers(tester);
+    },
+  );
+
+  testWidgets('editing a transaction prefills its existing tags', (
     tester,
   ) async {
-    final tagId = await db.tagRepository.create(
-      TagsCompanion.insert(name: 'Work', color: '#42A5F5'),
-    );
-    await pumpAddScreen(tester);
-
-    await tester.enterText(find.byType(TextField).first, '199');
-    await tester.tap(find.byKey(ValueKey('add-tag-chip-$tagId')));
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('add-save-btn')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    final saved = (await db.transactionRepository.getAll()).single;
-    final tags = await db.tagRepository.tagsForTransaction(saved.id);
-    expect(tags.map((t) => t.id), [tagId]);
-
-    await drainPendingTimers(tester);
-  });
-
-  testWidgets('editing a transaction prefills its existing tags', (tester) async {
     final tagId = await db.tagRepository.create(
       TagsCompanion.insert(name: 'Work', color: '#42A5F5'),
     );
@@ -122,7 +130,9 @@ void main() {
     await drainPendingTimers(tester);
   });
 
-  testWidgets('deselecting a prefilled tag chip removes it on save', (tester) async {
+  testWidgets('deselecting a prefilled tag chip removes it on save', (
+    tester,
+  ) async {
     final tagId = await db.tagRepository.create(
       TagsCompanion.insert(name: 'Work', color: '#42A5F5'),
     );
@@ -153,7 +163,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Add tag'), findsWidgets);
-    await tester.enterText(find.byKey(const ValueKey('tag-name-field')), 'Errands');
+    await tester.enterText(
+      find.byKey(const ValueKey('tag-name-field')),
+      'Errands',
+    );
     await tester.tap(find.byKey(const ValueKey('tag-save-btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -170,35 +183,41 @@ void main() {
     await drainPendingTimers(tester);
   });
 
-  testWidgets('Save & add another clears the tag selection for the next entry', (
-    tester,
-  ) async {
-    final tagId = await db.tagRepository.create(
-      TagsCompanion.insert(name: 'Work', color: '#42A5F5'),
-    );
-    await pumpAddScreen(tester);
+  testWidgets(
+    'Save & add another clears the tag selection for the next entry',
+    (tester) async {
+      final tagId = await db.tagRepository.create(
+        TagsCompanion.insert(name: 'Work', color: '#42A5F5'),
+      );
+      await pumpAddScreen(tester);
 
-    await tester.enterText(find.byType(TextField).first, '199');
-    await tester.tap(find.byKey(ValueKey('add-tag-chip-$tagId')));
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('add-save-and-add-another-btn')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+      await tester.enterText(find.byType(TextField).first, '199');
+      await tester.tap(find.byKey(ValueKey('add-tag-chip-$tagId')));
+      await tester.pump();
+      await tester.tap(
+        find.byKey(const ValueKey('add-save-and-add-another-btn')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.enterText(find.byType(TextField).first, '250');
-    await tester.tap(find.byKey(const ValueKey('add-save-btn')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+      await tester.enterText(find.byType(TextField).first, '250');
+      await tester.tap(find.byKey(const ValueKey('add-save-btn')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
-    final all = await db.transactionRepository.getAll();
-    expect(all, hasLength(2));
-    final first = all.firstWhere((t) => t.amountPaise == 19900);
-    final second = all.firstWhere((t) => t.amountPaise == 25000);
-    expect((await db.tagRepository.tagsForTransaction(first.id)).map((t) => t.id), [tagId]);
-    expect(await db.tagRepository.tagsForTransaction(second.id), isEmpty);
+      final all = await db.transactionRepository.getAll();
+      expect(all, hasLength(2));
+      final first = all.firstWhere((t) => t.amountPaise == 19900);
+      final second = all.firstWhere((t) => t.amountPaise == 25000);
+      expect(
+        (await db.tagRepository.tagsForTransaction(first.id)).map((t) => t.id),
+        [tagId],
+      );
+      expect(await db.tagRepository.tagsForTransaction(second.id), isEmpty);
 
-    await drainPendingTimers(tester);
-  });
+      await drainPendingTimers(tester);
+    },
+  );
 
   testWidgets('saving before tags load is refused rather than wiping them', (
     tester,

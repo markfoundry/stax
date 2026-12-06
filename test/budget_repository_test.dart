@@ -118,8 +118,10 @@ void main() {
       );
 
       expect(
-        (await db.budgetRepository.budgetVsSpentForMonth(2026, 9)).single
-            .spentPaise,
+        (await db.budgetRepository.budgetVsSpentForMonth(
+          2026,
+          9,
+        )).single.spentPaise,
         30000,
         reason: 'the budget carries forward; the spend against it does not',
       );
@@ -173,7 +175,10 @@ void main() {
 
   test('categoryId null means an overall budget', () async {
     final id = await db.budgetRepository.create(
-      BudgetsCompanion.insert(amountPaise: 2000000, periodStart: DateTime(2026, 7)),
+      BudgetsCompanion.insert(
+        amountPaise: 2000000,
+        periodStart: DateTime(2026, 7),
+      ),
     );
 
     final budget = await db.budgetRepository.getById(id);
@@ -235,20 +240,23 @@ void main() {
         ),
       );
       await db.budgetRepository.create(
-        BudgetsCompanion.insert(amountPaise: 100000, periodStart: DateTime(2026, 7)),
+        BudgetsCompanion.insert(
+          amountPaise: 100000,
+          periodStart: DateTime(2026, 7),
+        ),
       );
 
-      Future<void> spend(int categoryId, int amountPaise, int day) =>
-          db.transactionRepository
-              .create(
-                TransactionsCompanion.insert(
-                  amountPaise: amountPaise,
-                  type: TransactionType.expense,
-                  categoryId: categoryId,
-                  occurredAt: DateTime(2026, 7, day),
-                ),
-              )
-              .then((_) {});
+      Future<void> spend(int categoryId, int amountPaise, int day) => db
+          .transactionRepository
+          .create(
+            TransactionsCompanion.insert(
+              amountPaise: amountPaise,
+              type: TransactionType.expense,
+              categoryId: categoryId,
+              occurredAt: DateTime(2026, 7, day),
+            ),
+          )
+          .then((_) {});
 
       await spend(foodId, 15000, 5);
       await spend(transportId, 3000, 6);

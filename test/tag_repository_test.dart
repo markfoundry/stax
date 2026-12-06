@@ -96,27 +96,33 @@ void main() {
     expect(await db.tagRepository.getById(id), isNull);
   });
 
-  test('deleting a tag removes its transaction links but leaves the transaction itself', () async {
-    final tagId = await db.tagRepository.create(tag());
-    final txId = await makeTransaction();
-    await db.tagRepository.setTagsForTransaction(txId, [tagId]);
+  test(
+    'deleting a tag removes its transaction links but leaves the transaction itself',
+    () async {
+      final tagId = await db.tagRepository.create(tag());
+      final txId = await makeTransaction();
+      await db.tagRepository.setTagsForTransaction(txId, [tagId]);
 
-    await db.tagRepository.deleteTag(tagId);
+      await db.tagRepository.deleteTag(tagId);
 
-    expect(await db.tagRepository.tagsForTransaction(txId), isEmpty);
-    expect(await db.transactionRepository.getById(txId), isNotNull);
-  });
+      expect(await db.tagRepository.tagsForTransaction(txId), isEmpty);
+      expect(await db.transactionRepository.getById(txId), isNotNull);
+    },
+  );
 
-  test('deleting a transaction removes its tag links but leaves the tag itself', () async {
-    final tagId = await db.tagRepository.create(tag());
-    final txId = await makeTransaction();
-    await db.tagRepository.setTagsForTransaction(txId, [tagId]);
+  test(
+    'deleting a transaction removes its tag links but leaves the tag itself',
+    () async {
+      final tagId = await db.tagRepository.create(tag());
+      final txId = await makeTransaction();
+      await db.tagRepository.setTagsForTransaction(txId, [tagId]);
 
-    await db.transactionRepository.deleteTransaction(txId);
+      await db.transactionRepository.deleteTransaction(txId);
 
-    expect(await db.tagRepository.getById(tagId), isNotNull);
-    expect((await db.tagRepository.watchAllLinks().first), isEmpty);
-  });
+      expect(await db.tagRepository.getById(tagId), isNotNull);
+      expect((await db.tagRepository.watchAllLinks().first), isEmpty);
+    },
+  );
 
   group('tagsForTransaction / setTagsForTransaction', () {
     test('a transaction starts with no tags', () async {
@@ -178,16 +184,19 @@ void main() {
     });
   });
 
-  test('watchAllLinks emits every transaction-tag link across all transactions', () async {
-    final txA = await makeTransaction();
-    final txB = await makeTransaction();
-    final work = await db.tagRepository.create(tag(name: 'Work'));
-    final personal = await db.tagRepository.create(tag(name: 'Personal'));
+  test(
+    'watchAllLinks emits every transaction-tag link across all transactions',
+    () async {
+      final txA = await makeTransaction();
+      final txB = await makeTransaction();
+      final work = await db.tagRepository.create(tag(name: 'Work'));
+      final personal = await db.tagRepository.create(tag(name: 'Personal'));
 
-    await db.tagRepository.setTagsForTransaction(txA, [work]);
-    await db.tagRepository.setTagsForTransaction(txB, [work, personal]);
+      await db.tagRepository.setTagsForTransaction(txA, [work]);
+      await db.tagRepository.setTagsForTransaction(txB, [work, personal]);
 
-    final links = await db.tagRepository.watchAllLinks().first;
-    expect(links, hasLength(3));
-  });
+      final links = await db.tagRepository.watchAllLinks().first;
+      expect(links, hasLength(3));
+    },
+  );
 }
