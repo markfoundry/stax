@@ -14,7 +14,7 @@ final smsCaptureFeatureProvider = Provider<bool>((ref) => kSmsCapture);
 /// The privacy line under Profile and Settings, and the SMS-free wording
 /// while the switch is off.
 final privacyTaglineProvider = Provider<String>(
-  (ref) => ref.watch(smsCaptureFeatureProvider)
+  (ref) => kSmsCapture && ref.watch(smsCaptureFeatureProvider)
       ? 'On-device only · SMS opt-in · no account · no ads'
       : 'On-device only · no account · no ads',
 );

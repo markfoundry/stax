@@ -59,7 +59,7 @@ Future<void> runRestoreFromBackup(BuildContext context, WidgetRef ref) async {
     title: 'Replace everything on this phone with this backup?',
     message: backupSummary(
       backup,
-      mentionsReviewQueue: ref.read(smsCaptureFeatureProvider),
+      mentionsReviewQueue: kSmsCapture && ref.read(smsCaptureFeatureProvider),
     ),
     confirmLabel: 'Replace everything',
   );

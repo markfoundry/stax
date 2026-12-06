@@ -19,8 +19,8 @@
 -keep class es.antonborri.home_widget.** { *; }
 -keep class * extends es.antonborri.home_widget.HomeWidgetProvider { *; }
 
-# The app's own components: the activity, every widget provider, and the SMS
-# receiver and channel (declared in AndroidManifest.xml / bound by name).
+# The app's own components: the activity and every widget provider (declared
+# in AndroidManifest.xml / bound by name). The SMS classes have their own
+# file, proguard-sms.pro, used only by a build with the SMS define.
 -keep class in.stax.stax.MainActivity { *; }
 -keep class in.stax.stax.*WidgetProvider { *; }
--keep class in.stax.stax.sms.** { *; }

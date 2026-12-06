@@ -1,16 +1,17 @@
 package `in`.stax.stax
 
 import android.content.Intent
-import `in`.stax.stax.sms.SmsCaptureChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
-    private var smsCapture: SmsCaptureChannel? = null
+    // Empty in a default build, the real channel only with the SMS define:
+    // see SmsCaptureBinding in src/nosms and src/sms.
+    private var smsCapture: SmsCaptureBinding? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        smsCapture = SmsCaptureChannel(this).also {
+        smsCapture = SmsCaptureBinding(this).also {
             it.register(flutterEngine.dartExecutor.binaryMessenger)
         }
     }

@@ -19,6 +19,8 @@ import 'package:stax/ui/screens/settings/auto_capture_screen.dart';
 import 'package:stax/ui/screens/settings/merchant_rules_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 
+import 'package:stax/utils/sms_capture_switch.dart';
+
 import 'test_utils.dart';
 
 class FakeChannel extends SmsCaptureChannel {
@@ -106,6 +108,10 @@ const debitZomato =
 const debitSwiggy =
     'Rs 450.00 debited from A/c XX1234 on 08-11-26 to VPA swiggy@icici '
     '(UPI Ref 123456789012). Not you? Call 18002586161';
+
+// Tests marked `skip: !kSmsCapture` reach the SMS screens through the app's
+// own gates, which are compiled in only with the define:
+//   flutter test --dart-define=STAX_SMS_CAPTURE=true
 
 void main() {
   late AppDatabase db;
@@ -372,7 +378,7 @@ void main() {
       final rule = await db.select(db.merchantRules).getSingle();
       expect(rule.autoAdd, isFalse);
       await teardownTree(tester);
-    });
+    }, skip: !kSmsCapture);
 
     testWidgets('a flagged card offers no auto-add, only a caution', (
       tester,
@@ -437,7 +443,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('1 to review'), findsOneWidget);
       await teardownTree(tester);
-    });
+    }, skip: !kSmsCapture);
   });
 
   group('AutoCaptureScreen', () {

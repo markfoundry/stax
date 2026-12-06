@@ -29,6 +29,10 @@ import 'package:stax/utils/sms_capture_switch.dart';
 import 'backup_test_utils.dart';
 import 'test_utils.dart';
 
+// Tests marked `skip: !kSmsCapture` reach the SMS screens through the app's
+// own gates, which are compiled in only with the define:
+//   flutter test --dart-define=STAX_SMS_CAPTURE=true
+
 void main() {
   late AppDatabase db;
 
@@ -104,10 +108,38 @@ void main() {
   }
 
   group('switch off, as shipped to Play', () {
-    test('the provider follows the compile-time switch', () {
+    test('the switch is on only when the define says exactly "true"', () {
+      // Read the define a second way, so this can disagree with the switch:
+      // a `defaultValue: true`, a renamed define or a hard-coded `true`
+      // fails here in the default run (no define), and the define not
+      // reaching the switch fails in the run that passes it.
+      const define = String.fromEnvironment('STAX_SMS_CAPTURE');
+      const expectOn = define == 'true';
+      expect(kSmsCapture, expectOn, reason: 'define is "$define"');
+
       final container = ProviderContainer();
       addTearDown(container.dispose);
-      expect(container.read(smsCaptureFeatureProvider), kSmsCapture);
+      expect(container.read(smsCaptureFeatureProvider), expectOn);
+      expect(
+        container.read(privacyTaglineProvider),
+        expectOn
+            ? 'On-device only · SMS opt-in · no account · no ads'
+            : 'On-device only · no account · no ads',
+      );
+    });
+
+    test('overriding the provider cannot turn SMS on in a build without '
+        'the define', () {
+      // The gates are `kSmsCapture && provider`, so the SMS screens are not
+      // even compiled into a default build.
+      final container = ProviderContainer(
+        overrides: [smsCaptureFeatureProvider.overrideWithValue(true)],
+      );
+      addTearDown(container.dispose);
+      expect(
+        container.read(privacyTaglineProvider).contains('SMS'),
+        kSmsCapture,
+      );
     });
 
     test('a default build has the switch off', () {
@@ -242,14 +274,14 @@ void main() {
         findsOneWidget,
       );
       await drain(tester);
-    });
+    }, skip: !kSmsCapture);
 
     testWidgets('onboarding says SMS is opt-in', (tester) async {
       await pump(tester, const OnboardingScreen(), smsCapture: true);
 
       expect(find.text('SMS only if you opt in'), findsOneWidget);
       await drain(tester);
-    });
+    }, skip: !kSmsCapture);
 
     testWidgets('the To review card shows the waiting rows', (tester) async {
       await seedEarlierCapture();
@@ -261,7 +293,7 @@ void main() {
 
       expect(find.text('1 to review'), findsOneWidget);
       await drain(tester);
-    });
+    }, skip: !kSmsCapture);
   });
 
   group('Android side follows the switch', () {
@@ -292,6 +324,73 @@ void main() {
       expect(main, contains('android.permission.RECEIVE_SMS'));
       expect(main, contains('android.permission.READ_SMS'));
       expect(main, contains('in.stax.stax.sms.SmsCaptureReceiver'));
+    });
+
+    test('no SMS code is in the folders a default build compiles', () {
+      // Anything under src/main or src/nosms goes into every build.
+      final smsCode = RegExp(
+        r'READ_SMS|RECEIVE_SMS|Telephony|SMS_RECEIVED|stax\.sms\b'
+        r'|SmsQueue|SmsInbox|SmsFilter|SmsCaptureReceiver|SmsCaptureChannel'
+        r'|sms_capture',
+      );
+      var files = 0;
+      for (final root in [
+        'android/app/src/main/kotlin',
+        'android/app/src/nosms/kotlin',
+      ]) {
+        for (final entry in Directory(root).listSync(recursive: true)) {
+          if (entry is! File || !entry.path.endsWith('.kt')) continue;
+          files++;
+          final code = entry.readAsStringSync().replaceAll(
+            RegExp(r'/\*[\s\S]*?\*/|//.*'),
+            '',
+          );
+          expect(smsCode.hasMatch(code), isFalse, reason: entry.path);
+        }
+      }
+      expect(files, greaterThan(5));
+      expect(
+        File(
+          'android/app/src/nosms/kotlin/in/stax/stax/SmsCaptureBinding.kt',
+        ).existsSync(),
+        isTrue,
+      );
+    });
+
+    test('Gradle compiles the SMS classes and keeps them only for the '
+        'define', () {
+      final gradle = File('android/app/build.gradle.kts').readAsStringSync();
+      expect(
+        gradle,
+        contains('if (smsCapture) "src/sms/kotlin" else "src/nosms/kotlin"'),
+      );
+      expect(
+        gradle,
+        contains('if (smsCapture) proguardFiles("proguard-sms.pro")'),
+      );
+      for (final file in [
+        'SmsCaptureChannel',
+        'SmsCaptureReceiver',
+        'SmsInbox',
+        'SmsQueue',
+      ]) {
+        expect(
+          File(
+            'android/app/src/sms/kotlin/in/stax/stax/sms/$file.kt',
+          ).existsSync(),
+          isTrue,
+          reason: file,
+        );
+      }
+      // The always-applied rules must not keep SMS classes alive.
+      final rules = File(
+        'android/app/proguard-rules.pro',
+      ).readAsLinesSync().where((line) => line.trimLeft().startsWith('-keep'));
+      expect(rules.where((line) => line.contains('sms')), isEmpty);
+      expect(
+        File('android/app/proguard-sms.pro').readAsStringSync(),
+        contains('-keep class in.stax.stax.sms.**'),
+      );
     });
 
     test('Gradle adds that module only for the same define as Dart', () {

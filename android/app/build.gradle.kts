@@ -88,6 +88,17 @@ android {
         }
     }
 
+    // The SMS classes (receiver, inbox reader, queue, channel) are compiled
+    // only with the define. A default build gets src/nosms, whose one class
+    // is an empty stand-in, so nothing of SMS capture is in its dex.
+    sourceSets {
+        getByName("main").kotlin.srcDir(if (smsCapture) "src/sms/kotlin" else "src/nosms/kotlin")
+        if (smsCapture) {
+            getByName("debug").kotlin.srcDir("src/smsDebug/kotlin")
+            getByName("test").kotlin.srcDir("src/smsTest/kotlin")
+        }
+    }
+
     buildTypes {
         // :sms_capture has debug and release; Flutter's profile uses release.
         configureEach {
@@ -103,6 +114,8 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            // Keeps the SMS receiver and channel; only when they are compiled in.
+            if (smsCapture) proguardFiles("proguard-sms.pro")
         }
     }
 }

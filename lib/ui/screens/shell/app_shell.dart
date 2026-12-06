@@ -22,6 +22,7 @@ import '../budgets/budgets_screen.dart';
 import '../home/home_screen.dart';
 import '../pending/pending_screen.dart';
 import '../transactions/transactions_screen.dart';
+import '../../../utils/sms_capture_switch.dart';
 
 /// The bottom-nav shell: Home / Transactions / Analytics / Budgets live in
 /// an [IndexedStack] so switching tabs doesn't lose scroll position
@@ -80,7 +81,7 @@ class _AppShellState extends State<AppShell>
       // The capture notification (stax://pending) opens the review inbox.
       // Builds without SMS capture have no inbox and ignore the link.
       final container = ProviderScope.containerOf(context, listen: false);
-      if (container.read(smsCaptureFeatureProvider)) {
+      if (kSmsCapture && container.read(smsCaptureFeatureProvider)) {
         _afterNextFrame(() => openPendingScreen(context));
       }
       return;

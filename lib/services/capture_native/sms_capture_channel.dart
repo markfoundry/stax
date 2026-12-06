@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Dart side of the native SMS capture channel
-/// (android/app/src/main/kotlin/in/stax/stax/sms/SmsCaptureChannel.kt).
+/// (android/app/src/sms/kotlin/in/stax/stax/sms/SmsCaptureChannel.kt).
 ///
 /// Off Android (web included) every call is a no-op returning false, 0 or an
 /// empty list, so callers need no platform checks. Entries are maps with keys

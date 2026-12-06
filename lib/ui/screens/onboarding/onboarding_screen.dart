@@ -9,6 +9,7 @@ import '../../utils/formatters.dart';
 import '../../widgets/currency_picker_sheet.dart';
 import '../../widgets/pressable_scale.dart';
 import '../../theme/motion.dart';
+import '../../../utils/sms_capture_switch.dart';
 
 /// First-run flow, shown while `settings.onboardingComplete` is false (see
 /// main.dart's `_RootRouter`): welcome -> name -> currency -> done. Finishing
@@ -400,7 +401,8 @@ class _PrivacyChips extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final labels = [
-      if (ref.watch(smsCaptureFeatureProvider)) 'SMS only if you opt in',
+      if (kSmsCapture && ref.watch(smsCaptureFeatureProvider))
+        'SMS only if you opt in',
       'No account',
       'No ads',
       'Nothing uploaded',
