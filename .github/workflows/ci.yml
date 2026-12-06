@@ -16,7 +16,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -26,11 +26,11 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # The Flutter version is the one pinned in pubspec.yaml (environment.flutter).
+      # Pinned here; pubspec.yaml allows this version or newer.
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
-          flutter-version-file: pubspec.yaml
+          flutter-version: 3.47.0
           cache: true
 
       - run: flutter pub get
@@ -41,10 +41,10 @@ jobs:
         run: dart format --output=none --set-exit-if-changed lib test
 
       - name: Tests (the default build, no SMS capture)
-        run: flutter test
+        run: flutter test --timeout 2m
 
       - name: Tests (with SMS capture compiled in)
-        run: flutter test --dart-define=STAX_SMS_CAPTURE=true
+        run: flutter test --timeout 2m --dart-define=STAX_SMS_CAPTURE=true
 
       # Signed with the debug key here (no upload key in CI): this build is
       # only inspected, never published. It also writes android/gradlew.

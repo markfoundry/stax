@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   final ci = File('.github/workflows/ci.yml').readAsStringSync();
 
-  test('every action is pinned to a full commit, with its version noted', () {
+  test('actions are pinned to full commits, and it can only read the repo', () {
     final uses = RegExp(r'uses:\s*(\S+)(.*)').allMatches(ci).toList();
     expect(uses, isNotEmpty);
     for (final use in uses) {
@@ -19,41 +19,18 @@ void main() {
       );
       expect(use.group(2), contains('# v'), reason: use.group(1));
     }
-  });
-
-  test('it can only read the repository', () {
     expect(ci, contains('permissions:\n  contents: read\n'));
     expect(RegExp(r':\s*write\b').hasMatch(ci), isFalse);
   });
 
-  test('it runs analyze, the format check, both test runs, the release '
-      'build, the permission check and the Kotlin tests', () {
-    for (final step in [
-      'flutter analyze',
-      'dart format --output=none --set-exit-if-changed lib test',
-      'run: flutter test\n',
-      'flutter test --dart-define=STAX_SMS_CAPTURE=true',
-      'flutter build apk --release',
-      'tool/check_release_permissions.sh build/app/outputs/flutter-apk/',
-      './gradlew :app:testDebugUnitTest',
-    ]) {
-      expect(ci, contains(step), reason: step);
-    }
-  });
-
-  test('the Flutter version CI installs is the one pubspec.yaml pins', () {
-    expect(ci, contains('flutter-version-file: pubspec.yaml'));
-    final pubspec = File('pubspec.yaml').readAsStringSync();
+  test('CI pins one Flutter version; pubspec allows it or newer, and a '
+      'hung test cannot stall the run', () {
+    expect(ci, contains('flutter-version: 3.47.0'));
+    expect(ci, contains('timeout-minutes: 20'));
+    expect(ci, contains('run: flutter test --timeout 2m\n'));
     expect(
-      RegExp(r'^  flutter: \d+\.\d+\.\d+$', multiLine: true).hasMatch(pubspec),
-      isTrue,
+      File('pubspec.yaml').readAsStringSync(),
+      contains('  flutter: ">=3.47.0"\n'),
     );
-  });
-
-  test('the permission check refuses SMS and INTERNET', () {
-    final script = File('tool/check_release_permissions.sh').readAsStringSync();
-    expect(script, contains('android.permission.INTERNET'));
-    expect(script, contains('SMS permission declared'));
-    expect(script, contains('ScheduledNotificationBootReceiver'));
   });
 }

@@ -48,7 +48,7 @@ receiver or screen. The code stays in the repo behind one build switch
 
 ## Build
 
-Requires the Flutter stable SDK. From the repository root:
+Requires Flutter 3.47.0 or newer (CI uses 3.47.0). From the repository root:
 
 ```bash
 flutter pub get
