@@ -64,8 +64,8 @@ flutter pub get
 flutter build apk --release --target-platform android-arm64 --split-per-abi
 ```
 
-## License
+## Licence
 
-Proprietary. All rights reserved. See [LICENSE](LICENSE).
+The code is (c) 2026 Priyanshu Garg, under the [PolyForm Strict License 1.0.0](LICENSE): personal and other noncommercial use is fine. Sharing it or changing it is not, unless the owner agrees; a pull request to `main` is always welcome (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
 
 Created by [Priyans-hu](https://github.com/Priyans-hu).
