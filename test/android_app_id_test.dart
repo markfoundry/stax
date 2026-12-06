@@ -46,7 +46,7 @@ void main() {
     expect(classes.toSet(), {'$namespace.MainActivity'});
   });
 
-  test('every manifest component name resolves under the namespace', () {
+  test("the app's own manifest components resolve under the namespace", () {
     final manifest = File(
       'android/app/src/main/AndroidManifest.xml',
     ).readAsStringSync();
@@ -54,15 +54,17 @@ void main() {
       r'<(?:activity|receiver|service|provider)\s+android:name="([^"]+)"',
     ).allMatches(manifest).map((m) => m.group(1)!);
 
+    var checked = 0;
     for (final name in names) {
+      // Plugin classes (com.dexterous..., io.flutter...) are named in full and
+      // live in their own libraries; only the app's own ones are ours.
+      if (!name.startsWith('.') && !name.startsWith('$namespace.')) continue;
       final cls = name.startsWith('.') ? '$namespace$name' : name;
       final path = 'android/app/src/main/kotlin/${cls.replaceAll('.', '/')}.kt';
-      expect(
-        File(path).existsSync() || name == r'${applicationName}',
-        isTrue,
-        reason: '$name should be a class in $path',
-      );
+      expect(File(path).existsSync(), isTrue, reason: '$name -> $path');
+      checked++;
     }
+    expect(checked, greaterThanOrEqualTo(8)); // MainActivity + 7 widgets
   });
 
   test(
