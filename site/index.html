@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stax: a private expense tracker for Android</title>
+<meta name="description" content="Stax is a private, on-device expense tracker for Android. Log spending and income, set budgets and see where your money goes. No account, no cloud. Source available.">
+<meta name="theme-color" content="#131418">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Stax">
+<meta property="og:title" content="Stax: see what's left to spend">
+<meta property="og:description" content="A private, on-device expense tracker for Android. Budgets, analytics, home-screen widgets. No account, no cloud.">
+<meta property="og:url" content="https://markfoundry.github.io/stax/">
+<meta property="og:image" content="https://markfoundry.github.io/stax/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Stax Home screen in a phone frame next to the headline: See what's left to spend.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Stax: see what's left to spend">
+<meta name="twitter:description" content="A private, on-device expense tracker for Android. Budgets, analytics, home-screen widgets. No account, no cloud.">
+<meta name="twitter:image" content="https://markfoundry.github.io/stax/og.png">
+<script>document.documentElement.classList.add('js');setTimeout(function(){if(!window.M)document.documentElement.classList.remove('js')},4000)</script>
+<link rel="stylesheet" href="motion.css?v=dev">
+<link rel="stylesheet" href="style.css?v=dev">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="ico" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="228" fill="#a3e635"/><path d="M352 704A250 250 0 1 1 704 672" fill="none" stroke="#0a0a0a" stroke-width="116" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5.5l6.5 6.5L9 18.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v15m-6-6l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="#top" aria-label="Stax, back to the top"><svg class="ico" width="34" height="34" aria-hidden="true"><use href="#ico"/></svg><span>Stax</span></a>
+    <nav class="links" aria-label="Sections">
+      <a href="#screens">Screenshots</a>
+      <a href="#features">Features</a>
+      <a href="#data-safety">Privacy</a>
+      <a href="#build">Build</a>
+    </nav>
+    <a class="btn ghost small" href="https://github.com/markfoundry/stax">GitHub</a>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="top">
+  <div class="wrap hero-grid">
+    <div class="intro">
+      <div class="listing" data-reveal>
+        <svg class="ico" width="112" height="112" role="img" aria-label="Stax app icon"><use href="#ico"/></svg>
+        <div>
+          <p class="app">Stax</p>
+          <p class="sub">Private expense tracker for Android</p>
+        </div>
+      </div>
+      <h1 data-reveal data-delay="70">See what's left to spend.</h1>
+      <p class="lede" data-reveal data-delay="130">Log spending and income, set budgets and see where your money goes. Everything stays on your phone: no account, no cloud.</p>
+      <div class="cta" id="hero-cta" data-reveal data-delay="190">
+        <a class="btn primary press" data-magnet="0.22" href="https://github.com/markfoundry/stax">View on GitHub</a>
+        <a class="btn ghost press" href="#build">Build from source</a>
+      </div>
+      <p class="honest" data-reveal data-delay="230">Source available. Not in an app store.</p>
+    </div>
+
+    <div class="stage" data-tilt-area>
+    <div class="ringbg" aria-hidden="true">
+      <svg viewBox="0 0 400 400" focusable="false">
+        <g transform="rotate(28 200 200)">
+          <circle cx="200" cy="200" r="168" fill="none" stroke="#202040" stroke-width="30"/>
+          <path d="M200 32A168 168 0 1 1 55 284" fill="none" stroke="#8983f2" stroke-opacity=".5" stroke-width="30" stroke-linecap="round"/>
+          <circle cx="200" cy="32" r="13" fill="#a3e635"/>
+        </g>
+      </svg>
+    </div>
+      <div class="scene" id="phone" data-tilt data-max="13" data-explode="0.85">
+        <div class="body" data-tilt-body>
+          <div class="plate" data-z="-20 -90" aria-hidden="true"></div>
+          <div class="frame">
+            <i class="cam" aria-hidden="true"></i>
+            <div class="screen" data-z="1 24">
+              <img src="img/home-dark.webp" width="640" height="1353" fetchpriority="high" alt="Stax Home screen: Left to spend 50,001 rupees, a budget ring at 17 percent, and the month's spending by category">
+            </div>
+            <div class="glass" data-z="3 48" aria-hidden="true"></div>
+          </div>
+          <div class="float ring-card" data-z="28 120" data-depth="16" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="52" height="52"><circle cx="32" cy="32" r="24" fill="none" stroke="#232340" stroke-width="8"/><path d="M32 8A24 24 0 0 1 53 20" fill="none" stroke="#8983f2" stroke-width="8" stroke-linecap="round"/><circle cx="32" cy="8" r="3.4" fill="#a3e635"/></svg>
+            <div><b>17%</b><span>of ₹60k</span></div>
+          </div>
+          <div class="float pace" data-z="22 160" data-depth="26" aria-hidden="true">
+            <svg width="18" height="18"><use href="#i-check"/></svg><span>6% under pace</span>
+          </div>
+          <div class="float save" data-z="22 96" data-depth="12" aria-hidden="true">
+            <svg width="18" height="18"><use href="#i-check"/></svg><span>Save expense</span>
+          </div>
+        </div>
+      </div>
+      <button class="pull press" id="pull" type="button" data-explode-for="phone" aria-pressed="false">Pull apart</button>
+    </div>
+  </div>
+</section>
+
+<section class="facts" aria-label="Facts about Stax">
+  <ul class="wrap facts-row rail-lite" data-stagger>
+    <li data-reveal><span class="k">Version</span><b>1.3.2</b><span class="s">Changelog, 2026-12-03</span></li>
+    <li data-reveal><span class="k">Requires</span><b>Android 7.0+</b><span class="s">Built with Flutter</span></li>
+    <li data-reveal><span class="k">Network</span><b>None</b><span class="s">No calls, no analytics</span></li>
+    <li data-reveal><span class="k">Account</span><b>None</b><span class="s">Data stays on the phone</span></li>
+    <li data-reveal><span class="k">Licence</span><b>PolyForm</b><span class="s">Strict 1.0.0, source available</span></li>
+  </ul>
+</section>
+
+<section class="gallery" id="screens" aria-labelledby="h-screens">
+  <div class="wrap head">
+    <h2 id="h-screens" data-reveal>Screenshots</h2>
+    <div class="seg" role="group" aria-label="Screenshot theme" data-reveal data-delay="60">
+      <button type="button" aria-pressed="true" data-look="dark">Dark</button>
+      <button type="button" aria-pressed="false" data-look="light">Light</button>
+    </div>
+  </div>
+  <div class="railwrap" data-rail-wrap>
+    <ul class="shots" data-rail tabindex="0" aria-label="Screenshots, scroll sideways">
+      <li class="shot">
+        <div class="tilt" data-tilt data-nodrag data-idle="0" data-max="8"><div data-tilt-body>
+          <div class="frame"><div class="screen"><img data-dark="img/add-dark.webp" data-light="img/add-light.webp" src="img/add-dark.webp" width="640" height="1353" loading="lazy" alt="The New entry screen: amount 450, category Food and Dining, date, account and note rows, and a Save expense button"></div></div>
+        </div></div>
+        <p class="cap">Add an expense</p><p class="capsub">Amount pad, category, payee, Save always in reach</p>
+      </li>
+      <li class="shot">
+        <div class="tilt" data-tilt data-nodrag data-idle="0" data-max="8"><div data-tilt-body>
+          <div class="frame"><div class="screen"><img data-dark="img/home-dark.webp" data-light="img/home-light.webp" src="img/home-dark.webp" width="640" height="1353" loading="lazy" alt="The Home screen: Left to spend, a budget ring with a pace tick, spent and income, and where the money went"></div></div>
+        </div></div>
+        <p class="cap">Left to spend</p><p class="capsub">A budget ring with a pace tick</p>
+      </li>
+      <li class="shot">
+        <div class="tilt" data-tilt data-nodrag data-idle="0" data-max="8"><div data-tilt-body>
+          <div class="frame"><div class="screen"><img data-dark="img/insights-dark.webp" data-light="img/insights-light.webp" src="img/insights-dark.webp" width="640" height="1353" loading="lazy" alt="The Insights screen: monthly spend bars for six months, daily average, biggest spend and a category donut"></div></div>
+        </div></div>
+        <p class="cap">Where it went</p><p class="capsub">Monthly trend and category breakdown</p>
+      </li>
+      <li class="shot wide">
+        <div class="tilt" data-tilt data-nodrag data-idle="0" data-max="8"><div data-tilt-body>
+          <div class="widget"><img data-dark="img/widget-dark.webp" data-light="img/widget-light.webp" src="img/widget-dark.webp" width="720" height="600" loading="lazy" alt="The This month home-screen widget: Spent 9,999 rupees, 17 percent of 60,000, with a quick add button"></div>
+        </div></div>
+        <p class="cap">Home-screen widgets</p><p class="capsub">This month, budget, spend trend and quick add</p>
+      </li>
+    </ul>
+    <div class="railctl">
+      <button type="button" class="round press" data-rail-prev aria-label="Previous screenshot"><svg width="22" height="22" style="transform:scaleX(-1)"><use href="#i-chev"/></svg></button>
+      <div class="dots" data-rail-dots></div>
+      <button type="button" class="round press" data-rail-next aria-label="Next screenshot"><svg width="22" height="22"><use href="#i-chev"/></svg></button>
+    </div>
+  </div>
+</section>
+
+<section class="features" id="features" aria-labelledby="h-features">
+  <div class="wrap">
+    <h2 id="h-features" data-reveal>Everything a money log needs, nothing it does not</h2>
+    <div class="cols" data-stagger>
+      <article data-reveal style="--c:#a3e635">
+        <h3>Log it</h3>
+        <ul>
+          <li>An amount pad that does sums (120+45), or a basic numpad if you prefer</li>
+          <li>Your last-used category is the default; payee suggestions fill the category and account</li>
+          <li>Today and Yesterday chips, and Save always in reach</li>
+          <li>Swipe an entry away and Undo it. Long-press the app icon for Add expense or Add income</li>
+          <li>Share a payment receipt or text into Stax to log it</li>
+        </ul>
+      </article>
+      <article data-reveal style="--c:#8983f2">
+        <h3>Plan it</h3>
+        <ul>
+          <li>Budgets, overall and per category, with progress tracking</li>
+          <li>Home answers "Left to spend", with a pace tick on the ring and one pace sentence</li>
+          <li>Recurring entries</li>
+          <li>Multiple currencies</li>
+        </ul>
+      </article>
+      <article data-reveal style="--c:#1ea5b8">
+        <h3>See it</h3>
+        <ul>
+          <li>Analytics: monthly trends, category breakdown, spending against income</li>
+          <li>Where it went: your month's categories as a donut with a legend</li>
+          <li>Page Home, Insights and Budgets back to your first transaction; past months are read-only</li>
+        </ul>
+      </article>
+      <article data-reveal style="--c:#199e70">
+        <h3>Keep it</h3>
+        <ul>
+          <li>Full backup and restore as JSON, which never includes SMS text</li>
+          <li>CSV import and export</li>
+          <li>Home-screen widgets: this month, budget, spend trend and quick add</li>
+          <li>Dark and light theme, and a first-run walkthrough</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="sms" id="sms" aria-labelledby="h-sms">
+  <div class="wrap sms-grid">
+    <div>
+      <h2 id="h-sms" data-reveal>Let bank texts fill your inbox. Only if you ask.</h2>
+      <p class="lede" data-reveal data-delay="60">Auto-capture is off by default. Turn it on in Settings > Auto-capture: Stax shows what it reads first and asks for the SMS permission only after you agree.</p>
+      <ul class="plain" data-stagger>
+        <li data-reveal>Reads only SMS from bank-style sender IDs (like AX-HDFCBK), never 10-digit contact numbers.</li>
+        <li data-reveal>Keeps amount, type, merchant, account last-4 and time. Each capture waits in To review.</li>
+        <li data-reveal>The SMS text is held on the phone only until Stax reads out the amount, then deleted. It is never in a backup or CSV export.</li>
+        <li data-reveal>Nothing leaves the phone. Turning capture off deletes any held text.</li>
+      </ul>
+      <p class="fine" data-reveal>Sideloaded on Android 13 or later and the permission is blocked? Open App info, the three dots, Allow restricted settings, then try again.</p>
+    </div>
+    <figure class="flow" data-stagger>
+      <div class="bubble" data-reveal="left">
+        <span class="from">AX-HDFCBK</span>
+        <p>Rs 250.00 debited from A/c XX1234 to VPA swiggy@icici</p>
+      </div>
+      <svg class="down" width="28" height="28" aria-hidden="true" data-reveal="fade"><use href="#i-down"/></svg>
+      <div class="parsed" data-reveal="right">
+        <div class="prow"><span class="dot"></span><b>₹250.00</b><span>swiggy</span><span class="pill">A/c XX1234</span></div>
+        <p>Waiting in To review</p>
+      </div>
+      <figcaption data-reveal="fade">A made-up example. The SMS text is deleted once Stax has read the amount.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="details" aria-label="About this app">
+  <div class="wrap details-grid">
+    <div class="main-col">
+      <section aria-labelledby="h-about" data-reveal>
+        <h2 id="h-about">About this app</h2>
+        <p>Stax is a private, on-device expense tracker for Android. Log spending and income, set budgets, and see where your money goes, with everything stored locally on your phone. No account, no cloud, minimal permissions.</p>
+        <p>Entry is built for speed: a pad that does sums, your last category pre-selected, and payee suggestions that fill in the rest. You can page back through past months to your first transaction.</p>
+      </section>
+      <section aria-labelledby="h-new" data-reveal>
+        <h2 id="h-new">What's new</h2>
+        <p class="meta">Version 1.3.2, 2026-12-03</p>
+        <p>Add screen polish, a basic numpad option and a haptics pass.</p>
+        <ul class="plain tight">
+          <li>Settings > Calculator keys: switch off the + − × ÷ = keys for a basic numpad.</li>
+          <li>The amount is grouped as you type, and All opens every category as a grid.</li>
+          <li>One haptics vocabulary: a tick for a choice, firm for a delete, plus success, warning and error.</li>
+        </ul>
+        <p class="meta">Unreleased, in the changelog</p>
+        <ul class="plain tight">
+          <li>Home: "Where it went" becomes a donut with the month's total in the middle.</li>
+          <li>Activity opens on the current month, with a month switcher and an All time chip.</li>
+          <li>A floating frosted-glass bottom bar.</li>
+          <li>A "Count toward budget" switch on the Add screen, so a one-off can stay out of your budget.</li>
+        </ul>
+        <p><a class="link" href="https://github.com/markfoundry/stax/blob/main/CHANGELOG.md">Read the full changelog</a></p>
+      </section>
+    </div>
+
+    <div class="side-col">
+      <section class="safety" id="data-safety" aria-labelledby="h-safety" data-reveal>
+        <h2 id="h-safety">Data safety</h2>
+        <p class="muted">From the project's README and contributing rules. The code is open, so you can check.</p>
+        <ul class="checks">
+          <li><svg width="22" height="22" aria-hidden="true"><use href="#i-check"/></svg><div><b>Stays on your phone</b><span>All data lives in a local SQLite database on the device.</span></div></li>
+          <li><svg width="22" height="22" aria-hidden="true"><use href="#i-check"/></svg><div><b>No network calls</b><span>No analytics, no backend, no account.</span></div></li>
+          <li><svg width="22" height="22" aria-hidden="true"><use href="#i-check"/></svg><div><b>No camera, location or contacts access</b><span>Stax requests none of these permissions.</span></div></li>
+          <li><svg width="22" height="22" aria-hidden="true"><use href="#i-check"/></svg><div><b>SMS is opt-in</b><span>Off by default, and bank-style senders only.</span></div></li>
+          <li><svg width="22" height="22" aria-hidden="true"><use href="#i-check"/></svg><div><b>SMS text never leaves the app</b><span>Not in a backup, not in a CSV export.</span></div></li>
+        </ul>
+      </section>
+      <section class="info" aria-labelledby="h-info" data-reveal>
+        <h2 id="h-info">App info</h2>
+        <dl>
+          <div><dt>Version</dt><dd>1.3.2 (build 6)</dd></div>
+          <div><dt>Requires</dt><dd>Android 7.0 or later</dd></div>
+          <div><dt>Package</dt><dd>in.stax.stax</dd></div>
+          <div><dt>Built with</dt><dd>Flutter</dd></div>
+          <div><dt>Licence</dt><dd>PolyForm Strict 1.0.0</dd></div>
+          <div><dt>Source</dt><dd><a class="link" href="https://github.com/markfoundry/stax">github.com/markfoundry/stax</a></dd></div>
+          <div><dt>Created by</dt><dd><a class="link" href="https://github.com/Priyans-hu">Priyans-hu</a></dd></div>
+        </dl>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="build" id="build" aria-labelledby="h-build">
+  <div class="wrap build-grid">
+    <div>
+      <h2 id="h-build" data-reveal>Build it from source</h2>
+      <p class="lede" data-reveal data-delay="60">Stax is not in an app store. You build the APK yourself with the Flutter stable SDK, then install it on your phone.</p>
+      <p class="fine" data-reveal data-delay="100">Run the commands from the repo root. Flutter puts the APK in <code>build/app/outputs/flutter-apk/</code>. The README has the build section.</p>
+      <p data-reveal data-delay="130"><a class="btn ghost press" href="https://github.com/markfoundry/stax#build">Read the build section</a></p>
+    </div>
+    <div class="code" data-reveal="scale">
+      <div class="codebar"><span>Terminal</span><button type="button" class="copy press" data-copy="#build-cmds"><svg width="18" height="18" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+      <pre id="build-cmds" tabindex="0"><code>git clone https://github.com/markfoundry/stax.git
+cd stax
+flutter pub get
+flutter build apk --release --target-platform android-arm64 --split-per-abi</code></pre>
+      <p class="sr" role="status" aria-live="polite" id="copy-status"></p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-top">
+      <a class="brand" href="#top" aria-label="Stax, back to the top"><svg class="ico" width="34" height="34" aria-hidden="true"><use href="#ico"/></svg><span>Stax</span></a>
+      <nav aria-label="Project links">
+        <a href="https://github.com/markfoundry/stax">GitHub</a>
+        <a href="https://github.com/markfoundry/stax/blob/main/LICENSE">LICENSE</a>
+        <a href="https://github.com/markfoundry/stax/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>
+        <a href="https://github.com/markfoundry/stax/issues">Issues</a>
+      </nav>
+    </div>
+    <p>Source available under PolyForm Strict: free for personal and noncommercial use. Pull requests welcome.</p>
+    <p class="honest">Source available. Not in an app store. This page loads nothing from other sites.</p>
+  </div>
+</footer>
+
+<nav class="dock" data-bar="#hero-cta" aria-label="Quick actions">
+  <a class="btn primary press" href="https://github.com/markfoundry/stax">View on GitHub</a>
+  <a class="btn ghost press" href="#build">Build from source</a>
+</nav>
+
+<script src="motion.js?v=dev" defer></script>
+<script src="app.js?v=dev" defer></script>
+</body>
+</html>
