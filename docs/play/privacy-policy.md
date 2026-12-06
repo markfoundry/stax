@@ -24,11 +24,14 @@ what Stax stores, what it never collects, and how you remove it.
   savings goals, accounts and categories.
 - Settings: the name you choose to show, currency, theme, the day your month
   starts, and your alert and reminder switches.
-- Receipt photos: only if you share an image into Stax. A copy is saved in
-  Stax's private storage and its file path is kept with the entry.
+- Receipt photos: only if you share an image into Stax and then save the
+  entry. A copy is saved in Stax's private storage and its file path is kept
+  with the entry. Closing the screen without saving keeps nothing, and the
+  copy is deleted when you delete the entry.
 - Small bookkeeping values: when you last backed up, which budget alerts have
-  already fired, which suggestions you dismissed, and the figures shown on your
-  home-screen widgets.
+  already fired, which suggestions you dismissed, the figures shown on your
+  home-screen widgets, and the bill reminders waiting to be shown (payee and
+  amount).
 - A safety copy of your data (a JSON file) that Stax writes on the phone just
   before a restore. The two newest are kept.
 
@@ -73,9 +76,13 @@ the other app does with the file.
   (amount, type, category, account, payee, note, date, how it was added, the
   receipt file path), tags, budgets, recurring entries, savings goals, and your
   settings (name, currency, month start day, theme, alert switches). Receipt
-  photos are not inside the file.
+  photos are not inside the file. If you restored a backup from a build with
+  SMS capture, the file also carries that build's merchant rules and the last
+  four digits linked to an account; this build keeps them but does not show
+  or use them.
 - Export CSV: one row per transaction with date, type, amount, category,
-  account, payee, note and origin (manual, scan or share).
+  account, payee, note and origin (manual, scan or share; an entry restored
+  from a backup made by a build with SMS capture can also say sms).
 - Monthly report: a PDF for one month with the category breakdown, budget
   status, top payees, a 6-month trend, and optionally every transaction of
   that month.
@@ -83,9 +90,11 @@ the other app does with the file.
 These files are not encrypted. Keep them somewhere you trust.
 
 Android's automatic cloud backup is switched off for Stax, so nothing goes to
-your Google account on its own. If you move to a new phone with Android's
-phone-to-phone transfer, Android may copy Stax's data straight to the new phone
-(a direct copy, not an upload).
+your Google account on its own. When you set up a new phone with Android's
+phone-to-phone transfer, Android may copy only Stax's small bookkeeping values
+(listed above). Your transactions, the settings stored with them, receipt
+photos and safety copies are not copied. To move them, use Settings > Back up
+now on the old phone and Settings > Restore on the new one (a JSON file).
 
 Restore: you pick a Stax JSON file. Stax checks it, saves a safety copy, and
 replaces the data on the phone.
@@ -94,9 +103,10 @@ replaces the data on the phone.
 
 - One entry: swipe it away or open it and delete.
 - Settings > Erase all data: removes your transactions, budgets and recurring
-  entries and resets categories to the defaults. It keeps your accounts, tags,
-  savings goals, name and settings. `[owner to confirm this is the wording you
-  want, or widen what Erase removes]`
+  entries, every receipt photo, and the safety copies kept from earlier
+  restores, and resets categories to the defaults. The confirmation lists the
+  same things before anything is deleted. It keeps your accounts, tags,
+  savings goals, name and settings.
 - Everything: uninstall Stax, or open Android Settings > Apps > Stax > Storage
   and choose Clear storage. This removes the database, receipt copies, safety
   copies and settings.

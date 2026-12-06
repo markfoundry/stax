@@ -11,11 +11,13 @@
   cloud-backup: everything excluded. Nothing about a user's finances leaves
   the device.
 
-  device-transfer: allowed. A phone-to-phone migration is a local, explicitly
-  user-initiated copy, not an upload, so it doesn't break the promise - and
-  it's the one path that saves a user's history when they change devices.
-  (On API 31+, allowBackup="false" only disables cloud backup; D2D has to be
-  governed here.)
+  device-transfer: shared preferences only (backup reminders, alert markers,
+  widget figures). The sqlite database, receipts/ and backups/ live in
+  app_flutter (the "root" domain), which is deliberately not included: a
+  phone-to-phone copy does not carry the user's history, and the privacy
+  policy says so. Moving it is the user's choice, through Settings > Back up
+  now and Restore. (On API 31+, allowBackup="false" only disables cloud
+  backup; D2D has to be governed here.)
 -->
 <data-extraction-rules>
     <cloud-backup>
@@ -26,11 +28,8 @@
         <exclude domain="external" />
     </cloud-backup>
     <device-transfer>
-        <include domain="file" path="." />
-        <include domain="database" path="." />
         <include domain="sharedpref" path="." />
-        <!-- Raw SMS queue and the native opt-in flag stay on this phone. -->
-        <exclude domain="file" path="sms_capture_queue.json" />
+        <!-- The native SMS opt-in flag stays on this phone. -->
         <exclude domain="sharedpref" path="stax_sms_capture.xml" />
     </device-transfer>
 </data-extraction-rules>

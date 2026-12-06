@@ -37,7 +37,7 @@ Data types, one by one (select none of them as collected):
 | Financial info (transactions, budgets, account balances) | No | No | User-entered, stored in `stax.sqlite` in app storage (`lib/data/local/connection/native.dart`), never transmitted. `[verify in Play Console]` the on-device-only wording in the help text |
 | Location | No | No | No location permission, no location package |
 | Messages (SMS, emails) | No | No | No SMS permission, receiver or UI in this build (`android/sms_capture` is not included) |
-| Photos and videos | No | No | Only images the user shares into Stax are copied to private app storage; no media permission (`receipt_image_store.dart`) |
+| Photos and videos | No | No | Only an image the user shares into Stax and then saves with an entry is copied to private app storage; no media permission (`receipt_store.dart`) |
 | Contacts, calendar, files and docs, audio, health, web history, app activity, device or other IDs | No | No | No permission, no package |
 
 ## Security practices
@@ -45,7 +45,7 @@ Data types, one by one (select none of them as collected):
 | Question | Answer | Evidence |
 |---|---|---|
 | Is all of the user data encrypted in transit? | Not applicable (nothing is transmitted). If the console forces a choice, pick what it allows for "no data collected" | No network permission |
-| Can users request that data be deleted? | Not applicable (no data is collected). In practice: uninstall, Clear storage, or Settings > Erase all data (which keeps accounts, tags, goals and settings, see the privacy policy) | `AppDatabase.eraseAllData` |
+| Can users request that data be deleted? | Not applicable (no data is collected). In practice: uninstall, Clear storage, or Settings > Erase all data (removes transactions, budgets, recurring entries, receipt photos and the pre-restore safety copies; keeps accounts, tags, goals and settings, see the privacy policy) | `eraseEverything` in `erase_service.dart` |
 | Committed to the Play Families Policy? | No (not a children's app) | Target audience 18 and over |
 | Independent security review? | No | none done |
 
@@ -54,7 +54,10 @@ Data types, one by one (select none of them as collected):
 - Advertising ID: No. No ads SDK and no `AD_ID` permission in the manifest.
 - Android's own cloud backup: off. `android:allowBackup="false"` and
   `res/xml/data_extraction_rules.xml` excludes everything from `cloud-backup`.
-  Phone-to-phone `device-transfer` is allowed (a direct copy, not an upload).
+  Phone-to-phone `device-transfer` copies shared preferences only (small
+  bookkeeping values). The database, receipt photos and safety copies live in
+  `app_flutter`, which no rule includes, so they are not transferred; the
+  user moves them with Settings > Back up now and Restore.
 - Privacy policy URL: `[hosted privacy policy URL]`, text in `privacy-policy.md`.
 
 ## Keep this form true
