@@ -398,7 +398,7 @@ final _plainNumber = RegExp(r'^(?:[0-9][0-9.,   ]*|[.,][0-9]+)$');
 
   if (!_plainNumber.hasMatch(s)) {
     // "1+1" after a leading "+" was taken, "2*3", "SUM(A1)".
-    final formula = RegExp(r'[=+*/()]').hasMatch(s);
+    final formula = RegExp(r'[=+*()]').hasMatch(s);
     return (null, formula ? csvAmountFormula : csvAmountNotNumber);
   }
 

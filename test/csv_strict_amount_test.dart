@@ -33,7 +33,7 @@ void main() {
       '0x1F': csvAmountNotNumber,
       'abc': csvAmountNotNumber,
       '12abc': csvAmountNotNumber,
-      'N/A': csvAmountFormula,
+      'N/A': csvAmountNotNumber,
       '50%': csvAmountNotNumber,
       '₹': csvAmountNotNumber,
       '--5': csvAmountNotNumber,
