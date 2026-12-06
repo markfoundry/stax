@@ -1,4 +1,5 @@
-// ignore: avoid_web_libraries_in_flutter
+// The web build still uses dart:html; moving to package:web is its own job.
+// ignore: avoid_web_libraries_in_flutter, deprecated_member_use
 import 'dart:html' as html;
 
 bool get isIosSafari {
