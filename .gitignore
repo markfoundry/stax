@@ -58,4 +58,6 @@ web/drift_worker.js.map
 .env.*
 *.keystore
 *.jks
+*.p12
+*.pfx
 key.properties

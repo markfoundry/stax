@@ -19,8 +19,9 @@ The shipped build must have no SMS. After building, check it (see step 4).
 
 ## 1. Create the upload keystore (once)
 
-Keep it outside the repository. `*.jks`, `*.keystore` and `key.properties` are
-in `.gitignore`; never commit them.
+Keep it outside the repository. `*.jks`, `*.keystore`, `*.p12`, `*.pfx` and
+`key.properties` are in `.gitignore`; never commit them. (`keytool` writes a
+PKCS12 file when `-storetype` is left out, whatever the file is named.)
 
 ```bash
 mkdir -p ~/keys/stax
@@ -107,6 +108,14 @@ flutter build apk --release --target-platform android-arm64
 ```
 
 Expected: package `com.markfoundry.stax`, no SMS permission, no INTERNET.
+
+Do not add `--split-per-abi` to a build you mean to install on a phone that
+will later update from Play. With that flag Flutter adds an ABI offset to the
+version code (arm64 becomes 2000 + the build number, so `+7` is 2007), while
+the Play bundle uses the plain build number (7). Android refuses to install a
+lower code over a higher one, so Play could never update such a sideload: it
+would have to be uninstalled first, which deletes its data. The command above
+(no split) gives the same version code as the Play build.
 Permissions this build lists: see `data-safety.md`. Anything new there means
 the privacy policy and Data safety form need a look.
 
@@ -184,9 +193,10 @@ SMS capture is off in the Play build and lives behind one switch:
 flutter build appbundle --release --dart-define=STAX_SMS_CAPTURE=true
 ```
 
-That one define turns on the Dart screens and makes Gradle add the
-`android/sms_capture` module (RECEIVE_SMS, READ_SMS and the receiver). Before
-you upload such a build:
+That one define compiles the Dart SMS screens in, makes Gradle compile the
+Android SMS classes (`android/app/src/sms`) and add the `android/sms_capture`
+module (RECEIVE_SMS, READ_SMS and the receiver). A default build has none of
+the three. Before you upload such a build:
 
 - Complete Play's SMS and call log permissions declaration and wait for
   approval `[verify in Play Console]`. Play only allows SMS permissions for a
@@ -209,8 +219,11 @@ Builds before the Play release use the id `in.stax.stax`. The Play app is
 `com.markfoundry.stax`, a different app to Android: it installs next to the old
 one and cannot read its data. Move it once with Stax's own backup.
 
-1. In the old app, open To review and Add or Dismiss everything. The queue is
-   not in a backup, so anything left there is lost.
+1. In the old app, turn Auto-capture OFF first (Settings > Auto-capture). The
+   old app keeps its SMS receiver until it is uninstalled, so a bank SMS that
+   arrives after the backup would land only in the old app's queue and be
+   lost. Then open To review and Add or Dismiss everything, and confirm it is
+   empty: the queue is not in a backup, so anything left there is lost.
 2. Settings > Backup & restore > Back up now, and save the file somewhere you
    can reach from the new app (Files, Drive, email to yourself). Note how
    many transactions the old app holds; the restore summary should match.
@@ -225,13 +238,21 @@ What moves: categories, accounts, transactions (with their SMS, scan or share
 origin), tags, budgets, recurring entries, savings goals, name, currency, month
 start day, theme, alert and reminder switches, the Calculator keys setting.
 
+Also moved, though the no-SMS build has no screen for them: merchant rules
+(merchant names, trusted sender ids, amount caps) and the card last-4 to
+account links from Auto-capture. They are restored into the database, cannot
+be seen or edited in this build, and are written into every backup you make
+from it. Settings > Erase all data removes them. They come back into use if a
+later build turns SMS capture on.
+
 What does not move, and what to do:
 
 - To review queue: cleared on restore (step 1 avoids losing real entries).
 - SMS capture switch and the 90-day import marker: device state, off here.
-- Receipt photos: the entries keep an old file path that points into the old
-  app's private storage; nothing in the app shows those images, so nothing
-  breaks, but the pictures stay behind.
+- Receipt photos: they are not in the backup file. The restored entries carry
+  the old app's file path; the new app clears a path whose picture is not on
+  the phone the next time it starts, so the entries stay and the pictures
+  stay behind in the old app.
 - Home-screen widgets: add them again. Allow notifications again (Android 13+).
 - Small app memory: which budget alerts already fired this month (one alert may
   repeat), dismissed subscription suggestions, the backup reminder state.
