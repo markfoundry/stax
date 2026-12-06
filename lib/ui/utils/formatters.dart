@@ -49,31 +49,34 @@ String formatMonthLabel(int year, int month, {required int currentYear}) =>
     ? monthFullName(month)
     : '${monthFullName(month)} $year';
 
-/// `minorUnits` (paise, cents, ...) -> whole units of [currency] with its
-/// digit grouping, e.g. 4238000 paise of INR -> "₹42,380" (Indian 2-2-3),
-/// or 4238000 cents of USD -> "$42,380" (Western 3-3-3). No decimals: the
-/// app only ever enters/displays whole currency units. Names are legacy
-/// ("rupees") from the INR-only days - kept as-is since other files already
-/// call these without a currency argument and default to INR unchanged.
-/// A negative [minorUnits] renders with a leading minus. It used to be
-/// silently dropped by `.abs()`, so -19950 formatted as "₹200" -
-/// indistinguishable from a genuine credit. Nothing prevents a negative
-/// reaching here (an over-withdrawal from a savings goal, a bad import), so
-/// the display has to show it rather than hide it.
-/// A non-zero amount under one whole unit keeps its decimals ("₹0.05",
-/// "−₹0.50") instead of rounding to "₹0" - or up to "₹1" - while still
-/// counting in full toward totals. Everything from one unit up is unchanged.
+/// `minorUnits` (hundredths: paise, cents, ...) -> an exact amount in
+/// [currency] with its digit grouping: 4238000 -> "₹42,380" (Indian 2-2-3)
+/// or "$42,380" (Western 3-3-3), and 19950 -> "₹199.50".
+///
+/// Never rounds. A whole amount prints without decimals; anything else
+/// prints both minor digits. It used to round to whole units from one unit
+/// up, so a ₹199.50 row read "₹200" and a month of such rows did not add up
+/// to the total shown above them. Only [formatRupeesCompact] may round, and
+/// it says so with its "k"/"L"/"M" suffix.
+///
+/// Every amount is stored in hundredths whatever the currency, so a
+/// currency that is normally written without decimals (JPY) prints whole
+/// amounts bare ("¥1,200") and still shows a stored fraction rather than
+/// hiding it. Names are legacy ("rupees") from the INR-only days.
+///
+/// A negative [minorUnits] renders with a leading minus (an over-withdrawal
+/// from a savings goal, a bad import): the display shows it, never hides it.
+/// All integer maths, no double anywhere.
 String formatRupees(int minorUnits, {Currency currency = defaultCurrency}) {
-  if (minorUnits != 0 && minorUnits.abs() < 100) {
-    final sign = minorUnits < 0 ? '−' : ''; // U+2212 minus sign.
-    final fraction = minorUnits.abs().toString().padLeft(2, '0');
-    return '$sign${currency.symbol}0.$fraction';
-  }
-  final rounded = (minorUnits / 100).round();
-  final units = rounded.abs();
-  final grouped = groupDigits(units.toString(), currency.grouping);
-  final sign = rounded < 0 ? '−' : ''; // U+2212 minus sign, not a hyphen.
-  return '$sign${currency.symbol}$grouped';
+  final magnitude = minorUnits.abs();
+  final whole = magnitude ~/ 100;
+  final fraction = magnitude % 100;
+  final sign = minorUnits < 0 ? '−' : ''; // U+2212 minus sign, not a hyphen.
+  final grouped = groupDigits(whole.toString(), currency.grouping);
+  final decimals = fraction == 0
+      ? ''
+      : '.${fraction.toString().padLeft(2, '0')}';
+  return '$sign${currency.symbol}$grouped$decimals';
 }
 
 /// Same as [formatRupees] but with an explicit sign, for transaction rows
@@ -103,20 +106,25 @@ String formatSignedAmount(
   currency: currency,
 );
 
-/// Abbreviated form for tight spaces (budget ring, safe/day, donut center):
-/// under 1,000 units shows the full amount, then "k" (thousands) and, for
-/// Indian grouping, "L" (lakhs) - or "M" (millions) for Western grouping -
-/// with one decimal place, e.g. "₹480", "₹1.9k", "₹42.4k", "₹12.3L", "$2.1M".
+/// Abbreviated form for tight spaces and charts (budget ring, safe/day,
+/// donut center, trend bars): under 1,000 units it is the exact amount, as
+/// [formatRupees] prints it; from there up it rounds to one decimal place of
+/// "k" (thousands) and, for Indian grouping, "L" (lakhs) - or "M" (millions)
+/// for Western grouping: "₹480", "₹199.50", "₹1.9k", "₹42.4k", "₹12.3L",
+/// "$2.1M". The suffix is what tells the reader the number is rounded, so
+/// nothing without a suffix ever is.
 String formatRupeesCompact(
   int minorUnits, {
   Currency currency = defaultCurrency,
 }) {
   final rounded = (minorUnits / 100).round();
   final units = rounded.abs();
+  if (minorUnits.abs() < 100000) {
+    return formatRupees(minorUnits, currency: currency);
+  }
   // Same reasoning as formatRupees: a negative must stay visible.
   final sign = rounded < 0 ? '−' : '';
   final symbol = '$sign${currency.symbol}';
-  if (units < 1000) return '$symbol$units';
 
   if (currency.grouping == CurrencyGrouping.indian) {
     if (units < 100000) return '$symbol${_trimTrailingZero(units / 1000)}k';

@@ -191,8 +191,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    // 1,000 over 11 days.
-    expect(dailyAvg(9091), findsWidgets);
+    // 1,000 over 11 days is 90.909..., shown to the paisa (never rounded up).
+    expect(dailyAvg(9090), findsWidgets);
+    expect(find.text('₹90.90'), findsWidgets);
     await drain(tester);
   });
 }

@@ -27,8 +27,10 @@ void main() {
       expect(formatRupees(123456700), '₹12,34,567');
     });
 
-    test('rounds to the nearest whole rupee', () {
-      expect(formatRupees(4999), '₹50'); // 49.99 -> 50
+    test('never rounds: the paise are shown', () {
+      expect(formatRupees(4999), '₹49.99');
+      expect(formatRupees(19950), '₹199.50');
+      expect(formatRupees(12345650), '₹1,23,456.50');
     });
   });
 
@@ -87,7 +89,7 @@ void main() {
       expect(formatSignedAmount(50, TransactionType.expense), '−₹0.50');
       expect(
         formatSignedAmount(123456, TransactionType.income, currency: _usd),
-        '+\$1,235',
+        '+\$1,234.56',
       );
     });
   });
@@ -139,9 +141,9 @@ void main() {
     // bad import can produce a negative, and hiding it is worse than
     // showing it.
     test('formatRupees shows a minus', () {
-      expect(formatRupees(-19950), '−₹200');
+      expect(formatRupees(-19950), '−₹199.50');
       expect(formatRupees(-100), '−₹1');
-      expect(formatRupees(19950), '₹200');
+      expect(formatRupees(19950), '₹199.50');
     });
 
     test('formatRupeesCompact shows a minus', () {
@@ -177,11 +179,11 @@ void main() {
       expect(formatRupees(-100), '−₹1');
     });
 
-    test('everything from one unit up is unchanged', () {
-      expect(formatRupees(101), '₹1');
-      expect(formatRupees(149), '₹1');
-      expect(formatRupees(150), '₹2');
-      expect(formatRupees(4999), '₹50');
+    test('from one unit up the paise stay too', () {
+      expect(formatRupees(101), '₹1.01');
+      expect(formatRupees(149), '₹1.49');
+      expect(formatRupees(150), '₹1.50');
+      expect(formatRupees(4999), '₹49.99');
       expect(formatRupees(123456700), '₹12,34,567');
     });
 
@@ -192,6 +194,64 @@ void main() {
     test('formatSignedRupees follows', () {
       expect(formatSignedRupees(5, isIncome: true), '+₹0.05');
       expect(formatSignedRupees(50, isIncome: false), '−₹0.50');
+    });
+  });
+
+  group('exact money on rows and totals', () {
+    test('a 199.50 expense is not shown as 200', () {
+      expect(formatSignedAmount(19950, TransactionType.expense), '−₹199.50');
+      expect(formatSignedRupees(19950, isIncome: true), '+₹199.50');
+    });
+
+    test('rows add up to the total printed above them', () {
+      // Three 33.33 rows used to read "₹33" each under a "₹100" total.
+      expect(formatRupees(3333), '₹33.33');
+      expect(formatRupees(3333 * 3), '₹99.99');
+    });
+
+    test('a single trailing zero is kept: 199.5 reads 199.50', () {
+      expect(formatRupees(19950), '₹199.50');
+      expect(formatRupees(19905), '₹199.05');
+    });
+
+    test('a currency written without decimals prints whole amounts bare', () {
+      final jpy = currencyForCode('JPY');
+      expect(formatRupees(120000, currency: jpy), '¥1,200');
+      expect(formatSignedRupees(120000, isIncome: false, currency: jpy), '−¥1,200');
+    });
+
+    test('a stored fraction is never hidden, whatever the currency', () {
+      // Every amount is stored in hundredths; the pad lets a yen user type
+      // a decimal, so the row has to show it.
+      final jpy = currencyForCode('JPY');
+      expect(formatRupees(120050, currency: jpy), '¥1,200.50');
+    });
+
+    test('every supported currency keeps two minor digits', () {
+      for (final currency in supportedCurrencies) {
+        expect(
+          formatRupees(123456, currency: currency),
+          '${currency.symbol}1,234.56',
+          reason: currency.code,
+        );
+      }
+    });
+
+    test('no supported currency needs three decimals', () {
+      // Amounts are stored in hundredths, so a 3-decimal currency (KWD, BHD,
+      // OMR) cannot be represented. Adding one must fail here first.
+      const threeDecimal = {'KWD', 'BHD', 'OMR', 'JOD', 'TND'};
+      expect(
+        supportedCurrencies.where((c) => threeDecimal.contains(c.code)),
+        isEmpty,
+      );
+    });
+
+    test('only the compact form rounds, and its suffix says so', () {
+      expect(formatRupeesCompact(4238050), '₹42.4k');
+      expect(formatRupeesCompact(19950), '₹199.50');
+      expect(formatRupeesCompact(99999), '₹999.99');
+      expect(formatRupeesCompact(100000), '₹1k');
     });
   });
 
