@@ -16,4 +16,7 @@ class MemorySnapshotStore implements SnapshotStore {
 
   @override
   Future<void> deleteAll() async => files.clear();
+
+  @override
+  String pathOf(String name) => '/app/backups/$name';
 }

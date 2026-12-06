@@ -10,8 +10,14 @@ import 'database_providers.dart';
 /// The single settings row, live - every screen that reads or edits a
 /// preference (theme, currency, name, ...) watches this one stream rather
 /// than hitting [SettingsRepository] directly.
+///
+/// No automatic retry: when this fails the database itself could not be
+/// opened or read, and asking the same connection again in a loop only kept
+/// the app on a loader. The error goes straight to the start-up screen,
+/// whose Retry opens a new connection.
 final settingsProvider = StreamProvider<AppSettings>(
   (ref) => ref.watch(settingsRepositoryProvider).watchSettings(),
+  retry: (retryCount, error) => null,
 );
 
 /// The active currency, derived from [settingsProvider.currencyCode].
@@ -53,9 +59,8 @@ class SettingsController {
     SettingsCompanion(budgetAlertsEnabled: Value(enabled)),
   );
 
-  Future<void> updateCalculatorPad(bool enabled) => _repo.updateSettings(
-    SettingsCompanion(calculatorPad: Value(enabled)),
-  );
+  Future<void> updateCalculatorPad(bool enabled) =>
+      _repo.updateSettings(SettingsCompanion(calculatorPad: Value(enabled)));
 
   Future<void> updateBillRemindersEnabled(bool enabled) => _repo.updateSettings(
     SettingsCompanion(billRemindersEnabled: Value(enabled)),

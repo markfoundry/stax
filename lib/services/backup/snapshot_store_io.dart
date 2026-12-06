@@ -35,6 +35,9 @@ class DirectorySnapshotStore implements SnapshotStore {
   }
 
   @override
+  String pathOf(String name) => p.join(directory.path, name);
+
+  @override
   Future<void> deleteAll() async {
     if (await directory.exists()) await directory.delete(recursive: true);
   }

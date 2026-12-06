@@ -13,6 +13,7 @@ import 'package:stax/services/home_widget_sync.dart';
 import 'package:stax/services/notification_service.dart';
 import 'package:stax/services/receipt_scan/receipt_store.dart';
 import 'package:stax/services/receipt_scan/share_intent_service.dart';
+import 'package:stax/state/backup_providers.dart';
 import 'package:stax/state/capture_providers.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/state/settings_providers.dart';
@@ -20,6 +21,7 @@ import 'package:stax/state/transaction_providers.dart';
 import 'package:stax/state/widget_launch.dart';
 import 'package:stax/ui/screens/onboarding/onboarding_screen.dart';
 import 'package:stax/ui/screens/shell/app_shell.dart';
+import 'package:stax/ui/screens/startup/database_error_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 import 'package:stax/ui/utils/currency.dart';
 import 'package:stax/utils/clock.dart';
@@ -31,56 +33,17 @@ final _navigatorKey = GlobalKey<NavigatorState>();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  final db = AppDatabase();
-  // Never seed sample data in a release build - real users start on a
-  // genuinely empty app (see _seedDevData's own doc comment below).
-  if (kDebugMode) {
-    await _seedDevData(db);
-  }
+  // Opened (and its saved theme read) before the first frame, so a
+  // light-mode user never sees a dark flash. Never throws: a database that
+  // cannot be opened still gets the app on screen, where _RootRouter shows
+  // what happened and offers Retry instead of nothing at all.
+  final boot = await bootDatabase(AppDatabase.new);
 
-  // Catches up any recurring rule that came due while the app was closed -
-  // see RecurringRuleRepository.generateDueTransactions's own doc comment.
-  unawaited(db.recurringRuleRepository.generateDueTransactions());
+  runApp(StaxRoot(initial: boot, openDatabase: AppDatabase.new));
 
-  // Fire-and-forget: pushes this month's numbers to the home-screen widgets
-  // (see HomeWidgetService) without delaying the app's first frame on a
-  // platform-channel round-trip. Reactive updates after this come from
-  // _StaxAppState's HomeWidgetSyncScheduler. Skipped on web - there's no
-  // Android home screen to push widgets to.
-  if (!kIsWeb) unawaited(_syncHomeWidgets(db));
-
-  // Fire-and-forget, same reasoning: sets up local notifications and runs
-  // the first budget-alert check and bill-reminder scheduling pass off
-  // today's data. Reactive follow-up passes are wired in StaxApp.build via
-  // ref.listen, below.
-  unawaited(_initNotifications(db));
-
-  // Resume/rollover handling (budget re-check, month re-sync, recurring
-  // catch-up) lives in _StaxAppState, which owns the only lifecycle
-  // observer in the app - it needs a WidgetRef, which isn't available out
-  // here before the ProviderScope exists.
-
-  // Seeds the theme from the saved row so a light-mode user never sees a
-  // dark first frame while settingsProvider's stream warms up.
-  final themeMode = await readSavedThemeMode(db);
-
-  runApp(
-    ProviderScope(
-      overrides: [
-        databaseProvider.overrideWithValue(db),
-        initialThemeModeProvider.overrideWithValue(themeMode),
-      ],
-      child: const StaxApp(),
-    ),
-  );
-
-  // Receipt images nothing points at any more are removed, and paths to
-  // images that are not on this phone are cleared. Fire-and-forget.
-  if (!kIsWeb) unawaited(_sweepReceipts(db));
-
-  // Fire-and-forget, same as the widget sync above: awaits the platform
-  // channel for any share Stax was opened with, then routes to a prefilled
-  // Add screen. See ShareIntentService for cold vs warm start handling.
+  // Fire-and-forget, same as the widget sync: awaits the platform channel
+  // for any share Stax was opened with, then routes to a prefilled Add
+  // screen. See ShareIntentService for cold vs warm start handling.
   // Skipped on web - there's no OS share sheet to have been opened from.
   if (!kIsWeb) unawaited(ShareIntentService(_navigatorKey).start());
 
@@ -91,6 +54,130 @@ Future<void> main() async {
     );
   }
 }
+
+/// A database plus what has to be read from it before the first frame.
+typedef DatabaseBoot = ({AppDatabase db, ThemeMode themeMode});
+
+/// Opens a database with [open], reads the saved theme and starts the
+/// start-up work that runs off it. Never throws: when the database cannot
+/// be opened the theme falls back to dark and the background work is
+/// skipped; the settings stream then reports the error to [_RootRouter].
+Future<DatabaseBoot> bootDatabase(AppDatabase Function() open) async {
+  final db = open();
+  ThemeMode themeMode;
+  try {
+    // Seeds the theme from the saved row so a light-mode user never sees a
+    // dark first frame while settingsProvider's stream warms up.
+    themeMode = await readSavedThemeMode(db);
+  } catch (e) {
+    debugPrint('bootDatabase: database not readable (${e.runtimeType})');
+    return (db: db, themeMode: ThemeMode.dark);
+  }
+  _startBackgroundWork(db);
+  return (db: db, themeMode: themeMode);
+}
+
+/// Everything start-up kicks off without waiting for it. Each task reports
+/// its own failure; none may take the app down.
+void _startBackgroundWork(AppDatabase db) {
+  void guarded(String name, Future<void> Function() task) {
+    unawaited(
+      Future.sync(task).catchError(
+        (Object e) => debugPrint('$name: failed (${e.runtimeType})'),
+      ),
+    );
+  }
+
+  guarded('startup', () async {
+    // Never seed sample data in a release build - real users start on a
+    // genuinely empty app (see _seedDevData's own doc comment below).
+    if (kDebugMode) await _seedDevData(db);
+
+    // Catches up any recurring rule that came due while the app was closed -
+    // see RecurringRuleRepository.generateDueTransactions's own doc comment.
+    guarded(
+      'generateDueTransactions',
+      () => db.recurringRuleRepository.generateDueTransactions(),
+    );
+
+    // Pushes this month's numbers to the home-screen widgets (see
+    // HomeWidgetService) without delaying the app's first frame on a
+    // platform-channel round-trip. Reactive updates after this come from
+    // _StaxAppState's HomeWidgetSyncScheduler. Skipped on web - there's no
+    // Android home screen to push widgets to.
+    if (!kIsWeb) guarded('_syncHomeWidgets', () => _syncHomeWidgets(db));
+
+    // Sets up local notifications and runs the first budget-alert check and
+    // bill-reminder scheduling pass off today's data. Reactive follow-up
+    // passes are wired in StaxApp.build via ref.listen, below.
+    guarded('_initNotifications', () => _initNotifications(db));
+
+    // Receipt images nothing points at any more are removed, and paths to
+    // images that are not on this phone are cleared.
+    if (!kIsWeb) guarded('_sweepReceipts', () => _sweepReceipts(db));
+  });
+}
+
+/// The app with its database: owns the [ProviderScope] so that Retry on the
+/// "could not open your data" screen can swap in a freshly opened database
+/// and restart everything that reads it.
+class StaxRoot extends StatefulWidget {
+  const StaxRoot({
+    super.key,
+    required this.initial,
+    required this.openDatabase,
+  });
+
+  final DatabaseBoot initial;
+  final AppDatabase Function() openDatabase;
+
+  @override
+  State<StaxRoot> createState() => _StaxRootState();
+}
+
+class _StaxRootState extends State<StaxRoot> {
+  late DatabaseBoot _boot = widget.initial;
+  var _attempt = 0;
+
+  /// Closes the database that failed and opens a new one. A failed open is
+  /// remembered by the old connection, so asking it again would only repeat
+  /// the same error.
+  Future<void> _retry() async {
+    final old = _boot.db;
+    final next = await bootDatabase(widget.openDatabase);
+    if (!mounted) {
+      unawaited(next.db.close());
+      return;
+    }
+    setState(() {
+      _boot = next;
+      _attempt++;
+    });
+    try {
+      await old.close();
+    } catch (e) {
+      debugPrint('StaxRoot._retry: old database not closed (${e.runtimeType})');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ProviderScope(
+      // A new scope per attempt: nothing cached from the failed database.
+      key: ValueKey(_attempt),
+      overrides: [
+        databaseProvider.overrideWithValue(_boot.db),
+        initialThemeModeProvider.overrideWithValue(_boot.themeMode),
+        databaseRetryProvider.overrideWithValue(_retry),
+      ],
+      child: const StaxApp(),
+    );
+  }
+}
+
+/// Reopens the database from the error screen. Null outside [StaxRoot]
+/// (tests that pump [StaxApp] directly), where Retry re-reads instead.
+final databaseRetryProvider = Provider<Future<void> Function()?>((ref) => null);
 
 Future<void> _sweepReceipts(AppDatabase db) async {
   try {
@@ -224,11 +311,17 @@ class _StaxAppState extends ConsumerState<StaxApp> with WidgetsBindingObserver {
       // No SMS capture in this build: rows from an earlier build stay, but
       // any raw SMS text they held is cleared.
       unawaited(
+        // then<void> first: catchError's handler must return the future's
+        // own type, and a debugPrint is not one. Without it a failing purge
+        // (an unreadable database) threw a second error from the handler.
         ref
             .read(captureServiceProvider)
             .purgeRawText()
+            .then<void>((_) {})
             .catchError(
-              (Object e) => debugPrint('StaxApp.initState: purge failed ($e)'),
+              (Object e) => debugPrint(
+                'StaxApp.initState: purge failed (${e.runtimeType})',
+              ),
             ),
       );
     }
@@ -402,11 +495,24 @@ class _RootRouter extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settingsAsync = ref.watch(settingsProvider);
+    // A database that cannot be opened or read used to leave the loader
+    // spinning for ever.
+    Widget unreadable(Object error) => DatabaseErrorScreen(
+      error: error,
+      onRetry:
+          ref.read(databaseRetryProvider) ??
+          () async => ref.invalidate(settingsProvider),
+      openSnapshots: ref.read(snapshotStoreProvider),
+    );
+    // Checked before `when`, which shows the loader again while an error is
+    // being re-read.
+    if (settingsAsync.hasError && !settingsAsync.hasValue) {
+      return unreadable(settingsAsync.error!);
+    }
     return settingsAsync.when(
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
-      error: (err, st) =>
-          const Scaffold(body: Center(child: CircularProgressIndicator())),
+      error: (err, st) => unreadable(err),
       data: (settings) => AnimatedSwitcher(
         duration: const Duration(milliseconds: 260),
         child: settings.onboardingComplete

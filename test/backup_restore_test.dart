@@ -556,4 +556,7 @@ class _BrokenStore implements SnapshotStore {
 
   @override
   Future<void> deleteAll() async {}
+
+  @override
+  String pathOf(String name) => name;
 }

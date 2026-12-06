@@ -14,6 +14,9 @@ abstract class SnapshotStore {
 
   /// Removes every stored file and the folder itself ("Erase all data").
   Future<void> deleteAll();
+
+  /// Where [name] is, as text a person can look for (a file path on a phone).
+  String pathOf(String name);
 }
 
 const _prefix = 'pre-restore-';
@@ -38,6 +41,19 @@ Future<void> pruneSnapshots(SnapshotStore store, {int keep = 2}) async {
   for (final name in ours.take((ours.length - keep).clamp(0, ours.length))) {
     await store.delete(name);
   }
+}
+
+/// Paths of the newest [count] safety snapshots, newest first. For the
+/// "could not open your data" screen, which tells the user where they are.
+Future<List<String>> newestSnapshotPaths(
+  SnapshotStore store, {
+  int count = 2,
+}) async {
+  final ours = [
+    for (final name in await store.list())
+      if (name.startsWith(_prefix) && name.endsWith(_suffix)) name,
+  ]..sort();
+  return [for (final name in ours.reversed.take(count)) store.pathOf(name)];
 }
 
 /// The app-private store, or null on platforms without a filesystem (web).
