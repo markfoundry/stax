@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/services/backup/backup_format.dart';
+import 'package:stax/services/backup/backup_restore_service.dart';
 import 'package:stax/state/capture_providers.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/state/platform_support.dart';
@@ -182,6 +183,36 @@ void main() {
       )..where((t) => t.source.equalsValue(TransactionSource.sms))).get();
       expect(sms, hasLength(1));
       await drain(tester);
+    });
+
+    test('a backup from an SMS-era build restores into this one', () async {
+      // The owner's move from the old application id: back up in the old
+      // app (queue rows, SMS-origin entries, merchant rules and all), restore
+      // into a fresh install of the build that has no SMS.
+      final old = openTestDatabase(seed: true);
+      addTearDown(old.close);
+      await populate(old);
+      final bytes = await backupBytes(old);
+
+      await const BackupRestoreService().restore(
+        database: db,
+        backup: BackupData.parse(bytes),
+      );
+
+      final sms = await (db.select(
+        db.transactions,
+      )..where((t) => t.source.equalsValue(TransactionSource.sms))).get();
+      expect(sms, hasLength(1));
+      expect(await db.transactionRepository.getAll(), hasLength(4));
+      // The queue never travels; the learned rules and links do.
+      expect(await db.select(db.pendingCaptures).get(), isEmpty);
+      expect(await db.select(db.merchantRules).get(), hasLength(2));
+      expect(await db.select(db.captureAccountLinks).get(), isNotEmpty);
+      // Capture stays off on this phone.
+      expect(
+        (await db.settingsRepository.getSettings()).smsCaptureEnabled,
+        isFalse,
+      );
     });
 
     test('the restore confirm has no To review line', () async {
