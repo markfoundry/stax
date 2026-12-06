@@ -345,9 +345,14 @@ final _trailingCurrency = RegExp(
   caseSensitive: false,
 );
 
-/// Digits with `.`/`,`/space grouping and nothing else: "1,480.50",
-/// "1.234,56", "1 234", ".5". No letters, operators or exponents.
-final _plainNumber = RegExp(r'^(?:[0-9][0-9.,   ]*|[.,][0-9]+)$');
+/// Digits with `.`/`,` and nothing else between them but a thousands
+/// separator: a space, a no-break space (U+00A0), a thin space (U+2009), a
+/// narrow no-break space (U+202F) or an apostrophe: "1,480.50", "1.234,56",
+/// "1 234", "1'234.50", ".5". No letters, operators or exponents. The spaces
+/// are written as escapes so an editor cannot flatten them into plain ones.
+final _plainNumber = RegExp(
+  '^(?:[0-9][0-9.,\'\u2019 \u00A0\u2009\u202F]*|[.,][0-9]+)\$',
+);
 
 /// Reads an amount cell strictly: an optional sign or accounting-style
 /// parens ("(480.00)" is -480.00), an optional currency symbol or code, then
@@ -393,6 +398,12 @@ final _plainNumber = RegExp(r'^(?:[0-9][0-9.,   ]*|[.,][0-9]+)$');
 
   s = takeSign(s);
   s = s.replaceFirst(_leadingCurrency, '');
+  // Parens after the currency marker: "₹(480.00)".
+  if (!hadSign && s.startsWith('(') && s.endsWith(')')) {
+    hadSign = true;
+    negative = true;
+    s = s.substring(1, s.length - 1).trim();
+  }
   s = takeSign(s);
   s = s.replaceFirst(_trailingCurrency, '').trim();
 
@@ -404,7 +415,9 @@ final _plainNumber = RegExp(r'^(?:[0-9][0-9.,   ]*|[.,][0-9]+)$');
 
   // Shared with every amount field in the UI - see parseMoneyToMinorUnits
   // for how the decimal separator is decided.
-  final absPaise = parseMoneyToMinorUnits(s);
+  final absPaise = parseMoneyToMinorUnits(
+    s.replaceAll(RegExp('[\'\u2019\u202F]'), ''),
+  );
   if (absPaise == null) return (null, csvAmountNotNumber);
   if (absPaise == 0) return (null, csvAmountZero);
 
