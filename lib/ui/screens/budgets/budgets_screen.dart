@@ -1053,7 +1053,8 @@ class _BudgetFormSheetState extends ConsumerState<BudgetFormSheet> {
     if (editing != null) {
       _categoryId = editing.categoryId;
       _amountController = TextEditingController(
-        text: (editing.budgetedPaise / 100).round().toString(),
+        // Keeps the paise: rounding here turned 1,999.50 into 2000 on save.
+        text: formatAmountInput(editing.budgetedPaise),
       );
     } else {
       _categoryId = widget.lockToOverall

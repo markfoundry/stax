@@ -97,6 +97,34 @@ void main() {
     await drainPendingTimers(tester);
   });
 
+  testWidgets('opening a 1,999.50 budget and saving it unchanged keeps the '
+      'paise', (tester) async {
+    db = openTestDatabase(seed: true);
+    final now = DateTime.now();
+    await db.budgetRepository.setForMonth(
+      categoryId: null,
+      year: now.year,
+      month: now.month,
+      amountPaise: 199950,
+    );
+    await pumpBudgetsScreen(tester);
+
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    // It used to open as "2000" and be saved as 2,000.00.
+    expect(
+      tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+      '1999.5',
+    );
+    await tester.tap(find.text('Save changes'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect((await db.budgetRepository.getAll()).single.amountPaise, 199950);
+    await drainPendingTimers(tester);
+  });
+
   testWidgets('over budget reads as crit icon plus "X over" words', (
     tester,
   ) async {
