@@ -9,13 +9,11 @@ class MemoryReceiptStore implements ReceiptStore {
 
   /// Set to make [save] fail, like a full disk or a vanished source file.
   bool failSaves = false;
-  var _next = 0;
 
   /// Puts a file straight into the fake folder; returns its path.
   String put(String name) {
-    final path = '$root/$name';
-    files[path] = 'seeded';
-    return path;
+    files['$root/$name'] = 'seeded';
+    return '$root/$name';
   }
 
   @override
@@ -24,7 +22,7 @@ class MemoryReceiptStore implements ReceiptStore {
   @override
   Future<String> save(String sourcePath) async {
     if (failSaves) throw StateError('disk full');
-    final path = '$root/receipt_${_next++}.jpg';
+    final path = '$root/receipt_${files.length}.jpg';
     files[path] = sourcePath;
     return path;
   }

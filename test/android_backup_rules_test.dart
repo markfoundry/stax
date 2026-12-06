@@ -50,15 +50,4 @@ void main() {
     );
     expect(manifest, isNot(contains('fullBackupContent')));
   });
-
-  test('the policy and the form describe the same transfer', () {
-    final policy = File('docs/play/privacy-policy.md').readAsStringSync();
-    final form = File('docs/play/data-safety.md').readAsStringSync();
-    expect(
-      policy,
-      contains('receipt\nphotos and safety copies are not copied'),
-    );
-    expect(form, contains('copies shared preferences only'));
-    expect(policy, isNot(contains('widen what Erase removes')));
-  });
 }

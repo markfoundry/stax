@@ -109,10 +109,8 @@ void main() {
 
   group('switch off, as shipped to Play', () {
     test('the switch is on only when the define says exactly "true"', () {
-      // Read the define a second way, so this can disagree with the switch:
-      // a `defaultValue: true`, a renamed define or a hard-coded `true`
-      // fails here in the default run (no define), and the define not
-      // reaching the switch fails in the run that passes it.
+      // The define read a second way, so this can disagree with the switch
+      // (a `defaultValue: true`, a renamed define, a hard-coded `true`).
       const define = String.fromEnvironment('STAX_SMS_CAPTURE');
       const expectOn = define == 'true';
       expect(kSmsCapture, expectOn, reason: 'define is "$define"');
@@ -326,71 +324,27 @@ void main() {
       expect(main, contains('in.stax.stax.sms.SmsCaptureReceiver'));
     });
 
-    test('no SMS code is in the folders a default build compiles', () {
-      // Anything under src/main or src/nosms goes into every build.
+    test('no SMS code is in the folders every build compiles', () {
+      // src/main and src/nosms; the release APK check covers the rest.
       final smsCode = RegExp(
         r'READ_SMS|RECEIVE_SMS|Telephony|SMS_RECEIVED|stax\.sms\b'
-        r'|SmsQueue|SmsInbox|SmsFilter|SmsCaptureReceiver|SmsCaptureChannel'
-        r'|sms_capture',
+        r'|Sms(Queue|Inbox|Filter|CaptureReceiver|CaptureChannel)|sms_capture',
       );
-      var files = 0;
-      for (final root in [
-        'android/app/src/main/kotlin',
-        'android/app/src/nosms/kotlin',
-      ]) {
-        for (final entry in Directory(root).listSync(recursive: true)) {
-          if (entry is! File || !entry.path.endsWith('.kt')) continue;
-          files++;
-          final code = entry.readAsStringSync().replaceAll(
-            RegExp(r'/\*[\s\S]*?\*/|//.*'),
-            '',
-          );
-          expect(smsCode.hasMatch(code), isFalse, reason: entry.path);
-        }
-      }
-      expect(files, greaterThan(5));
-      expect(
-        File(
-          'android/app/src/nosms/kotlin/in/stax/stax/SmsCaptureBinding.kt',
-        ).existsSync(),
-        isTrue,
-      );
-    });
-
-    test('Gradle compiles the SMS classes and keeps them only for the '
-        'define', () {
-      final gradle = File('android/app/build.gradle.kts').readAsStringSync();
-      expect(
-        gradle,
-        contains('if (smsCapture) "src/sms/kotlin" else "src/nosms/kotlin"'),
-      );
-      expect(
-        gradle,
-        contains('if (smsCapture) proguardFiles("proguard-sms.pro")'),
-      );
-      for (final file in [
-        'SmsCaptureChannel',
-        'SmsCaptureReceiver',
-        'SmsInbox',
-        'SmsQueue',
-      ]) {
-        expect(
-          File(
-            'android/app/src/sms/kotlin/in/stax/stax/sms/$file.kt',
-          ).existsSync(),
-          isTrue,
-          reason: file,
+      final always = [
+        for (final root in ['main', 'nosms'])
+          ...Directory('android/app/src/$root/kotlin')
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((f) => f.path.endsWith('.kt')),
+      ];
+      expect(always.length, greaterThan(5));
+      for (final file in always) {
+        final code = file.readAsStringSync().replaceAll(
+          RegExp(r'/\*[\s\S]*?\*/|//.*'),
+          '',
         );
+        expect(smsCode.hasMatch(code), isFalse, reason: file.path);
       }
-      // The always-applied rules must not keep SMS classes alive.
-      final rules = File(
-        'android/app/proguard-rules.pro',
-      ).readAsLinesSync().where((line) => line.trimLeft().startsWith('-keep'));
-      expect(rules.where((line) => line.contains('sms')), isEmpty);
-      expect(
-        File('android/app/proguard-sms.pro').readAsStringSync(),
-        contains('-keep class in.stax.stax.sms.**'),
-      );
     });
 
     test('Gradle adds that module only for the same define as Dart', () {

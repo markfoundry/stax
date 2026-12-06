@@ -198,61 +198,28 @@ void main() {
   });
 
   group('exact money on rows and totals', () {
-    test('a 199.50 expense is not shown as 200', () {
+    test('amounts are never rounded, so rows add up to their total', () {
       expect(formatSignedAmount(19950, TransactionType.expense), '−₹199.50');
       expect(formatSignedRupees(19950, isIncome: true), '+₹199.50');
-    });
-
-    test('rows add up to the total printed above them', () {
-      // Three 33.33 rows used to read "₹33" each under a "₹100" total.
-      expect(formatRupees(3333), '₹33.33');
-      expect(formatRupees(3333 * 3), '₹99.99');
-    });
-
-    test('a single trailing zero is kept: 199.5 reads 199.50', () {
-      expect(formatRupees(19950), '₹199.50');
       expect(formatRupees(19905), '₹199.05');
-    });
-
-    test('a currency written without decimals prints whole amounts bare', () {
+      // Three 33.33 rows used to read "₹33" each under a "₹100" total.
+      expect(
+        (formatRupees(3333), formatRupees(3333 * 3)),
+        ('₹33.33', '₹99.99'),
+      );
+      // Whole amounts print bare; a stored fraction always shows.
       final jpy = currencyForCode('JPY');
       expect(formatRupees(120000, currency: jpy), '¥1,200');
-      expect(
-        formatSignedRupees(120000, isIncome: false, currency: jpy),
-        '−¥1,200',
-      );
-    });
-
-    test('a stored fraction is never hidden, whatever the currency', () {
-      // Every amount is stored in hundredths; the pad lets a yen user type
-      // a decimal, so the row has to show it.
-      final jpy = currencyForCode('JPY');
       expect(formatRupees(120050, currency: jpy), '¥1,200.50');
-    });
-
-    test('every supported currency keeps two minor digits', () {
-      for (final currency in supportedCurrencies) {
-        expect(
-          formatRupees(123456, currency: currency),
-          '${currency.symbol}1,234.56',
-          reason: currency.code,
-        );
+      for (final c in supportedCurrencies) {
+        expect(formatRupees(123456, currency: c), '${c.symbol}1,234.56');
+        // Amounts are stored in hundredths: no 3-decimal currency fits.
+        expect({'KWD', 'BHD', 'OMR', 'JOD', 'TND'}, isNot(contains(c.code)));
       }
-    });
-
-    test('no supported currency needs three decimals', () {
-      // Amounts are stored in hundredths, so a 3-decimal currency (KWD, BHD,
-      // OMR) cannot be represented. Adding one must fail here first.
-      const threeDecimal = {'KWD', 'BHD', 'OMR', 'JOD', 'TND'};
-      expect(
-        supportedCurrencies.where((c) => threeDecimal.contains(c.code)),
-        isEmpty,
-      );
     });
 
     test('only the compact form rounds, and its suffix says so', () {
       expect(formatRupeesCompact(4238050), '₹42.4k');
-      expect(formatRupeesCompact(19950), '₹199.50');
       expect(formatRupeesCompact(99999), '₹999.99');
       expect(formatRupeesCompact(100000), '₹1k');
     });

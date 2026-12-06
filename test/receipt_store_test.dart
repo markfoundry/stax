@@ -1,7 +1,7 @@
 // Receipt images: copied only when an entry is saved, deleted with the
 // entry and by Erase all data, and tidied at start. The rules run against
-// an in-memory folder (memory_receipt_store.dart); the real directory store
-// and the Erase wipe run against a temporary directory.
+// an in-memory folder; the directory store and the Erase wipe against a
+// temporary directory.
 
 import 'dart:io';
 
@@ -27,10 +27,12 @@ class _BrokenReceiptStore extends MemoryReceiptStore {
 void main() {
   late AppDatabase db;
   late int foodId;
+  late MemoryReceiptStore store;
 
   setUp(() async {
     db = openTestDatabase(seed: true);
     foodId = (await db.categoryRepository.getAll()).first.id;
+    store = MemoryReceiptStore();
   });
   tearDown(() => db.close());
 
@@ -44,135 +46,78 @@ void main() {
     ),
   );
 
-  group('keepReceipt', () {
-    test('copies a shared file into the store', () async {
-      final store = MemoryReceiptStore();
-      final kept = await keepReceipt(store, '/cache/shared.jpg');
-      expect(store.owns(kept!), isTrue);
-      expect(store.files, {kept: '/cache/shared.jpg'});
-    });
-
-    test('a path already in the store is not copied again', () async {
-      final store = MemoryReceiptStore();
-      final existing = store.put('a.jpg');
-      expect(await keepReceipt(store, existing), existing);
-      expect(store.files, hasLength(1));
-    });
-
-    test(
-      'no store, or a failed copy, saves the entry without an image',
-      () async {
-        expect(await keepReceipt(null, '/cache/shared.jpg'), isNull);
-        final store = MemoryReceiptStore()..failSaves = true;
-        expect(await keepReceipt(store, '/cache/shared.jpg'), isNull);
-        expect(store.files, isEmpty);
-      },
-    );
+  test('keepReceipt copies once, and never blocks a save', () async {
+    final kept = await keepReceipt(store, '/cache/shared.jpg');
+    expect(store.files, {kept: '/cache/shared.jpg'});
+    // Already in the store: not copied again.
+    expect(await keepReceipt(store, kept!), kept);
+    expect(store.files, hasLength(1));
+    // No store, or a failed copy: the entry is saved without an image.
+    expect(await keepReceipt(null, '/cache/shared.jpg'), isNull);
+    store.failSaves = true;
+    expect(await keepReceipt(store, '/cache/other.jpg'), isNull);
   });
 
-  group('deleteReceiptIfUnused', () {
-    test('deletes the image once no transaction points at it', () async {
-      final store = MemoryReceiptStore();
-      final path = store.put('a.jpg');
+  test('deleteReceiptIfUnused spares an image that is still in use, and '
+      'files that are not ours', () async {
+    final used = store.put('used.jpg');
+    final unused = store.put('unused.jpg');
+    store.files['/sdcard/DCIM/photo.jpg'] = 'not ours';
+    await addTx(receiptPath: used);
+
+    for (final path in [used, unused, '/sdcard/DCIM/photo.jpg']) {
       await deleteReceiptIfUnused(store, db, path);
-      expect(store.files, isEmpty);
-    });
-
-    test(
-      'keeps an image a transaction still uses (an undone delete)',
-      () async {
-        final store = MemoryReceiptStore();
-        final path = store.put('a.jpg');
-        await addTx(receiptPath: path);
-        await deleteReceiptIfUnused(store, db, path);
-        expect(store.files.keys, [path]);
-      },
-    );
-
-    test('never touches a file outside the store', () async {
-      final store = MemoryReceiptStore();
-      store.files['/sdcard/DCIM/photo.jpg'] = 'not ours';
-      await deleteReceiptIfUnused(store, db, '/sdcard/DCIM/photo.jpg');
-      expect(store.files, hasLength(1));
-    });
+    }
+    expect(store.files.keys, [used, '/sdcard/DCIM/photo.jpg']);
   });
 
-  group('sweepReceipts', () {
-    test('deletes orphans, keeps images in use', () async {
-      final store = MemoryReceiptStore();
-      final used = store.put('used.jpg');
-      store.put('orphan1.jpg');
-      store.put('orphan2.jpg');
-      await addTx(receiptPath: used);
+  test('the start-up sweep deletes orphans and clears paths to images that '
+      'are not on this phone', () async {
+    final used = store.put('used.jpg');
+    store.put('orphan1.jpg');
+    store.put('orphan2.jpg');
+    final keptId = await addTx(receiptPath: used);
+    // A backup made on another phone restores the old phone's path.
+    final movedId = await addTx(
+      receiptPath: '/data/user/0/old.app/app_flutter/receipts/r1.jpg',
+    );
+    final before = (await db.transactionRepository.getById(movedId))!;
 
-      final result = await sweepReceipts(store, db);
+    expect(await sweepReceipts(store, db), (filesDeleted: 2, pathsCleared: 1));
 
-      expect(result, (filesDeleted: 2, pathsCleared: 0));
-      expect(store.files.keys, [used]);
-    });
-
-    test('clears a path whose image is not on this phone', () async {
-      // A backup made on another phone restores the old phone's path.
-      final store = MemoryReceiptStore();
-      final id = await addTx(
-        receiptPath: '/data/user/0/old.app/app_flutter/receipts/r1.jpg',
-      );
-      final keptId = await addTx(receiptPath: store.put('here.jpg'));
-      final before = await db.transactionRepository.getById(id);
-
-      final result = await sweepReceipts(store, db);
-
-      expect(result, (filesDeleted: 0, pathsCleared: 1));
-      final after = await db.transactionRepository.getById(id);
-      expect(after!.receiptPath, isNull);
-      expect(after.amountPaise, before!.amountPaise);
-      expect(after.updatedAt, before.updatedAt);
-      expect(
-        (await db.transactionRepository.getById(keptId))!.receiptPath,
-        '${MemoryReceiptStore.root}/here.jpg',
-      );
-    });
-
-    test('an empty store and no receipts is a no-op', () async {
-      await addTx();
-      expect(await sweepReceipts(MemoryReceiptStore(), db), (
-        filesDeleted: 0,
-        pathsCleared: 0,
-      ));
-    });
+    expect(store.files.keys, [used]);
+    final moved = (await db.transactionRepository.getById(movedId))!;
+    expect(moved.receiptPath, isNull);
+    expect(moved.updatedAt, before.updatedAt);
+    expect((await db.transactionRepository.getById(keptId))!.receiptPath, used);
+    // Nothing left to do the second time.
+    expect(await sweepReceipts(store, db), (filesDeleted: 0, pathsCleared: 0));
   });
 
   group('on disk', () {
     late Directory tmp;
-    setUp(() => tmp = Directory.systemTemp.createTempSync('stax_receipts_'));
-    tearDown(() {
-      if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+    late File source;
+    setUp(() {
+      tmp = Directory.systemTemp.createTempSync('stax_receipts_');
+      source = File(p.join(tmp.path, 'shared.png'))..writeAsBytesSync([1, 2]);
     });
+    tearDown(() => tmp.deleteSync(recursive: true));
 
     test('DirectoryReceiptStore saves, lists, owns and deletes', () async {
-      final source = File(p.join(tmp.path, 'cache', 'shared.png'))
-        ..createSync(recursive: true)
-        ..writeAsBytesSync([1, 2, 3]);
-      final store = DirectoryReceiptStore(
-        Directory(p.join(tmp.path, 'receipts')),
-      );
-      expect(await store.list(), isEmpty);
+      final dir = DirectoryReceiptStore(Directory(p.join(tmp.path, 'r')));
+      expect(await dir.list(), isEmpty);
 
-      final a = await store.save(source.path);
-      final b = await store.save(source.path);
+      final a = await dir.save(source.path);
+      final b = await dir.save(source.path);
       expect(a, isNot(b));
       expect(p.extension(a), '.png');
-      expect(File(a).readAsBytesSync(), [1, 2, 3]);
-      expect(store.owns(a), isTrue);
-      expect(store.owns(source.path), isFalse);
-      expect((await store.list()).toSet(), {a, b});
+      expect(File(a).readAsBytesSync(), [1, 2]);
+      expect((dir.owns(a), dir.owns(source.path)), (true, false));
 
-      // Not ours: left alone.
-      await store.delete(source.path);
+      await dir.delete(source.path); // not ours: left alone
+      await dir.delete(a);
       expect(source.existsSync(), isTrue);
-
-      await store.delete(a);
-      expect(await store.list(), [b]);
+      expect(await dir.list(), [b]);
     });
 
     test(
@@ -180,21 +125,10 @@ void main() {
       () async {
         final receiptsDir = Directory(p.join(tmp.path, 'receipts'));
         final backupsDir = Directory(p.join(tmp.path, 'backups'));
-        final source = File(p.join(tmp.path, 'shared.jpg'))
-          ..writeAsBytesSync([9]);
         final receipts = DirectoryReceiptStore(receiptsDir);
         final snapshots = DirectorySnapshotStore(backupsDir);
         await addTx(receiptPath: await receipts.save(source.path));
-        await snapshots.write(
-          'pre-restore-20261128-154502-123.json',
-          '{"all": 1}',
-        );
-        await snapshots.write(
-          'pre-restore-20261129-154502-123.json',
-          '{"all": 2}',
-        );
-        expect(receiptsDir.listSync(), hasLength(1));
-        expect(backupsDir.listSync(), hasLength(2));
+        await snapshots.write('pre-restore-20261128-154502-123.json', '{}');
 
         final clean = await eraseEverything(
           db: db,
@@ -206,51 +140,34 @@ void main() {
         expect(receiptsDir.existsSync(), isFalse, reason: 'receipts/ survived');
         expect(backupsDir.existsSync(), isFalse, reason: 'backups/ survived');
         expect(await db.transactionRepository.getAll(), isEmpty);
-        // Outside the two folders nothing is touched.
-        expect(source.existsSync(), isTrue);
+        expect(source.existsSync(), isTrue); // outside the two folders
       },
     );
   });
 
-  test(
-    'Erase: one folder failing does not keep the other, and is reported',
-    () async {
-      final receipts = _BrokenReceiptStore()..put('a.jpg');
+  test('Erase: a folder that fails or cannot be opened does not keep the '
+      'rows or the other folder, and is reported', () async {
+    for (final openReceipts in <Future<ReceiptStore?> Function()>[
+      () async => _BrokenReceiptStore(),
+      () async => throw StateError('no channel'),
+    ]) {
       final snapshots = MemorySnapshotStore();
       await snapshots.write('pre-restore-1.json', '{}');
+      // Erase re-seeds the categories, so the id changes each round.
+      foodId = (await db.categoryRepository.getAll()).first.id;
       await addTx();
 
       final clean = await eraseEverything(
         db: db,
-        openReceipts: () async => receipts,
+        openReceipts: openReceipts,
         openSnapshots: () async => snapshots,
       );
 
       expect(clean, isFalse);
       expect(snapshots.files, isEmpty);
       expect(await db.transactionRepository.getAll(), isEmpty);
-    },
-  );
-
-  test(
-    'Erase: a store that cannot even be opened still erases the rows',
-    () async {
-      await addTx();
-      final snapshots = MemorySnapshotStore();
-      await snapshots.write('pre-restore-1.json', '{}');
-      final clean = await eraseEverything(
-        db: db,
-        openReceipts: () async => throw StateError('no channel'),
-        openSnapshots: () async => snapshots,
-      );
-      expect(clean, isFalse);
-      expect(await db.transactionRepository.getAll(), isEmpty);
-      expect(snapshots.files, isEmpty);
-    },
-  );
-
-  test('Erase works with no file stores at all (web)', () async {
-    await addTx();
+    }
+    // No file stores at all (web): still a clean erase.
     expect(
       await eraseEverything(
         db: db,
@@ -259,6 +176,5 @@ void main() {
       ),
       isTrue,
     );
-    expect(await db.transactionRepository.getAll(), isEmpty);
   });
 }

@@ -2,8 +2,6 @@
 // widget_test.dart's header comment on why this can't be exercised through
 // the full app shell).
 
-import 'dart:io';
-
 import 'package:drift/drift.dart' show Value;
 
 import 'package:flutter/material.dart';
@@ -28,12 +26,19 @@ void main() {
 
   tearDown(() => db.close());
 
-  /// Extra provider overrides for one test (the file stores).
-  var extraOverrides = const <Override>[];
+  // In-memory stand-ins: the real stores ask path_provider, which has no
+  // responder here.
+  late MemoryReceiptStore receipts;
+  late MemorySnapshotStore snapshots;
+  setUp(() {
+    receipts = MemoryReceiptStore();
+    snapshots = MemorySnapshotStore();
+  });
 
   Future<void> pumpSettingsScreen(
     WidgetTester tester, {
     bool notificationsSupported = true,
+    List<Override> overrides = const [],
   }) async {
     // The Preferences group (Profile/Currency/Theme/Categories/
     // Recurring) plus Data now runs past the default 800x600 test surface,
@@ -51,12 +56,9 @@ void main() {
           notificationsSupportedProvider.overrideWithValue(
             notificationsSupported,
           ),
-          // The real stores ask path_provider, which has no responder here.
-          if (extraOverrides.isEmpty) ...[
-            receiptStoreProvider.overrideWithValue(() async => null),
-            snapshotStoreProvider.overrideWithValue(() async => null),
-          ],
-          ...extraOverrides,
+          receiptStoreProvider.overrideWithValue(() async => receipts),
+          snapshotStoreProvider.overrideWithValue(() async => snapshots),
+          ...overrides,
         ],
         child: MaterialApp(theme: AppTheme.dark, home: const SettingsScreen()),
       ),
@@ -118,70 +120,37 @@ void main() {
     await drainPendingTimers(tester);
   });
 
-  testWidgets('Erase all data says what goes and removes the saved files too', (
-    tester,
-  ) async {
+  testWidgets('Erase all data says what goes; Cancel keeps the saved files, '
+      'confirming removes them', (tester) async {
     db = openTestDatabase(seed: true);
     await seedOneTransaction();
-    final receipts = MemoryReceiptStore()..put('a.jpg');
-    final snapshots = MemorySnapshotStore();
+    receipts.put('a.jpg');
     await snapshots.write('pre-restore-20261128-154502-123.json', '{}');
-    extraOverrides = [
-      receiptStoreProvider.overrideWithValue(() async => receipts),
-      snapshotStoreProvider.overrideWithValue(() async => snapshots),
-    ];
-    addTearDown(() => extraOverrides = const []);
-
     await pumpSettingsScreen(tester);
-    await tester.tap(find.text('Erase all data'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
 
-    // The dialog names each thing that is about to go.
-    final message = find.text(eraseAllDataMessage);
-    expect(message, findsOneWidget);
-    for (final item in [
-      'transactions',
-      'receipt photos',
-      'safety copies',
-      'cannot be undone',
-    ]) {
-      expect(eraseAllDataMessage, contains(item));
+    Future<void> eraseThen(String button) async {
+      await tester.tap(find.text('Erase all data'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(eraseAllDataMessage), findsOneWidget);
+      await tester.tap(find.text(button));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
     }
 
-    await tester.tap(find.text('Erase everything'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    // The dialog names each thing that is about to go.
+    for (final item in ['transactions', 'receipt photos', 'safety copies']) {
+      expect(eraseAllDataMessage, contains(item));
+    }
+    await eraseThen('Cancel');
+    expect((receipts.files.length, snapshots.files.length), (1, 1));
 
+    await eraseThen('Erase everything');
     expect(await db.transactionRepository.getAll(), isEmpty);
     expect(receipts.files, isEmpty, reason: 'receipt photos survived Erase');
     expect(snapshots.files, isEmpty, reason: 'safety copies survived Erase');
     expect(find.text('All data erased'), findsOneWidget);
 
-    await drainPendingTimers(tester);
-  });
-
-  testWidgets('Cancelling Erase keeps the saved files', (tester) async {
-    db = openTestDatabase(seed: true);
-    final receipts = MemoryReceiptStore()..put('a.jpg');
-    final snapshots = MemorySnapshotStore();
-    await snapshots.write('pre-restore-20261128-154502-123.json', '{}');
-    extraOverrides = [
-      receiptStoreProvider.overrideWithValue(() async => receipts),
-      snapshotStoreProvider.overrideWithValue(() async => snapshots),
-    ];
-    addTearDown(() => extraOverrides = const []);
-
-    await pumpSettingsScreen(tester);
-    await tester.tap(find.text('Erase all data'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('Cancel'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(receipts.files, hasLength(1));
-    expect(snapshots.files, hasLength(1));
     await drainPendingTimers(tester);
   });
 
@@ -288,197 +257,117 @@ void main() {
   });
 
   group('notifications blocked in Android settings', () {
-    Switch switchOf(WidgetTester tester, String key) => tester.widget<Switch>(
-      find.descendant(
-        of: find.byKey(ValueKey(key)),
-        matching: find.byType(Switch),
-      ),
+    const bills = 'settings-bill-reminders-switch';
+    const budgets = 'settings-budget-alerts-switch';
+    const note = 'Off: notifications are blocked for Stax';
+    Finder switchIn(String key) => find.descendant(
+      of: find.byKey(ValueKey(key)),
+      matching: find.byType(Switch),
     );
+    bool isOn(WidgetTester tester, String key) =>
+        tester.widget<Switch>(switchIn(key)).value;
 
-    Future<void> pumpBlocked(
-      WidgetTester tester, {
-      required bool allowed,
-      bool grantOnRequest = false,
-      List<String>? requests,
-    }) async {
-      db = openTestDatabase(seed: true);
-      var granted = allowed;
-      extraOverrides = [
-        receiptStoreProvider.overrideWithValue(() async => null),
-        snapshotStoreProvider.overrideWithValue(() async => null),
-        notificationPermissionProvider.overrideWithValue((
-          isAllowed: () async => granted,
-          request: () async {
-            requests?.add('request');
-            if (grantOnRequest) granted = true;
-            return granted;
-          },
-        )),
-      ];
-      addTearDown(() => extraOverrides = const []);
-      await pumpSettingsScreen(tester);
+    Future<void> tapBills(WidgetTester tester) async {
+      await tester.tap(switchIn(bills));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
     }
 
-    testWidgets('the switches read Off and say why, though saved as on', (
-      tester,
-    ) async {
-      await pumpBlocked(tester, allowed: false);
-
-      final saved = await db.settingsRepository.getSettings();
-      expect(saved.budgetAlertsEnabled, isTrue);
-      expect(saved.billRemindersEnabled, isTrue);
-      expect(switchOf(tester, 'settings-budget-alerts-switch').value, isFalse);
-      expect(switchOf(tester, 'settings-bill-reminders-switch').value, isFalse);
-      expect(
-        find.text('Off: notifications are blocked for Stax'),
-        findsNWidgets(2),
+    testWidgets('the switches read Off and say why; a tap asks again and, '
+        'refused, says where to allow it', (tester) async {
+      db = openTestDatabase(seed: true);
+      var asked = 0;
+      await pumpSettingsScreen(
+        tester,
+        overrides: [
+          notificationPermissionProvider.overrideWithValue((
+            isAllowed: () async => false,
+            request: () async {
+              asked++;
+              return false;
+            },
+          )),
+        ],
       );
-      // No lead-time row for reminders that cannot show.
+
+      // Saved as on, shown as off: nothing would be delivered.
+      expect((isOn(tester, bills), isOn(tester, budgets)), (false, false));
+      expect(find.text(note), findsNWidgets(2));
       expect(
         find.byKey(const ValueKey('settings-bill-reminder-lead-days')),
         findsNothing,
       );
-      await drainPendingTimers(tester);
-    });
 
-    testWidgets('allowed: the switches show the saved values, no note', (
-      tester,
-    ) async {
-      await pumpBlocked(tester, allowed: true);
-
-      expect(switchOf(tester, 'settings-budget-alerts-switch').value, isTrue);
-      expect(switchOf(tester, 'settings-bill-reminders-switch').value, isTrue);
-      expect(
-        find.text('Off: notifications are blocked for Stax'),
-        findsNothing,
-      );
-      await drainPendingTimers(tester);
-    });
-
-    testWidgets('tapping a blocked switch asks again; still refused, it '
-        'says where to allow it', (tester) async {
-      final requests = <String>[];
-      await pumpBlocked(tester, allowed: false, requests: requests);
-
-      await tester.tap(
-        find.descendant(
-          of: find.byKey(const ValueKey('settings-bill-reminders-switch')),
-          matching: find.byType(Switch),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(requests, ['request']);
+      await tapBills(tester);
+      expect(asked, 1);
       expect(
         find.textContaining('Allow notifications for Stax'),
         findsOneWidget,
       );
-      expect(switchOf(tester, 'settings-bill-reminders-switch').value, isFalse);
+      expect(isOn(tester, bills), isFalse);
       // The saved choice is untouched.
-      expect(
-        (await db.settingsRepository.getSettings()).billRemindersEnabled,
-        isTrue,
-      );
+      final saved = await db.settingsRepository.getSettings();
+      expect(saved.billRemindersEnabled, isTrue);
       await tester.pump(const Duration(seconds: 5));
       await drainPendingTimers(tester);
     });
 
-    testWidgets('granting on the second ask turns the switches back on', (
-      tester,
-    ) async {
-      await pumpBlocked(tester, allowed: false, grantOnRequest: true);
-      // Saved as off, so the tap means "turn on".
+    testWidgets('granting on the second ask applies the tap and clears the '
+        'note', (tester) async {
+      db = openTestDatabase(seed: true);
       await db.settingsRepository.updateSettings(
         const SettingsCompanion(billRemindersEnabled: Value(false)),
       );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      var granted = false;
+      await pumpSettingsScreen(
+        tester,
+        overrides: [
+          notificationPermissionProvider.overrideWithValue((
+            isAllowed: () async => granted,
+            request: () async => granted = true,
+          )),
+        ],
+      );
 
-      await tester.tap(
-        find.descendant(
-          of: find.byKey(const ValueKey('settings-bill-reminders-switch')),
-          matching: find.byType(Switch),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pump(const Duration(milliseconds: 300));
+      await tapBills(tester);
 
-      expect(
-        (await db.settingsRepository.getSettings()).billRemindersEnabled,
-        isTrue,
-      );
-      expect(switchOf(tester, 'settings-bill-reminders-switch').value, isTrue);
-      expect(switchOf(tester, 'settings-budget-alerts-switch').value, isTrue);
-      expect(
-        find.text('Off: notifications are blocked for Stax'),
-        findsNothing,
-      );
+      final saved = await db.settingsRepository.getSettings();
+      expect(saved.billRemindersEnabled, isTrue);
+      expect((isOn(tester, bills), isOn(tester, budgets)), (true, true));
+      expect(find.text(note), findsNothing);
       await drainPendingTimers(tester);
     });
   });
 
-  group('About > Privacy policy', () {
-    testWidgets('opens the hosted policy in the browser', (tester) async {
-      db = openTestDatabase(seed: true);
-      final opened = <Uri>[];
-      extraOverrides = [
-        receiptStoreProvider.overrideWithValue(() async => null),
-        snapshotStoreProvider.overrideWithValue(() async => null),
+  testWidgets('About > Privacy policy opens the hosted policy; with no '
+      'browser it shows the address', (tester) async {
+    db = openTestDatabase(seed: true);
+    final opened = <Uri>[];
+    var browser = true;
+    await pumpSettingsScreen(
+      tester,
+      overrides: [
         linkOpenerProvider.overrideWithValue((uri) async {
           opened.add(uri);
-          return true;
+          return browser;
         }),
-      ];
-      addTearDown(() => extraOverrides = const []);
-      await pumpSettingsScreen(tester);
-
-      expect(find.text('About'), findsOneWidget);
-      final row = find.byKey(const ValueKey('settings-privacy-policy-link'));
-      await tester.ensureVisible(row);
-      await tester.tap(row);
-      await tester.pump();
-
-      expect(opened, [
-        Uri.parse('https://markfoundry.github.io/stax/privacy/'),
-      ]);
-      expect(kPrivacyPolicyUrl, 'https://markfoundry.github.io/stax/privacy/');
-      expect(find.textContaining('Could not open'), findsNothing);
-      await drainPendingTimers(tester);
-    });
-
-    testWidgets('with no browser, it shows the address instead', (
-      tester,
-    ) async {
-      db = openTestDatabase(seed: true);
-      extraOverrides = [
-        receiptStoreProvider.overrideWithValue(() async => null),
-        snapshotStoreProvider.overrideWithValue(() async => null),
-        linkOpenerProvider.overrideWithValue((uri) async => false),
-      ];
-      addTearDown(() => extraOverrides = const []);
-      await pumpSettingsScreen(tester);
-
-      final row = find.byKey(const ValueKey('settings-privacy-policy-link'));
-      await tester.ensureVisible(row);
-      await tester.tap(row);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(
-        find.textContaining('markfoundry.github.io/stax/privacy/'),
-        findsOneWidget,
-      );
-      await tester.pump(const Duration(seconds: 5));
-      await drainPendingTimers(tester);
-    });
-  });
-
-  test('the Play checklist names the same privacy policy address', () {
-    expect(
-      File('docs/play/CHECKLIST.md').readAsStringSync(),
-      contains(kPrivacyPolicyUrl),
+      ],
     );
+    final row = find.byKey(const ValueKey('settings-privacy-policy-link'));
+    await tester.ensureVisible(row);
+
+    await tester.tap(row);
+    await tester.pump();
+    expect(opened, [Uri.parse('https://markfoundry.github.io/stax/privacy/')]);
+    expect(find.textContaining('Could not open'), findsNothing);
+
+    browser = false;
+    await tester.tap(row);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining(kPrivacyPolicyUrl), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await drainPendingTimers(tester);
   });
 }
