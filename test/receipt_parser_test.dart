@@ -215,12 +215,12 @@ Total ₹480.00
 
     test('parses a Google Pay share filename for amount and payer', () {
       // GPay names the shared image with the details in the file name itself,
-      // e.g. "1783148363 - 300.00 From Manali garge on Google Pay.png"; we
+      // e.g. "1783148363 - 300.00 From Ravi menon on Google Pay.png"; we
       // parse the name, not the pixels (no OCR).
-      const name = '1783148363 - 300.00 From Manali garge on Google Pay';
+      const name = '1783148363 - 300.00 From Ravi menon on Google Pay';
       final parsed = parseReceipt(name, source: TransactionSource.share);
       expect(parsed.amountPaise, 30000);
-      expect(parsed.payee, 'Manali garge');
+      expect(parsed.payee, 'Ravi menon');
     });
   });
 
