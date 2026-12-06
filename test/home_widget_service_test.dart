@@ -21,17 +21,20 @@ void main() {
 
   late AppDatabase db;
   late Map<String, Object?> pushed;
+  late List<Map<Object?, Object?>> updates;
   late int foodId;
   late Directory support;
 
   setUp(() async {
     db = openTestDatabase(seed: true);
     pushed = {};
+    updates = [];
     messenger.setMockMethodCallHandler(channel, (call) async {
       final args = call.arguments as Map<Object?, Object?>?;
       if (call.method == 'saveWidgetData') {
         pushed[args!['id']! as String] = args['data'];
       }
+      if (call.method == 'updateWidget') updates.add(args!);
       return true;
     });
     support = Directory.systemTemp.createTempSync('stax_widget_');
@@ -60,6 +63,26 @@ void main() {
       occurredAt: DateTime.now(),
     ),
   );
+
+  test('every widget is updated by its full class name', () async {
+    await sync();
+
+    // home_widget would otherwise build "<applicationId>.<name>", and the
+    // provider classes live under the in.stax.stax namespace, not under the
+    // Play application id.
+    final names = [for (final u in updates) u['qualifiedAndroidName']];
+    expect(names, hasLength(7));
+    expect(names, containsAll([
+      'in.stax.stax.ThisMonthWidgetProvider',
+      'in.stax.stax.ThisMonthCompactWidgetProvider',
+      'in.stax.stax.BudgetCompactWidgetProvider',
+      'in.stax.stax.BudgetCompactSquareWidgetProvider',
+      'in.stax.stax.QuickAddWidgetProvider',
+      'in.stax.stax.SpendTrendWidgetProvider',
+      'in.stax.stax.SpendTrendCompactWidgetProvider',
+    ]));
+    expect(updates.every((u) => u['android'] == null), isTrue);
+  });
 
   test('widgetMonthStamp zero-pads the month', () {
     expect(widgetMonthStamp((year: 2026, month: 1)), '2026-01');

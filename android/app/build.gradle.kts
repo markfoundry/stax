@@ -36,8 +36,15 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "in.stax.stax"
+        // The Play Store id, permanent once the first bundle is uploaded.
+        // Deliberately different from `namespace` above: the Kotlin classes,
+        // R and the manifest's relative names (.MainActivity) stay under
+        // in.stax.stax. Things that must follow this id: shortcuts.xml's
+        // targetPackage (test/android_app_id_test.dart checks it), and
+        // home_widget, which is given full class names (see
+        // home_widget_service_io.dart) because it would otherwise build
+        // "<applicationId>.<ClassName>".
+        applicationId = "com.markfoundry.stax"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Long-press the app icon. Both ride the same stax://add route as the Quick
      add widget: home_widget turns a LAUNCH intent into the Add screen (cold
-     start via initiallyLaunchedFromHomeWidget, running app via widgetClicked). -->
+     start via initiallyLaunchedFromHomeWidget, running app via widgetClicked).
+     targetPackage is the application id (resources get no placeholders, so
+     keep it equal to applicationId in app/build.gradle.kts); targetClass is
+     the Kotlin class, which lives under the namespace in.stax.stax. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="add_expense"
@@ -13,7 +16,7 @@
             android:action="es.antonborri.home_widget.action.LAUNCH"
             android:data="stax://add?kind=expense"
             android:targetClass="in.stax.stax.MainActivity"
-            android:targetPackage="in.stax.stax" />
+            android:targetPackage="com.markfoundry.stax" />
     </shortcut>
     <shortcut
         android:shortcutId="add_income"
@@ -25,6 +28,6 @@
             android:action="es.antonborri.home_widget.action.LAUNCH"
             android:data="stax://add?kind=income"
             android:targetClass="in.stax.stax.MainActivity"
-            android:targetPackage="in.stax.stax" />
+            android:targetPackage="com.markfoundry.stax" />
     </shortcut>
 </shortcuts>

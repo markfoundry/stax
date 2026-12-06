@@ -45,8 +45,13 @@ String widgetMonthStamp(({int year, int month}) m) =>
 class HomeWidgetService {
   const HomeWidgetService();
 
-  /// Must match the Kotlin AppWidgetProvider class names exactly - see
-  /// [HomeWidget.updateWidget]'s `androidName` doc.
+  /// The Kotlin package of the providers. It is the Gradle `namespace`, not
+  /// the application id (`com.markfoundry.stax`), so the providers are named
+  /// in full: [HomeWidget.updateWidget]'s `androidName` would look for
+  /// `applicationId.name` and find nothing.
+  static const _providerPackage = 'in.stax.stax';
+
+  /// Must match the Kotlin AppWidgetProvider class names exactly.
   static const _thisMonthProvider = 'ThisMonthWidgetProvider';
   static const _thisMonthCompactProvider = 'ThisMonthCompactWidgetProvider';
   static const _budgetCompactProvider = 'BudgetCompactWidgetProvider';
@@ -62,6 +67,11 @@ class HomeWidgetService {
   static const _trendLineColor = Color(0xFF8983F2); // stax_data
   static const _spark4x2Size = Size(220, 54);
   static const _spark2x2Size = Size(80, 34);
+
+  static Future<bool?> _update(String provider) =>
+      HomeWidget.updateWidget(
+        qualifiedAndroidName: '$_providerPackage.$provider',
+      );
 
   /// Calls [onUri] with the URI of the widget tap that launched the app
   /// (cold start) and of every later tap while it runs (warm start).
@@ -195,11 +205,11 @@ class HomeWidgetService {
       ]);
 
       await Future.wait([
-        HomeWidget.updateWidget(androidName: _thisMonthProvider),
-        HomeWidget.updateWidget(androidName: _thisMonthCompactProvider),
-        HomeWidget.updateWidget(androidName: _budgetCompactProvider),
-        HomeWidget.updateWidget(androidName: _budgetCompactSquareProvider),
-        HomeWidget.updateWidget(androidName: _quickAddProvider),
+        _update(_thisMonthProvider),
+        _update(_thisMonthCompactProvider),
+        _update(_budgetCompactProvider),
+        _update(_budgetCompactSquareProvider),
+        _update(_quickAddProvider),
       ]);
     } on Exception catch (e) {
       // Widgets are a best-effort surface fed from the main app; a
@@ -223,8 +233,8 @@ class HomeWidgetService {
         currency: currency,
       );
       await Future.wait([
-        HomeWidget.updateWidget(androidName: _spendTrendProvider),
-        HomeWidget.updateWidget(androidName: _spendTrendCompactProvider),
+        _update(_spendTrendProvider),
+        _update(_spendTrendCompactProvider),
       ]);
     } on Exception catch (e) {
       debugPrint('HomeWidgetService.sync: failed to push spend-trend widget data ($e)');

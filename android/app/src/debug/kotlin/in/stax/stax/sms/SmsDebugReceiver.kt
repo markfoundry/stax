@@ -8,8 +8,11 @@ import org.json.JSONObject
 
 /**
  * Debug-only adb control for the SMS capture pipeline (absent from release).
- * Calls the same SmsQueue/SmsInbox code the MethodChannel uses, e.g.
- * adb shell am broadcast -n in.stax.stax/.sms.SmsDebugReceiver -a in.stax.stax.debug.SMS_PEEK
+ * Calls the same SmsQueue/SmsInbox code the MethodChannel uses. It is declared
+ * in android/sms_capture, so it exists only in a debug build made with
+ * --dart-define=STAX_SMS_CAPTURE=true. The component is the application id plus
+ * the full class name (the class is under the namespace, not the application id):
+ * adb shell am broadcast -n com.markfoundry.stax/in.stax.stax.sms.SmsDebugReceiver -a in.stax.stax.debug.SMS_PEEK
  */
 class SmsDebugReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
