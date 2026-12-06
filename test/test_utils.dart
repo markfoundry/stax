@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -82,3 +83,22 @@ class RecordingNotificationService extends NotificationService {
   @override
   Future<List<int>> pendingIds() async => List.of(pending);
 }
+
+/// [testWidgets] that always unmounts the tree at the end, pass or fail.
+///
+/// Drift's watch streams and Riverpod's timers are only released when the
+/// widgets go. A test that unmounts on its last line skips that when an
+/// expectation fails first, and the run then hangs until it is killed
+/// instead of reporting the failure and moving on.
+void testWidgetsThenUnmount(
+  String description,
+  WidgetTesterCallback body, {
+  bool? skip,
+}) => testWidgets(description, (tester) async {
+  try {
+    await body(tester);
+  } finally {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  }
+}, skip: skip);

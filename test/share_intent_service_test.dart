@@ -8,7 +8,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart' hide testWidgets;
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/services/receipt_scan/share_intent_service.dart';
@@ -18,6 +18,9 @@ import 'package:stax/ui/theme/app_theme.dart';
 
 import 'memory_receipt_store.dart';
 import 'test_utils.dart';
+
+// A failed test here must still unmount, or the run hangs instead of failing.
+const testWidgets = testWidgetsThenUnmount;
 
 void main() {
   late AppDatabase db;

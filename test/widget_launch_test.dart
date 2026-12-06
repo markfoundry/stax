@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart' hide testWidgets;
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/main.dart';
@@ -13,6 +13,9 @@ import 'package:stax/ui/screens/pending/pending_screen.dart';
 import 'package:stax/utils/sms_capture_switch.dart';
 
 import 'test_utils.dart';
+
+// A failed test here must still unmount, or the run hangs instead of failing.
+const testWidgets = testWidgetsThenUnmount;
 
 void main() {
   late AppDatabase db;
@@ -65,11 +68,23 @@ void main() {
     await disposeApp(tester);
   });
 
-  group('stax://pending (the capture notification link)', () {
-    Future<void> pumpWith(WidgetTester tester, {required bool feature}) async {
+  // stax://pending is the capture notification's link. A build without SMS
+  // capture has no inbox and must ignore it, at start and while running,
+  // even if the feature provider is overridden: the gate is the define.
+  for (final feature in [false, true]) {
+    testWidgets('stax://pending opens the inbox only in an SMS '
+        'build (provider $feature)', (tester) async {
       await db.settingsRepository.updateSettings(
         const SettingsCompanion(onboardingComplete: Value(true)),
       );
+      Future<void> frames() async {
+        for (var i = 0; i < 3; i++) {
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+        }
+      }
+
+      widgetLaunchUri.value = Uri.parse('stax://pending');
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -79,50 +94,19 @@ void main() {
           child: const StaxApp(),
         ),
       );
-      for (var i = 0; i < 3; i++) {
-        await tester.pump();
-        await tester.pump(const Duration(seconds: 1));
-      }
-    }
-
-    testWidgets('a build without SMS capture ignores it', (tester) async {
-      widgetLaunchUri.value = Uri.parse('stax://pending');
-      await pumpWith(tester, feature: false);
-
-      expect(find.byType(PendingScreen), findsNothing);
+      await frames();
+      final opens = kSmsCapture && feature;
+      expect(find.byType(PendingScreen), opens ? findsOneWidget : findsNothing);
       expect(find.byType(AddScreen), findsNothing);
-      expect(find.text('Home'), findsOneWidget);
-      // Consumed, so it cannot fire later.
-      expect(widgetLaunchUri.value, isNull);
-      await disposeApp(tester);
-    });
+      expect(widgetLaunchUri.value, isNull); // consumed either way
 
-    testWidgets('it is ignored while the app is already running too', (
-      tester,
-    ) async {
-      await pumpWith(tester, feature: false);
+      if (opens) return;
       widgetLaunchUri.value = Uri.parse('stax://pending');
-      for (var i = 0; i < 3; i++) {
-        await tester.pump();
-        await tester.pump(const Duration(seconds: 1));
-      }
+      await frames();
       expect(find.byType(PendingScreen), findsNothing);
       expect(widgetLaunchUri.value, isNull);
-      await disposeApp(tester);
     });
-
-    testWidgets('without the define even an overridden provider cannot open '
-        'the inbox; with it, the link opens it', (tester) async {
-      widgetLaunchUri.value = Uri.parse('stax://pending');
-      await pumpWith(tester, feature: true);
-
-      expect(
-        find.byType(PendingScreen),
-        kSmsCapture ? findsOneWidget : findsNothing,
-      );
-      await disposeApp(tester);
-    });
-  });
+  }
 
   group('WidgetAddRequest.fromUri', () {
     test('a bare stax://add means a plain expense', () {
