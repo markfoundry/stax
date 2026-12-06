@@ -315,9 +315,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           const SizedBox(height: 4),
           Expanded(
             child: windowAsync.when(
-              // Paging to another month keeps the old rows up until the new
-              // ones land, instead of flashing a spinner.
-              skipLoadingOnReload: true,
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (err, st) => Center(
                 child: Text(

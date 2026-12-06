@@ -27,6 +27,17 @@ class _FailingDeleteRepo extends TransactionRepository {
   Future<int> deleteTransaction(int id) async => throw StateError('disk full');
 }
 
+/// Undo's re-insert takes a while, as it can on a busy phone.
+class _SlowRestoreRepo extends TransactionRepository {
+  _SlowRestoreRepo(super.db);
+
+  @override
+  Future<bool> restoreDeleted(DeletedTransaction deleted) async {
+    await Future<void>.delayed(const Duration(seconds: 3));
+    return super.restoreDeleted(deleted);
+  }
+}
+
 void main() {
   late AppDatabase db;
 
@@ -380,7 +391,10 @@ void main() {
     late String path;
     late int txId;
 
-    Future<void> pumpWithReceipt(WidgetTester tester) async {
+    Future<void> pumpWithReceipt(
+      WidgetTester tester, {
+      bool slowRestore = false,
+    }) async {
       db = openTestDatabase(seed: true);
       receipts = MemoryReceiptStore();
       path = receipts.put('cafe.jpg');
@@ -398,6 +412,10 @@ void main() {
         tester,
         overrides: [
           receiptStoreProvider.overrideWithValue(() async => receipts),
+          if (slowRestore)
+            transactionRepositoryProvider.overrideWithValue(
+              _SlowRestoreRepo(db),
+            ),
         ],
       );
     }
@@ -422,12 +440,17 @@ void main() {
       await drainPendingTimers(tester);
     });
 
-    testWidgets('Undo keeps the image with the restored entry', (tester) async {
-      await pumpWithReceipt(tester);
+    testWidgets('Undo keeps the image, even when the restore lands after the '
+        'snackbar has closed', (tester) async {
+      await pumpWithReceipt(tester, slowRestore: true);
       await swipeDelete(tester, 'Cafe');
 
       await tester.tap(find.text('Undo'));
+      // The snackbar is gone well before the slow restore finishes.
       await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Undo'), findsNothing);
+      expect(await db.transactionRepository.getById(txId), isNull);
       await tester.pump(const Duration(seconds: 6));
       await settle(tester);
 
