@@ -1,0 +1,17 @@
+.bar .btn { margin-left: auto; }
+.doc { max-width: 720px; margin: 32px auto 48px; padding: clamp(20px, 4vw, 40px); background: var(--card); border: 1px solid var(--line); border-radius: 22px; color: var(--ink2); line-height: 1.65; overflow-wrap: anywhere; }
+.doc h1 { font-size: clamp(30px, 6vw, 44px); line-height: 1.08; letter-spacing: -0.03em; font-weight: 800; color: var(--ink); margin: 0 0 14px; }
+.doc h2 { margin: 34px 0 8px; font-size: 1.35rem; line-height: 1.25; font-weight: 750; color: var(--ink); letter-spacing: -0.02em; }
+.doc h3 { margin: 22px 0 6px; font-size: 1.1rem; font-weight: 700; color: var(--ink); }
+.doc p { margin: 10px 0 0; }
+.doc ul, .doc ol { margin: 10px 0 0 1.2em; padding: 0; }
+.doc ul { list-style: disc; }
+.doc ol { list-style: decimal; }
+.doc li { margin-top: 6px; padding-left: 2px; }
+.doc strong { color: var(--ink); }
+.doc a { color: var(--lime); }
+.doc code { font: 0.88em ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--card2); padding: 1px 6px; border-radius: 6px; }
+.doc table { display: block; overflow-x: auto; width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.95rem; }
+.doc th, .doc td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.doc th { color: var(--ink); }
+.policy-page .foot { padding-bottom: 44px; }

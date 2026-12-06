@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Privacy policy: Stax</title>
+<meta name="description" content="What Stax stores on your phone, what it never collects, and how you remove it.">
+<meta name="theme-color" content="#131418">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://markfoundry.github.io/stax/privacy/">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="policy.css">
+</head>
+<body class="policy-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="../" aria-label="Stax, home"><img src="../favicon.svg" width="34" height="34" alt=""><span>Stax</span></a>
+    <a class="btn ghost small" href="../">Back to the site</a>
+  </div>
+</header>
+<main id="main" class="wrap">
+<article class="doc">
+<h1>Privacy policy</h1>
+<p><strong>Last updated:</strong> 6 December 2026<br />
+<strong>App:</strong> Stax (Android), package <code>com.markfoundry.stax</code><br />
+<strong>Developer:</strong> Priyanshu Garg</p>
+<p>Stax is an expense tracker. It keeps your data on your phone. This page says what Stax stores, what it never collects, and how you remove it.</p>
+<h2 id="in-short">In short</h2>
+<ul>
+<li>Everything you enter stays in a database on your phone.</li>
+<li>Stax has no account, no server, no ads, no analytics and no crash reporting.</li>
+<li>The Stax release has no internet permission, so it cannot send your data anywhere.</li>
+</ul>
+<h2 id="what-stax-stores-on-your-phone-only">What Stax stores, on your phone only</h2>
+<ul>
+<li>What you enter: transactions (amount, income or expense, category, date, and an optional payee, note, account and tags), budgets, recurring entries, savings goals, accounts and categories.</li>
+<li>Settings: the name you choose to show, currency, theme, the day your month starts, and your alert and reminder switches.</li>
+<li>Receipt photos: only if you share an image into Stax and then save the entry. A copy is saved in Stax's private storage and its file path is kept with the entry. Closing the screen without saving keeps nothing, and the copy is deleted when you delete the entry.</li>
+<li>Small bookkeeping values: when you last backed up, which budget alerts have already fired, which suggestions you dismissed, the figures shown on your home-screen widgets, and the bill reminders waiting to be shown (payee and amount).</li>
+<li>A safety copy of your data (a JSON file) that Stax writes on the phone just before a restore. The two newest are kept.</li>
+</ul>
+<p>This data sits in Stax's private app storage. Other apps cannot read it unless the phone is rooted.</p>
+<h2 id="what-stax-never-collects">What Stax never collects</h2>
+<p>Your name or email (unless you type a name into the Name field, which stays on the phone), phone number, contacts, location, camera or microphone input, messages, call history, device identifiers, advertising ID, usage analytics or crash reports. Stax does not ask for permission to any of these.</p>
+<h2 id="permissions">Permissions</h2>
+<p>Stax does not ask for internet, SMS, contacts, location, camera, microphone or storage access. What it does declare:</p>
+<ul>
+<li>Notifications (Android 13 and later): Stax shows the budget alerts and bill reminders you switch on. They are scheduled and shown on the phone, with no server involved.</li>
+<li>Run at startup and vibrate: so a scheduled reminder survives a restart, and a notification can vibrate.</li>
+<li>A few permissions that come with Android's WorkManager library inside the widget support (keep the device awake briefly, read whether the phone is online, run a foreground service). Stax does not use them to send or read anything. The exact list is in <code>data-safety.md</code>.</li>
+</ul>
+<h2 id="network">Network</h2>
+<p>The release build declares no internet permission. Two links in Settings open in your browser: the creator's name (<code>github.com/Priyans-hu</code>) and About &gt; Privacy policy (this page). That is your browser's connection, not Stax's.</p>
+<h2 id="backup-export-and-sharing">Backup, export and sharing</h2>
+<p>Stax shares data only when you ask, through Android's share sheet, and you choose the destination (Drive, email, a file manager). Stax cannot see what the other app does with the file.</p>
+<ul>
+<li>Back up now: a JSON file with your categories, accounts, transactions (amount, type, category, account, payee, note, date, how it was added, the receipt file path), tags, budgets, recurring entries, savings goals, and your settings (name, currency, month start day, theme, alert switches). Receipt photos are not inside the file. If you restored a backup from a build with SMS capture, the file also carries that build's merchant rules and the last four digits linked to an account; this build keeps them but does not show or use them.</li>
+<li>Export CSV: one row per transaction with date, type, amount, category, account, payee, note and origin (manual, scan or share; an entry restored from a backup made by a build with SMS capture can also say sms).</li>
+<li>Monthly report: a PDF for one month with the category breakdown, budget status, top payees, a 6-month trend, and optionally every transaction of that month.</li>
+</ul>
+<p>These files are not encrypted. Keep them somewhere you trust.</p>
+<p>Android's automatic cloud backup is switched off for Stax, so nothing goes to your Google account on its own. When you set up a new phone with Android's phone-to-phone transfer, Android may copy only Stax's small bookkeeping values (listed above). Your transactions, the settings stored with them, receipt photos and safety copies are not copied. To move them, use Settings &gt; Back up now on the old phone and Settings &gt; Restore on the new one (a JSON file).</p>
+<p>Restore: you pick a Stax JSON file. Stax checks it, saves a safety copy, and replaces the data on the phone.</p>
+<h2 id="deleting-your-data">Deleting your data</h2>
+<ul>
+<li>One entry: swipe it away or open it and delete.</li>
+<li>Settings &gt; Erase all data: removes your transactions, budgets and recurring entries, every receipt photo, and the safety copies kept from earlier restores, and resets categories to the defaults. The confirmation lists the same things before anything is deleted. It keeps your accounts, tags, savings goals, name and settings.</li>
+<li>Everything: uninstall Stax, or open Android Settings &gt; Apps &gt; Stax &gt; Storage and choose Clear storage. This removes the database, receipt copies, safety copies and settings.</li>
+<li>Files you shared out (backups, CSV, PDF) live where you saved them. Delete them there.</li>
+</ul>
+<h2 id="children">Children</h2>
+<p>Stax is not made for children. It collects nothing from anyone.</p>
+<h2 id="changes">Changes</h2>
+<p>If a future version changes what Stax does with your data, this page will be updated before that version is released, and the date above will change.</p>
+<h2 id="contact">Contact</h2>
+<ul>
+<li>Questions or requests: <a href="https://github.com/markfoundry/stax/issues">https://github.com/markfoundry/stax/issues</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <p>Source available under PolyForm Strict: free for personal and noncommercial use. Pull requests welcome.</p>
+    <nav aria-label="Project links"><a href="https://github.com/markfoundry/stax">GitHub</a> <a href="https://github.com/markfoundry/stax/issues">Issues</a> <a href="../">Home</a></nav>
+  </div>
+</footer>
+</body>
+</html>
