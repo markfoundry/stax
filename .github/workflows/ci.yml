@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Gradle 9.1 and AGP 9 run on JDK 17 or newer; the code targets Java 17.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # The Flutter version is the one pinned in pubspec.yaml (environment.flutter).
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+          cache: true
+
+      - run: flutter pub get
+
+      - run: flutter analyze
+
+      - name: Formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Tests (the default build, no SMS capture)
+        run: flutter test
+
+      - name: Tests (with SMS capture compiled in)
+        run: flutter test --dart-define=STAX_SMS_CAPTURE=true
+
+      # Signed with the debug key here (no upload key in CI): this build is
+      # only inspected, never published. It also writes android/gradlew.
+      - name: Release APK
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: The release asks for no SMS and no INTERNET, and keeps the reminder receivers
+        run: tool/check_release_permissions.sh build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Kotlin unit tests
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Kotlin unit tests (SMS classes)
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest "-Pdart-defines=$(printf 'STAX_SMS_CAPTURE=true' | base64)"

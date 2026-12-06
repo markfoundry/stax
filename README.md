@@ -50,7 +50,7 @@ Requires the Flutter stable SDK. From the repository root:
 
 ```bash
 flutter pub get
-flutter build apk --release --target-platform android-arm64 --split-per-abi
+flutter build apk --release --target-platform android-arm64
 ```
 
 The Android application id is `com.markfoundry.stax`. Without
