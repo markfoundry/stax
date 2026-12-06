@@ -11,11 +11,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/daos/transaction_repository.dart';
 import 'package:stax/data/local/enums.dart';
+import 'package:stax/state/backup_providers.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/ui/screens/transactions/transactions_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 import 'package:stax/utils/clock.dart';
 
+import 'memory_receipt_store.dart';
 import 'test_utils.dart';
 
 class _FailingDeleteRepo extends TransactionRepository {
@@ -371,6 +373,69 @@ void main() {
     expect(await db.transactionRepository.getById(txId), isNull);
 
     await drainPendingTimers(tester);
+  });
+
+  group('receipt image of a deleted entry', () {
+    late MemoryReceiptStore receipts;
+    late String path;
+    late int txId;
+
+    Future<void> pumpWithReceipt(WidgetTester tester) async {
+      db = openTestDatabase(seed: true);
+      receipts = MemoryReceiptStore();
+      path = receipts.put('cafe.jpg');
+      txId = await db.transactionRepository.create(
+        TransactionsCompanion.insert(
+          amountPaise: 12000,
+          type: TransactionType.expense,
+          categoryId: await foodCategoryId(),
+          payee: const Value('Cafe'),
+          occurredAt: DateTime(2026, 7, 5),
+          receiptPath: Value(path),
+        ),
+      );
+      await pumpTransactionsScreen(
+        tester,
+        overrides: [
+          receiptStoreProvider.overrideWithValue(() async => receipts),
+        ],
+      );
+    }
+
+    testWidgets('stays while Undo is offered, goes when the delete is final', (
+      tester,
+    ) async {
+      await pumpWithReceipt(tester);
+      await swipeDelete(tester, 'Cafe');
+
+      expect(find.text('Undo'), findsOneWidget);
+      expect(receipts.files.keys, [path]);
+
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+
+      expect(find.text('Undo'), findsNothing);
+      expect(await db.transactionRepository.getById(txId), isNull);
+      expect(receipts.files, isEmpty);
+
+      await drainPendingTimers(tester);
+    });
+
+    testWidgets('Undo keeps the image with the restored entry', (tester) async {
+      await pumpWithReceipt(tester);
+      await swipeDelete(tester, 'Cafe');
+
+      await tester.tap(find.text('Undo'));
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 6));
+      await settle(tester);
+
+      expect((await db.transactionRepository.getById(txId))!.receiptPath, path);
+      expect(receipts.files.keys, [path]);
+
+      await drainPendingTimers(tester);
+    });
   });
 
   testWidgets('with a screen reader on, the Undo snackbar stays until acted '

@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
@@ -9,7 +7,6 @@ import 'package:stax/ui/screens/add/add_screen.dart';
 
 import 'parsed_receipt.dart';
 import 'receipt_draft_builder.dart';
-import 'receipt_image_store.dart';
 
 /// Listens for content shared into Stax from the Android share sheet (a
 /// receipt image, or plain text from a UPI/payments app) and routes it to a
@@ -52,11 +49,13 @@ class ShareIntentService {
         source: TransactionSource.share,
       ),
       // No OCR - parse the image's file name (Google Pay etc. put the amount
-      // and payer there), and attach the image regardless.
+      // and payer there). The draft points at the shared file where it is;
+      // the Add screen copies it into the app only if the user saves, so a
+      // cancelled share leaves nothing behind.
       SharedMediaType.image => buildDraftFromImageName(
         shared.path,
         source: TransactionSource.share,
-        receiptPath: await saveReceiptImage(File(shared.path)),
+        receiptPath: shared.path,
       ),
       // Video/file/url shares aren't a receipt - nothing to prefill.
       _ => null,

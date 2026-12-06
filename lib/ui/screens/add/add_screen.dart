@@ -7,10 +7,12 @@ import 'package:stax/data/local/enums.dart';
 import 'package:stax/data/local/models/query_results.dart';
 import 'package:stax/services/receipt_scan/parsed_receipt.dart';
 import 'package:stax/services/receipt_scan/receipt_parser.dart';
+import 'package:stax/services/receipt_scan/receipt_store.dart';
 import 'package:stax/utils/amount_expression.dart';
 import 'package:stax/utils/money_parse.dart';
 
 import '../../../state/add_suggestion_providers.dart';
+import '../../../state/backup_providers.dart';
 import '../../../state/capture_providers.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
@@ -522,21 +524,42 @@ class _AddScreenState extends ConsumerState<AddScreen> {
               trustMerchant: widget.trustMerchant,
             );
       } else {
-        await repo.createWithTags(
-          TransactionsCompanion.insert(
-            amountPaise: amountPaise,
-            type: _type,
-            categoryId: categoryId,
-            accountId: Value(_selectedAccountId),
-            payee: Value(payee),
-            note: Value(note),
-            occurredAt: _occurredAt,
-            source: Value(_source),
-            receiptPath: Value(_receiptPath),
-            excludeFromBudget: Value(_keepsOutOfBudget),
-          ),
-          tagIds,
-        );
+        // The shared image is copied into the app here, on save, and not
+        // before: backing out of the screen leaves no file behind.
+        final draftReceipt = _receiptPath;
+        ReceiptStore? receipts;
+        String? keptReceipt;
+        if (draftReceipt != null) {
+          try {
+            receipts = await ref.read(receiptStoreProvider)();
+          } catch (e) {
+            debugPrint('AddScreen._save: no receipt store (${e.runtimeType})');
+          }
+          keptReceipt = await keepReceipt(receipts, draftReceipt);
+        }
+        try {
+          await repo.createWithTags(
+            TransactionsCompanion.insert(
+              amountPaise: amountPaise,
+              type: _type,
+              categoryId: categoryId,
+              accountId: Value(_selectedAccountId),
+              payee: Value(payee),
+              note: Value(note),
+              occurredAt: _occurredAt,
+              source: Value(_source),
+              receiptPath: Value(keptReceipt),
+              excludeFromBudget: Value(_keepsOutOfBudget),
+            ),
+            tagIds,
+          );
+        } catch (_) {
+          // The entry was not saved, so its image must not stay either.
+          if (keptReceipt != null && keptReceipt != draftReceipt) {
+            await receipts?.delete(keptReceipt);
+          }
+          rethrow;
+        }
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -610,9 +633,23 @@ class _AddScreenState extends ConsumerState<AddScreen> {
 
     setState(() => _saving = true);
     try {
+      final db = ref.read(databaseProvider);
+      final openReceipts = ref.read(receiptStoreProvider);
       await ref
           .read(transactionRepositoryProvider)
           .deleteTransaction(editing.id);
+      // The entry is gone for good (no Undo from here): so is its image.
+      if (editing.receiptPath != null) {
+        try {
+          await deleteReceiptIfUnused(
+            await openReceipts(),
+            db,
+            editing.receiptPath,
+          );
+        } catch (e) {
+          debugPrint('AddScreen._delete: receipt kept (${e.runtimeType})');
+        }
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }

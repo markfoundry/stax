@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/daos/transaction_repository.dart';
 import 'package:stax/data/local/enums.dart';
+import 'package:stax/services/receipt_scan/receipt_store.dart';
 
+import '../../../state/backup_providers.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/settings_providers.dart';
 import '../../../state/transaction_providers.dart';
@@ -74,6 +78,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   /// back up from the database stream, wherever it now sorts.
   Future<void> _deleteTransaction(Transaction transaction) async {
     final repo = ref.read(transactionRepositoryProvider);
+    final db = ref.read(databaseProvider);
+    final openReceipts = ref.read(receiptStoreProvider);
     final messenger = ScaffoldMessenger.of(context);
     final screenReader = MediaQuery.accessibleNavigationOf(context);
     final category = ref
@@ -106,26 +112,41 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final undoable = deleted;
     Haptics.medium();
 
-    messenger
-      ..removeCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            'Deleted $label',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          duration: const Duration(seconds: 5),
-          // An action keeps a snackbar up until tapped by default. Sighted
-          // users get the 5s; a screen reader user, who needs longer to reach
-          // Undo, keeps it until they act.
-          persist: screenReader,
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () => _undoDelete(messenger, repo, undoable),
-          ),
+    messenger.removeCurrentSnackBar();
+    final snackBar = messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Deleted $label',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
+        duration: const Duration(seconds: 5),
+        // An action keeps a snackbar up until tapped by default. Sighted
+        // users get the 5s; a screen reader user, who needs longer to reach
+        // Undo, keeps it until they act.
+        persist: screenReader,
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => _undoDelete(messenger, repo, undoable),
+        ),
+      ),
+    );
+    // Once Undo is off the table the delete is final, and the entry's
+    // receipt image goes with it. Holds no `ref`, like Undo, so it still
+    // runs if this screen is gone by then.
+    final receiptPath = undoable.transaction.receiptPath;
+    if (receiptPath != null) {
+      unawaited(
+        snackBar.closed.then((reason) async {
+          if (reason == SnackBarClosedReason.action) return;
+          try {
+            await deleteReceiptIfUnused(await openReceipts(), db, receiptPath);
+          } catch (e) {
+            debugPrint('_deleteTransaction: receipt kept (${e.runtimeType})');
+          }
+        }),
       );
+    }
   }
 
   Future<void> _undoDelete(

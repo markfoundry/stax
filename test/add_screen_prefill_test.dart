@@ -7,10 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
 import 'package:stax/services/receipt_scan/parsed_receipt.dart';
+import 'package:stax/state/backup_providers.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/ui/screens/add/add_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 
+import 'memory_receipt_store.dart';
 import 'test_utils.dart';
 
 void main() {
@@ -18,6 +20,9 @@ void main() {
 
   setUp(() => db = openTestDatabase(seed: true));
   tearDown(() => db.close());
+
+  final receipts = MemoryReceiptStore();
+  setUp(receipts.files.clear);
 
   /// Same harness as add_screen_edit_test.dart's pumpEditingAddScreen - a
   /// real (poppable) route underneath, and a tall surface so the ListView
@@ -33,7 +38,10 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          receiptStoreProvider.overrideWithValue(() async => receipts),
+        ],
         child: MaterialApp(
           theme: AppTheme.dark,
           home: Scaffold(
@@ -75,6 +83,8 @@ void main() {
           receiptPath: '/tmp/receipt.jpg',
         ),
       );
+      // Nothing is copied while the screen is only open.
+      expect(receipts.files, isEmpty);
 
       expect(find.text('New expense'), findsOneWidget);
       expect(find.text('480'), findsOneWidget);
@@ -88,7 +98,8 @@ void main() {
       expect(saved.amountPaise, 48000);
       expect(saved.payee, 'Swiggy');
       expect(saved.source, TransactionSource.scan);
-      expect(saved.receiptPath, '/tmp/receipt.jpg');
+      // Saving is what copies the shared image into the app.
+      expect(receipts.files, {saved.receiptPath: '/tmp/receipt.jpg'});
 
       final food = (await db.categoryRepository.getAll()).firstWhere(
         (c) => c.name == 'Food & Dining',
@@ -187,6 +198,54 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(result, isTrue);
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('closing a shared receipt without saving leaves no file', (
+    tester,
+  ) async {
+    await pumpPrefilledAddScreen(
+      tester,
+      const ParsedReceipt(
+        payee: 'Swiggy',
+        source: TransactionSource.share,
+        receiptPath: '/cache/shared.jpg',
+      ),
+    );
+    expect(find.text('New expense'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    // No amount was typed, so there is nothing to confirm discarding.
+    expect(find.text('New expense'), findsNothing);
+
+    expect(receipts.files, isEmpty);
+    expect(await db.transactionRepository.getAll(), isEmpty);
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('a receipt that cannot be copied still saves the entry', (
+    tester,
+  ) async {
+    receipts.failSaves = true;
+    addTearDown(() => receipts.failSaves = false);
+    await pumpPrefilledAddScreen(
+      tester,
+      const ParsedReceipt(
+        amountPaise: 48000,
+        payee: 'Swiggy',
+        source: TransactionSource.share,
+        receiptPath: '/cache/gone.jpg',
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('add-save-btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final saved = (await db.transactionRepository.getAll()).single;
+    expect(saved.amountPaise, 48000);
+    expect(saved.receiptPath, isNull);
     await drainPendingTimers(tester);
   });
 }

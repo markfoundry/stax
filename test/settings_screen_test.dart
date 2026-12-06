@@ -4,20 +4,27 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
+import 'package:stax/state/backup_providers.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/state/platform_support.dart';
 import 'package:stax/ui/screens/settings/settings_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 
+import 'memory_receipt_store.dart';
+import 'memory_snapshot_store.dart';
 import 'test_utils.dart';
 
 void main() {
   late AppDatabase db;
 
   tearDown(() => db.close());
+
+  /// Extra provider overrides for one test (the file stores).
+  var extraOverrides = const <Override>[];
 
   Future<void> pumpSettingsScreen(
     WidgetTester tester, {
@@ -39,6 +46,12 @@ void main() {
           notificationsSupportedProvider.overrideWithValue(
             notificationsSupported,
           ),
+          // The real stores ask path_provider, which has no responder here.
+          if (extraOverrides.isEmpty) ...[
+            receiptStoreProvider.overrideWithValue(() async => null),
+            snapshotStoreProvider.overrideWithValue(() async => null),
+          ],
+          ...extraOverrides,
         ],
         child: MaterialApp(theme: AppTheme.dark, home: const SettingsScreen()),
       ),
@@ -97,6 +110,73 @@ void main() {
     expect(await db.budgetRepository.getAll(), isEmpty);
     expect(find.text('All data erased'), findsOneWidget);
 
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('Erase all data says what goes and removes the saved files too', (
+    tester,
+  ) async {
+    db = openTestDatabase(seed: true);
+    await seedOneTransaction();
+    final receipts = MemoryReceiptStore()..put('a.jpg');
+    final snapshots = MemorySnapshotStore();
+    await snapshots.write('pre-restore-20261128-154502-123.json', '{}');
+    extraOverrides = [
+      receiptStoreProvider.overrideWithValue(() async => receipts),
+      snapshotStoreProvider.overrideWithValue(() async => snapshots),
+    ];
+    addTearDown(() => extraOverrides = const []);
+
+    await pumpSettingsScreen(tester);
+    await tester.tap(find.text('Erase all data'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // The dialog names each thing that is about to go.
+    final message = find.text(eraseAllDataMessage);
+    expect(message, findsOneWidget);
+    for (final item in [
+      'transactions',
+      'receipt photos',
+      'safety copies',
+      'cannot be undone',
+    ]) {
+      expect(eraseAllDataMessage, contains(item));
+    }
+
+    await tester.tap(find.text('Erase everything'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(await db.transactionRepository.getAll(), isEmpty);
+    expect(receipts.files, isEmpty, reason: 'receipt photos survived Erase');
+    expect(snapshots.files, isEmpty, reason: 'safety copies survived Erase');
+    expect(find.text('All data erased'), findsOneWidget);
+
+    await drainPendingTimers(tester);
+  });
+
+  testWidgets('Cancelling Erase keeps the saved files', (tester) async {
+    db = openTestDatabase(seed: true);
+    final receipts = MemoryReceiptStore()..put('a.jpg');
+    final snapshots = MemorySnapshotStore();
+    await snapshots.write('pre-restore-20261128-154502-123.json', '{}');
+    extraOverrides = [
+      receiptStoreProvider.overrideWithValue(() async => receipts),
+      snapshotStoreProvider.overrideWithValue(() async => snapshots),
+    ];
+    addTearDown(() => extraOverrides = const []);
+
+    await pumpSettingsScreen(tester);
+    await tester.tap(find.text('Erase all data'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(receipts.files, hasLength(1));
+    expect(snapshots.files, hasLength(1));
     await drainPendingTimers(tester);
   });
 

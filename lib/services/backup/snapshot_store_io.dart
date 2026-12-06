@@ -33,6 +33,11 @@ class DirectorySnapshotStore implements SnapshotStore {
     final file = File(p.join(directory.path, name));
     if (await file.exists()) await file.delete();
   }
+
+  @override
+  Future<void> deleteAll() async {
+    if (await directory.exists()) await directory.delete(recursive: true);
+  }
 }
 
 /// App-private documents directory, the same place the database lives.

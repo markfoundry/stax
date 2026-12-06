@@ -9,6 +9,7 @@ import '../services/backup/backup_nudge.dart';
 import '../services/backup/backup_status.dart';
 import '../services/backup/snapshot_store.dart';
 import '../services/backup_service.dart';
+import '../services/receipt_scan/receipt_store.dart';
 import 'database_providers.dart';
 
 /// Opens the system file picker for a backup (.json). Replaceable in tests,
@@ -42,6 +43,12 @@ final backupSharerProvider = Provider<Future<bool> Function(AppDatabase)>(
 /// Where the pre-restore safety copy goes; null on web (no filesystem).
 final snapshotStoreProvider = Provider<Future<SnapshotStore?> Function()>(
   (ref) => openAppSnapshotStore,
+);
+
+/// Where receipt images are kept; null on web. Replaceable in tests (the
+/// real one asks path_provider, a platform channel).
+final receiptStoreProvider = Provider<Future<ReceiptStore?> Function()>(
+  (ref) => openAppReceiptStore,
 );
 
 /// Last backup time and nudge snooze. Written only by a JSON backup the

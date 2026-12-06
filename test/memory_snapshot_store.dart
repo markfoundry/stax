@@ -13,4 +13,7 @@ class MemorySnapshotStore implements SnapshotStore {
 
   @override
   Future<void> delete(String name) async => files.remove(name);
+
+  @override
+  Future<void> deleteAll() async => files.clear();
 }

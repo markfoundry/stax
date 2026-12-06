@@ -11,6 +11,9 @@ abstract class SnapshotStore {
   Future<List<String>> list();
 
   Future<void> delete(String name);
+
+  /// Removes every stored file and the folder itself ("Erase all data").
+  Future<void> deleteAll();
 }
 
 const _prefix = 'pre-restore-';

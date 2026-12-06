@@ -42,6 +42,9 @@ class _BrokenStore implements SnapshotStore {
 
   @override
   Future<void> delete(String name) async {}
+
+  @override
+  Future<void> deleteAll() async {}
 }
 
 void main() {

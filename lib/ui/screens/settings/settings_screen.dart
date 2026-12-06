@@ -8,6 +8,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../data/local/app_database.dart';
 import '../../../services/csv_export_service.dart';
 import '../../../services/csv_import_service.dart';
+import '../../../services/erase_service.dart';
+import '../../../state/backup_providers.dart';
 import '../../../state/capture_providers.dart';
 import '../../../state/database_providers.dart';
 import '../../../state/platform_support.dart';
@@ -234,23 +236,36 @@ void _toast(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 }
 
-/// Confirms, then wipes every transaction/budget/recurring rule and resets
-/// categories to their seed defaults via [AppDatabase.eraseAllData] -
-/// accounts are left alone. Since the dev seed in main.dart only ever runs
-/// behind kDebugMode, a release build stays genuinely empty afterward.
+/// What the Erase confirmation tells the user goes. Kept next to the code
+/// that does it ([eraseEverything]); the privacy policy says the same.
+const eraseAllDataMessage =
+    'This deletes:\n'
+    '• all transactions, budgets and recurring rules\n'
+    '• receipt photos saved with entries\n'
+    '• the safety copies kept from earlier restores\n\n'
+    'Categories go back to the defaults and auto-capture rules are '
+    'removed. Accounts, tags, savings goals and settings are kept. '
+    'This cannot be undone.';
+
+/// Confirms, then wipes every transaction/budget/recurring rule, the receipt
+/// photos and the pre-restore safety copies, and resets categories to their
+/// seed defaults via [eraseEverything] - accounts are left alone. Since the
+/// dev seed in main.dart only ever runs behind kDebugMode, a release build
+/// stays genuinely empty afterward.
 Future<void> _eraseAllData(BuildContext context, WidgetRef ref) async {
   final confirmed = await showConfirmDialog(
     context,
     title: 'Erase all data?',
-    message:
-        'This deletes all transactions, budgets and recurring rules, and '
-        'resets your categories back to the defaults. Accounts are kept. '
-        'This cannot be undone.',
+    message: eraseAllDataMessage,
     confirmLabel: 'Erase everything',
   );
   if (!confirmed) return;
 
-  await ref.read(databaseProvider).eraseAllData();
+  final filesErased = await eraseEverything(
+    db: ref.read(databaseProvider),
+    openReceipts: ref.read(receiptStoreProvider),
+    openSnapshots: ref.read(snapshotStoreProvider),
+  );
   // Erasing also turns SMS capture off (flag and native queue).
   await ref
       .read(settingsRepositoryProvider)
@@ -267,7 +282,12 @@ Future<void> _eraseAllData(BuildContext context, WidgetRef ref) async {
     );
   }
   if (context.mounted) {
-    _toast(context, 'All data erased');
+    _toast(
+      context,
+      filesErased
+          ? 'All data erased'
+          : 'Data erased, but some saved files could not be removed',
+    );
   }
 }
 

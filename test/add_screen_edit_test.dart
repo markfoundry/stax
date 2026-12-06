@@ -7,10 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
+import 'package:stax/state/backup_providers.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/ui/screens/add/add_screen.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 
+import 'memory_receipt_store.dart';
 import 'test_utils.dart';
 
 void main() {
@@ -162,5 +164,67 @@ void main() {
     expect(updated.payee, 'Swiggy'); // untouched fields survive the edit
 
     await drainPendingTimers(tester);
+  });
+
+  testWidgets('deleting an entry deletes its receipt image', (tester) async {
+    final receipts = MemoryReceiptStore();
+    final path = receipts.put('swiggy.jpg');
+    await db.transactionRepository.updateTransaction(
+      txId,
+      TransactionsCompanion(receiptPath: Value(path)),
+    );
+    final tx = (await db.transactionRepository.getById(txId))!;
+
+    tester.view.physicalSize = const Size(1080, 7200);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          receiptStoreProvider.overrideWithValue(() async => receipts),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => AddScreen(editing: tx)),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(find.byKey(const ValueKey('add-delete-btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    // Cancelled: both stay.
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(receipts.files.keys, [path]);
+
+    await tester.tap(find.byKey(const ValueKey('add-delete-btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Delete'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(await db.transactionRepository.getById(txId), isNull);
+    expect(receipts.files, isEmpty);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 }

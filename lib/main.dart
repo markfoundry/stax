@@ -11,6 +11,7 @@ import 'package:stax/services/budget_alert_service.dart';
 import 'package:stax/services/home_widget_service.dart';
 import 'package:stax/services/home_widget_sync.dart';
 import 'package:stax/services/notification_service.dart';
+import 'package:stax/services/receipt_scan/receipt_store.dart';
 import 'package:stax/services/receipt_scan/share_intent_service.dart';
 import 'package:stax/state/capture_providers.dart';
 import 'package:stax/state/database_providers.dart';
@@ -73,6 +74,10 @@ Future<void> main() async {
     ),
   );
 
+  // Receipt images nothing points at any more are removed, and paths to
+  // images that are not on this phone are cleared. Fire-and-forget.
+  if (!kIsWeb) unawaited(_sweepReceipts(db));
+
   // Fire-and-forget, same as the widget sync above: awaits the platform
   // channel for any share Stax was opened with, then routes to a prefilled
   // Add screen. See ShareIntentService for cold vs warm start handling.
@@ -84,6 +89,15 @@ Future<void> main() async {
     const HomeWidgetService().listenForLaunches(
       (uri) => widgetLaunchUri.value = uri,
     );
+  }
+}
+
+Future<void> _sweepReceipts(AppDatabase db) async {
+  try {
+    final store = await openAppReceiptStore();
+    if (store != null) await sweepReceipts(store, db);
+  } catch (e) {
+    debugPrint('_sweepReceipts: skipped (${e.runtimeType})');
   }
 }
 

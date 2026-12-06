@@ -1,10 +1,8 @@
 // Cold/warm-start routing coverage for ShareIntentService, using the
 // receive_sharing_intent plugin's own setMockValues() test seam (see its
-// example app's main.dart for the same pattern). Only text shares are
-// exercised here - an image share saves a copy via path_provider, a
-// platform channel with no responder in a widget test; that path is
-// instead proven by `flutter build apk` actually integrating the native
-// plugins.
+// example app's main.dart for the same pattern). An image share no longer
+// copies anything on arrival: the Add screen does that on save, through the
+// receipt store this test replaces with an in-memory one.
 
 import 'dart:async';
 
@@ -14,18 +12,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/services/receipt_scan/share_intent_service.dart';
+import 'package:stax/state/backup_providers.dart';
 import 'package:stax/state/database_providers.dart';
 import 'package:stax/ui/theme/app_theme.dart';
 
+import 'memory_receipt_store.dart';
 import 'test_utils.dart';
 
 void main() {
   late AppDatabase db;
   late GlobalKey<NavigatorState> navigatorKey;
+  late MemoryReceiptStore receipts;
 
   setUp(() {
     db = openTestDatabase(seed: true);
     navigatorKey = GlobalKey<NavigatorState>();
+    receipts = MemoryReceiptStore();
   });
 
   tearDown(() => db.close());
@@ -40,7 +42,10 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          receiptStoreProvider.overrideWithValue(() async => receipts),
+        ],
         child: MaterialApp(
           navigatorKey: navigatorKey,
           theme: AppTheme.dark,
@@ -118,6 +123,38 @@ void main() {
       await drainPendingTimers(tester);
     },
   );
+
+  testWidgets('a shared image opens Add without copying anything; saving '
+      'copies it once', (tester) async {
+    ReceiveSharingIntent.setMockValues(
+      initialMedia: [
+        SharedMediaFile(
+          path: '/cache/300.00 From Ravi menon on Google Pay.png',
+          type: SharedMediaType.image,
+        ),
+      ],
+      mediaStream: const Stream.empty(),
+    );
+
+    await pumpHarness(tester);
+    await ShareIntentService(navigatorKey).start();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('300'), findsOneWidget);
+    expect(receipts.files, isEmpty, reason: 'copied before the user saved');
+
+    await tester.tap(find.byKey(const ValueKey('add-save-btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final saved = (await db.transactionRepository.getAll()).single;
+    expect(receipts.files, {
+      saved.receiptPath: '/cache/300.00 From Ravi menon on Google Pay.png',
+    });
+
+    await drainPendingTimers(tester);
+  });
 
   testWidgets('no share payload: Add screen never opens', (tester) async {
     ReceiveSharingIntent.setMockValues(
