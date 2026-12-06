@@ -1,4 +1,5 @@
 import java.util.Base64
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -19,6 +20,28 @@ val smsCapture: Boolean =
             runCatching { String(Base64.getDecoder().decode(define)) }
                 .getOrNull() == "STAX_SMS_CAPTURE=true"
         }
+
+// Google Play upload key: android/key.properties (never committed, ignored by
+// git) with storeFile, storePassword, keyAlias, keyPassword. storeFile is an
+// absolute path, or relative to android/. See docs/play/RELEASING.md.
+val keyPropertiesFile: File = rootProject.file("key.properties")
+val hasUploadKey: Boolean = keyPropertiesFile.isFile
+val keyProperties = Properties().apply {
+    if (hasUploadKey) keyPropertiesFile.inputStream().use { load(it) }
+}
+
+// Release builds only: stop with a plain message instead of an AGP signing error.
+fun checkUploadKey() {
+    for (name in listOf("storeFile", "storePassword", "keyAlias", "keyPassword")) {
+        if (keyProperties.getProperty(name).isNullOrBlank()) {
+            throw GradleException("android/key.properties has no '$name'.")
+        }
+    }
+    val keystore = rootProject.file(keyProperties.getProperty("storeFile").trim())
+    if (!keystore.isFile) {
+        throw GradleException("android/key.properties: storeFile not found at $keystore")
+    }
+}
 
 android {
     namespace = "in.stax.stax"
@@ -53,15 +76,28 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasUploadKey) {
+            create("upload") {
+                // Checked by checkUploadKey() before a release build runs.
+                keyProperties.getProperty("storeFile")?.trim()?.let { storeFile = rootProject.file(it) }
+                storePassword = keyProperties.getProperty("storePassword")
+                keyAlias = keyProperties.getProperty("keyAlias")
+                keyPassword = keyProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         // :sms_capture has debug and release; Flutter's profile uses release.
         configureEach {
             if (name == "profile") matchingFallbacks += listOf("release")
         }
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // The upload key when android/key.properties exists. Without it
+            // the debug key, so `flutter run --release` still works locally;
+            // Play rejects such a build (see the warning below).
+            signingConfig = signingConfigs.getByName(if (hasUploadKey) "upload" else "debug")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -93,5 +129,27 @@ dependencies {
                 "Do not upload it to Play without the SMS permission declaration.",
         )
         implementation(project(":sms_capture"))
+    }
+}
+
+// Loud, because a release signed with the debug key is easy to ship by mistake.
+// error level: Flutter runs Gradle with -q, which hides warnings.
+gradle.taskGraph.whenReady {
+    val releaseBuild =
+        allTasks.any {
+            it.project == project && it.name.matches(Regex("(assemble|bundle|package)Release"))
+        }
+    if (releaseBuild && hasUploadKey) checkUploadKey()
+    if (releaseBuild && !hasUploadKey) {
+        logger.error(
+            """
+            ============================================================
+            WARNING: release build signed with the DEBUG key.
+            android/key.properties was not found, so no upload key was used.
+            Play rejects this build. Fine for local testing only.
+            Create the key and key.properties: docs/play/RELEASING.md
+            ============================================================
+            """.trimIndent(),
+        )
     }
 }
