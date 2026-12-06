@@ -24,7 +24,8 @@ what Stax stores, what it never collects, and how you remove it.
 - Receipt photos: only if you share an image into Stax and then save the
   entry. A copy is saved in Stax's private storage and its file path is kept
   with the entry. Closing the screen without saving keeps nothing, and the
-  copy is deleted when you delete the entry.
+  copy is deleted when you delete the entry. Stax keeps the photo but does not
+  show it on any screen yet.
 - Small bookkeeping values: when you last backed up, which budget alerts have
   already fired, which suggestions you dismissed, the figures shown on your
   home-screen widgets, and the bill reminders waiting to be shown (payee and
@@ -95,6 +96,10 @@ now on the old phone and Settings > Restore on the new one (a JSON file).
 
 Restore: you pick a Stax JSON file. Stax checks it, saves a safety copy, and
 replaces the data on the phone.
+
+Receipt photos are not in a backup file or in a safety copy. A restore brings
+back your entries, not their photos, and that includes restoring a safety
+copy. A photo that no entry uses any more is deleted the next time Stax starts.
 
 ## Deleting your data
 

@@ -7,6 +7,8 @@ App id: `com.markfoundry.stax` (permanent once the first upload is in Play).
 
 ## 0. Before every release
 
+Build with Flutter 3.47.0 or newer (CI uses 3.47.0).
+
 ```bash
 flutter pub get
 flutter analyze
@@ -257,3 +259,8 @@ What does not move, and what to do:
 - Small app memory: which budget alerts already fired this month (one alert may
   repeat), dismissed subscription suggestions, the backup reminder state.
 - Safety copies the old app wrote before earlier restores.
+
+A safety copy holds entries, not receipt photos. After a restore, the next
+start deletes the photos no entry uses any more, so restoring that safety copy
+later brings the entries back without their photos. The app does not show
+receipt photos on any screen yet.

@@ -170,7 +170,8 @@ class _DatabaseErrorScreenState extends State<DatabaseErrorScreen> {
                     const SizedBox(height: 6),
                     Text(
                       'Stax saved these just before your last restores. '
-                      'They are complete backups from that moment:',
+                      'They hold your entries from that moment, without '
+                      'receipt photos:',
                       style: body.copyWith(fontSize: 13),
                     ),
                     const SizedBox(height: 6),

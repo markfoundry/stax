@@ -38,7 +38,7 @@
 <ul>
 <li>What you enter: transactions (amount, income or expense, category, date, and an optional payee, note, account and tags), budgets, recurring entries, savings goals, accounts and categories.</li>
 <li>Settings: the name you choose to show, currency, theme, the day your month starts, and your alert and reminder switches.</li>
-<li>Receipt photos: only if you share an image into Stax and then save the entry. A copy is saved in Stax's private storage and its file path is kept with the entry. Closing the screen without saving keeps nothing, and the copy is deleted when you delete the entry.</li>
+<li>Receipt photos: only if you share an image into Stax and then save the entry. A copy is saved in Stax's private storage and its file path is kept with the entry. Closing the screen without saving keeps nothing, and the copy is deleted when you delete the entry. Stax keeps the photo but does not show it on any screen yet.</li>
 <li>Small bookkeeping values: when you last backed up, which budget alerts have already fired, which suggestions you dismissed, the figures shown on your home-screen widgets, and the bill reminders waiting to be shown (payee and amount).</li>
 <li>A safety copy of your data (a JSON file) that Stax writes on the phone just before a restore. The two newest are kept.</li>
 </ul>
@@ -64,6 +64,7 @@
 <p>These files are not encrypted. Keep them somewhere you trust.</p>
 <p>Android's automatic cloud backup is switched off for Stax, so nothing goes to your Google account on its own. When you set up a new phone with Android's phone-to-phone transfer, Android may copy only Stax's small bookkeeping values (listed above). Your transactions, the settings stored with them, receipt photos and safety copies are not copied. To move them, use Settings &gt; Back up now on the old phone and Settings &gt; Restore on the new one (a JSON file).</p>
 <p>Restore: you pick a Stax JSON file. Stax checks it, saves a safety copy, and replaces the data on the phone.</p>
+<p>Receipt photos are not in a backup file or in a safety copy. A restore brings back your entries, not their photos, and that includes restoring a safety copy. A photo that no entry uses any more is deleted the next time Stax starts.</p>
 <h2 id="deleting-your-data">Deleting your data</h2>
 <ul>
 <li>One entry: swipe it away or open it and delete.</li>
