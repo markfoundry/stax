@@ -60,6 +60,8 @@
      - pointer (mouse): body leans toward the pointer; layers [data-z="rest exploded"] (px along Z) separate on hover.
      - touch / pen: drag horizontally to rotate (vertical scroll still works), layers separate while held. Gentle idle float always.
      - <button data-explode-for="sceneId" aria-pressed> toggles the separation for keyboard and touch users.
+     - Options on the scene: data-max (hover lean, deg), data-drag (touch drag limit, deg), data-explode (hover separation 0..1), data-pose="rx ry" (extra turn when separated),
+       data-scroll-explode (separate as it scrolls past mid-screen), data-idle (float strength, 0 = off), data-nodrag (no touch drag, e.g. inside a swipe rail).
      - Reduced motion: nothing runs, the scene stays flat. Pauses offscreen and in background tabs. No device-orientation API. */
   M.tilt = (scene, o = {}) => {
     if (rm.matches) return;
@@ -68,6 +70,9 @@
     const max = o.max ?? num(scene.dataset.max, 12);
     const idle = o.idle ?? num(scene.dataset.idle, 1);
     const hoverEx = num(scene.dataset.explode, 0.85);
+    const dmax = num(scene.dataset.drag, 40); // largest drag rotation in degrees
+    const pose = (scene.dataset.pose || '0 0').trim().split(/\s+/).map(Number); // extra turn at full explode, degrees: "rx ry"
+    const scrollEx = scene.hasAttribute('data-scroll-explode'); // layers also separate as the scene scrolls past the middle of the screen
     const hit = scene.closest('[data-tilt-area]') || scene;
     const toggle = scene.id && d.querySelector(`[data-explode-for="${scene.id}"]`);
     let tx = 0, ty = 0, ex = 0, cx = 0, cy = 0, ce = 0, pinned = false, drag = null, run = false, last = 0, id = 0;
@@ -77,10 +82,12 @@
       const dt = Math.min(0.05, (t - last) / 1000);
       last = t;
       const s = t / 1000;
-      if (!idle && Math.abs(cx - tx) + Math.abs(cy - ty) + Math.abs(ce - ex) < 0.002) { id = requestAnimationFrame(frame); return; } // settled: skip the writes
-      cx = damp(cx, tx, 8, dt); cy = damp(cy, ty, 8, dt); ce = damp(ce, ex, 7, dt);
+      if (!idle && !scrollEx && Math.abs(cx - tx) + Math.abs(cy - ty) + Math.abs(ce - ex) < 0.002) { id = requestAnimationFrame(frame); return; } // settled: skip the writes
+      let want = ex;
+      if (scrollEx) { const r = scene.getBoundingClientRect(); want = Math.max(ex, 0.85 * clamp((innerHeight * 0.5 - (r.top + r.height / 2)) / (innerHeight * 0.5), 0, 1)); }
+      cx = damp(cx, tx, 8, dt); cy = damp(cy, ty, 8, dt); ce = damp(ce, want, 7, dt);
       const ix = idle * Math.sin(s * 0.9) * 2, iy = idle * Math.sin(s * 0.6 + 1) * 3, iz = idle * Math.sin(s * 1.1) * 5;
-      body.style.transform = `translate3d(0,${iz.toFixed(2)}px,0) rotateX(${(cx + ix).toFixed(2)}deg) rotateY(${(cy + iy).toFixed(2)}deg)`;
+      body.style.transform = `translate3d(0,${iz.toFixed(2)}px,0) rotateX(${(cx + ix + pose[0] * ce).toFixed(2)}deg) rotateY(${(cy + iy + (pose[1] || 0) * ce).toFixed(2)}deg)`;
       const nx = clamp(cy / max, -2, 2), ny = clamp(cx / max, -2, 2);
       for (const L of layers) L.l.style.transform = `translate3d(${(-nx * L.dep).toFixed(2)}px,${(ny * L.dep).toFixed(2)}px,${lerp(L.a, L.b, ce).toFixed(2)}px)`;
       id = requestAnimationFrame(frame);
@@ -94,14 +101,18 @@
         ty = clamp(((e.clientX - r.left) / r.width) * 2 - 1, -1, 1) * max;
         tx = -clamp(((e.clientY - r.top) / r.height) * 2 - 1, -1, 1) * max;
       } else if (drag) {
-        ty = clamp((e.clientX - drag.x) * 0.45, -40, 40);
-        tx = clamp(-(e.clientY - drag.y) * 0.3, -22, 22);
+        if (!drag.on) { // a tap on a button inside the scene must still click, so capture the pointer only once it is a real horizontal drag
+          if (Math.abs(e.clientX - drag.x) < 8) return;
+          drag.on = true; ex = 1;
+          try { hit.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+        ty = clamp((e.clientX - drag.x) * 0.45, -dmax, dmax);
+        tx = clamp(-(e.clientY - drag.y) * 0.3, -dmax * 0.55, dmax * 0.55);
       }
     });
     hit.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' || scene.hasAttribute('data-nodrag')) return;
-      drag = { x: e.clientX, y: e.clientY }; ex = 1;
-      try { hit.setPointerCapture(e.pointerId); } catch (_) {}
+      drag = { x: e.clientX, y: e.clientY, on: false };
     });
     const end = () => { if (drag) { drag = null; rest(); } };
     hit.addEventListener('pointerup', end);
