@@ -110,6 +110,25 @@ Expected: package `com.markfoundry.stax`, no SMS permission, no INTERNET.
 Permissions this build lists: see `data-safety.md`. Anything new there means
 the privacy policy and Data safety form need a look.
 
+### Bill reminders: check on a real phone
+
+`test/android_manifest_notifications_test.dart` proves the two receivers and
+the boot permission are declared. It cannot prove a reminder is delivered.
+Do this once per release on a phone, with the release build installed:
+
+1. Allow notifications for Stax. In Settings > Recurring entries add an entry
+   due tomorrow, turn Bill reminders on with "1 day before", then set the
+   phone's clock so the reminder time is one minute ahead (or wait for it).
+2. Lock the phone and leave it alone. The reminder must appear on the lock
+   screen within about two minutes of its time, with the payee and amount.
+3. Add a second entry the same way, then restart the phone before its
+   reminder time and do not open Stax.
+4. After the restart, lock the phone and wait. The second reminder must
+   still appear. If it only appears after Stax is opened, the boot receiver
+   is not working: do not ship.
+
+Set the clock back to automatic afterwards.
+
 ## 5. Play App Signing
 
 New apps are enrolled in Play App Signing when you create the first release
