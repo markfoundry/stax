@@ -204,6 +204,26 @@ class TransactionRepository extends DatabaseAccessor<AppDatabase>
         .watch();
   }
 
+  /// Transactions that occurred in `[from, toExclusive)`, newest first; a
+  /// null bound is open, so both null is the whole table. Backs the Activity
+  /// list, which reads only the window it shows (a month, a date-range
+  /// filter) instead of every row. The `occurred_at` index serves both the
+  /// window and the ordering.
+  Stream<List<Transaction>> watchInRange({
+    DateTime? from,
+    DateTime? toExclusive,
+  }) {
+    final query = select(transactions)
+      ..orderBy([(t) => OrderingTerm.desc(t.occurredAt)]);
+    if (from != null) {
+      query.where((t) => t.occurredAt.isBiggerOrEqualValue(from));
+    }
+    if (toExclusive != null) {
+      query.where((t) => t.occurredAt.isSmallerThanValue(toExclusive));
+    }
+    return query.watch();
+  }
+
   /// Expense rows that occurred on or after [since], oldest first. Read-only
   /// input for subscription detection; every row here is already confirmed
   /// (pending SMS captures live in their own table).

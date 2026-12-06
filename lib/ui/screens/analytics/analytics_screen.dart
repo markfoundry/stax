@@ -49,8 +49,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     // Whole-app emptiness (not just this month's) - a quiet current month
     // for an otherwise active account should still show its real trend/
     // stats, not a blanket "not enough data" placeholder.
-    final allAsync = ref.watch(allTransactionsProvider);
-    final hasNoDataAtAll = allAsync.hasValue && allAsync.value!.isEmpty;
+    // One aggregate read (the oldest date), not every row.
+    final earliest = ref.watch(earliestMonthProvider);
+    final hasNoDataAtAll = earliest.hasValue && earliest.value == null;
 
     return Scaffold(
       appBar: AppBar(

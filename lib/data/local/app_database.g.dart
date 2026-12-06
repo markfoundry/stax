@@ -6313,6 +6313,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $MerchantRulesTable merchantRules = $MerchantRulesTable(this);
   late final $CaptureAccountLinksTable captureAccountLinks =
       $CaptureAccountLinksTable(this);
+  late final Index transactionsOccurredAt = Index(
+    'transactions_occurred_at',
+    'CREATE INDEX transactions_occurred_at ON transactions (occurred_at)',
+  );
   late final CategoryRepository categoryRepository = CategoryRepository(
     this as AppDatabase,
   );
@@ -6349,6 +6353,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     pendingCaptures,
     merchantRules,
     captureAccountLinks,
+    transactionsOccurredAt,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([

@@ -42,7 +42,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   /// filters: a fresh visit starts on the current month.
   bool _allTime = false;
 
-  /// Ids swiped-to-delete but not yet reflected by [allTransactionsProvider]
+  /// Ids swiped-to-delete but not yet reflected by the transactions stream
   /// (the delete is async). Filtered out immediately so the row disappears
   /// on the same frame as the swipe, rather than racing the drift stream -
   /// leaving a dismissed row in the tree until then would trip Dismissible's
@@ -170,7 +170,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final allAsync = ref.watch(allTransactionsProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
     final accountsAsync = ref.watch(accountsProvider);
     final tagsByTransaction = ref.watch(tagsByTransactionProvider);
@@ -182,6 +181,20 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     // month; All time drops the scope.
     final customRange = _filters.dateRange != null;
     final scopedMonth = _allTime || customRange ? null : selectedMonth;
+    // Only the window on screen is read from the database: the month, the
+    // filter's date range, or (All time) everything.
+    final dateWindow = _filters.dateWindow;
+    final TransactionWindow window = scopedMonth != null
+        ? (
+            from: DateTime(scopedMonth.year, scopedMonth.month),
+            toExclusive: DateTime(scopedMonth.year, scopedMonth.month + 1),
+          )
+        : (from: dateWindow?.from, toExclusive: dateWindow?.toExclusive);
+    final windowAsync = ref.watch(transactionsInWindowProvider(window));
+    // "Nothing here yet" is about the whole table, not this window.
+    final hasNoTransactions = ref.watch(
+      earliestMonthProvider.select((e) => e.hasValue && e.value == null),
+    );
     final monthLabel = scopedMonth == null
         ? null
         : formatMonthLabel(
@@ -280,7 +293,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           ),
           const SizedBox(height: 4),
           Expanded(
-            child: allAsync.when(
+            child: windowAsync.when(
+              // Paging to another month keeps the old rows up until the new
+              // ones land, instead of flashing a spinner.
+              skipLoadingOnReload: true,
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (err, st) => Center(
                 child: Text(
@@ -310,11 +326,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 }
 
                 final filtered = all.where((t) {
-                  if (scopedMonth != null &&
-                      (t.occurredAt.year != scopedMonth.year ||
-                          t.occurredAt.month != scopedMonth.month)) {
-                    return false;
-                  }
                   if (!_filters.matches(t, tagsByTransaction)) return false;
                   final matchesFilter = switch (_filter) {
                     _TxnFilter.all => true,
@@ -359,67 +370,73 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   groups.putIfAbsent(day, () => []).add(t);
                 }
 
-                return ListView(
-                  // The bottom inset is the nav bar: rows scroll under it.
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    4,
-                    16,
-                    16 + MediaQuery.paddingOf(context).bottom,
+                final days = groups.keys.toList(growable: false);
+
+                // Keyed by filter and month only (not the search query) so
+                // tapping All/Expense/Income or paging a month eases the new
+                // list in, but typing in the search box still updates every
+                // keystroke instantly.
+                return AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  // Built lazily, one day card at a time: a long history
+                  // under All time only ever builds the days on screen.
+                  child: ListView.builder(
+                    key: ValueKey((_filter, scopedMonth)),
+                    // The bottom inset is the nav bar: rows scroll under it.
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      4,
+                      16,
+                      16 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    // The summary, then one card per day (or the empty note).
+                    itemCount: 1 + (days.isEmpty ? 1 : days.length),
+                    itemBuilder: (context, index) {
+                      if (index == 0) {
+                        return _SummaryStrip(
+                          scope: scopeLabel,
+                          spent: spentTotal,
+                          received: receivedTotal,
+                          currency: currency,
+                        );
+                      }
+                      if (days.isEmpty) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 48),
+                          child: Center(
+                            child: all.isEmpty && hasNoTransactions
+                                ? const EmptyState(
+                                    icon: Icons.receipt_long_outlined,
+                                    title: 'Nothing here yet',
+                                  )
+                                : Text(
+                                    monthLabel != null && !narrowed
+                                        ? 'Nothing in $monthLabel'
+                                        : 'No transactions match your '
+                                              'search',
+                                    style: TextStyle(
+                                      color: colors.ink3,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                          ),
+                        );
+                      }
+                      // Each day group brings its own top gap.
+                      final day = days[index - 1];
+                      return _DayGroup(
+                        key: ValueKey(day),
+                        day: day,
+                        transactions: groups[day]!,
+                        categoriesById: categoriesById,
+                        accountsById: accountsById,
+                        tagsByTransaction: tagsByTransaction,
+                        onTapTransaction: _openEdit,
+                        onDeleteTransaction: _deleteTransaction,
+                        currency: currency,
+                      );
+                    },
                   ),
-                  children: [
-                    _SummaryStrip(
-                      scope: scopeLabel,
-                      spent: spentTotal,
-                      received: receivedTotal,
-                      currency: currency,
-                    ),
-                    // Each day group brings its own top gap.
-                    // Keyed by filter only (not the search query) so tapping
-                    // All/Expense/Income eases the re-sort in, but typing in
-                    // the search box still updates every keystroke instantly.
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
-                      child: Column(
-                        key: ValueKey((_filter, scopedMonth)),
-                        children: [
-                          if (filtered.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 48),
-                              child: Center(
-                                child: all.isEmpty
-                                    ? const EmptyState(
-                                        icon: Icons.receipt_long_outlined,
-                                        title: 'Nothing here yet',
-                                      )
-                                    : Text(
-                                        monthLabel != null && !narrowed
-                                            ? 'Nothing in $monthLabel'
-                                            : 'No transactions match your '
-                                                  'search',
-                                        style: TextStyle(
-                                          color: colors.ink3,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                              ),
-                            )
-                          else
-                            for (final day in groups.keys)
-                              _DayGroup(
-                                day: day,
-                                transactions: groups[day]!,
-                                categoriesById: categoriesById,
-                                accountsById: accountsById,
-                                tagsByTransaction: tagsByTransaction,
-                                onTapTransaction: _openEdit,
-                                onDeleteTransaction: _deleteTransaction,
-                                currency: currency,
-                              ),
-                        ],
-                      ),
-                    ),
-                  ],
                 );
               },
             ),
@@ -543,6 +560,7 @@ class _DayGroup extends StatelessWidget {
   final Currency currency;
 
   const _DayGroup({
+    super.key,
     required this.day,
     required this.transactions,
     required this.categoriesById,

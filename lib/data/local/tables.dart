@@ -36,6 +36,10 @@ class Accounts extends Table {
 
 /// A single money movement: an expense or income entry.
 @DataClassName('Transaction')
+/// Indexed on `occurred_at`: every list and total reads a date window
+/// (a month, a filter range) newest first, and without the index each of
+/// those is a full table scan plus a sort.
+@TableIndex(name: 'transactions_occurred_at', columns: {#occurredAt})
 class Transactions extends Table {
   IntColumn get id => integer().autoIncrement()();
 

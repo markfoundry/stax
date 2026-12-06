@@ -1,4 +1,6 @@
-import 'package:drift/drift.dart' show BaseAggregate;
+import 'dart:async';
+
+import 'package:drift/drift.dart' show BaseAggregate, TableUpdateQuery;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stax/data/local/app_database.dart';
 import 'package:stax/data/local/enums.dart';
@@ -193,12 +195,39 @@ final transactionTagIdsProvider = FutureProvider.autoDispose
       ];
     });
 
-/// All transactions, newest first. Backs the Transactions screen, which
-/// shows every transaction (not just the current month) with search/filter
-/// applied client-side on top of this reactive stream.
-final allTransactionsProvider = StreamProvider<List<Transaction>>(
-  (ref) => ref.watch(transactionRepositoryProvider).watchAll(),
-);
+/// The date window the Activity list reads: `[from, toExclusive)`, a null
+/// bound being open (both null is All time).
+typedef TransactionWindow = ({DateTime? from, DateTime? toExclusive});
+
+/// The transactions inside one [TransactionWindow], newest first. The
+/// Activity screen watches only the window it shows, so a month view reads
+/// that month's rows from SQL rather than the whole table. autoDispose, so
+/// paging through months does not keep a stream open per month visited.
+final transactionsInWindowProvider = StreamProvider.autoDispose
+    .family<List<Transaction>, TransactionWindow>(
+      (ref, window) => ref
+          .watch(transactionRepositoryProvider)
+          .watchInRange(from: window.from, toExclusive: window.toExclusive),
+    );
+
+/// A counter that moves on every write to the transactions table and holds
+/// no rows. Providers that only need to know "something changed" (the
+/// multi-month trend) watch this; they used to watch a stream of every
+/// transaction, which re-read the whole table on each write.
+final transactionsRevisionProvider = StreamProvider<int>((ref) {
+  final db = ref.watch(databaseProvider);
+  final controller = StreamController<int>();
+  var revision = 0;
+  controller.add(revision);
+  final updates = db
+      .tableUpdates(TableUpdateQuery.onTable(db.transactions))
+      .listen((_) => controller.add(++revision));
+  ref.onDispose(() {
+    updates.cancel();
+    controller.close();
+  });
+  return controller.stream;
+});
 
 /// Most recent transactions across all time, for Home's activity row.
 final recentTransactionsProvider =
@@ -278,12 +307,9 @@ typedef TrendKey = ({MonthKey endMonth, TransactionType type, int months});
 
 final monthlyTotalsProvider = FutureProvider.family<List<MonthSpend>, TrendKey>(
   (ref, key) async {
-    // allTransactionsProvider (not the month-scoped stream) is the signal
-    // here since the trend spans several months, not just endMonth - any of
-    // drift's watch() streams over the transactions table re-fires on every
-    // write to it regardless of the stream's own WHERE clause, so this is
-    // just the least misleading one to reference for a multi-month window.
-    ref.watch(allTransactionsProvider);
+    // The trend spans several months, so no month-scoped stream covers it:
+    // re-run on any write to the table.
+    ref.watch(transactionsRevisionProvider);
     return ref
         .watch(transactionRepositoryProvider)
         .monthlyTotals(

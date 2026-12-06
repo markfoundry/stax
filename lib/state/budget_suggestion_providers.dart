@@ -30,13 +30,14 @@ final budgetSuggestionsProvider = FutureProvider.autoDispose
       final budgets = await ref.watch(
         budgetVsSpentForMonthProvider(viewed).future,
       );
-      final all = await ref.watch(allTransactionsProvider.future);
       final current = ref.watch(currentMonthProvider);
 
-      DateTime? first;
-      for (final t in all) {
-        if (first == null || t.occurredAt.isBefore(first)) first = t.occurredAt;
-      }
+      // Only the month of the first transaction matters to the window, and
+      // that is one aggregate read, not every row.
+      final earliest = await ref.watch(earliestMonthProvider.future);
+      final first = earliest == null
+          ? null
+          : DateTime(earliest.year, earliest.month);
       final window = suggestionWindow(
         viewed: viewed,
         current: current,

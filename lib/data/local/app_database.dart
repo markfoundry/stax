@@ -56,7 +56,7 @@ class AppDatabase extends _$AppDatabase {
   final bool seedOnCreate;
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -100,6 +100,13 @@ class AppDatabase extends _$AppDatabase {
       if (from < 7) {
         // Existing entries all count toward the budget, as before.
         await m.addColumn(transactions, transactions.excludeFromBudget);
+      }
+      if (from < 8) {
+        // Month and range reads on a long history were a full scan and sort.
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS transactions_occurred_at '
+          'ON transactions (occurred_at)',
+        );
       }
     },
     beforeOpen: (details) async {

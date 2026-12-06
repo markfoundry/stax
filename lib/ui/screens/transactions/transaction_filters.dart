@@ -54,6 +54,22 @@ class TransactionFilters {
     minAmountPaise != null || maxAmountPaise != null,
   ].where((active) => active).length;
 
+  /// [dateRange] as the instants it covers: the start of its first day up to
+  /// (not including) the start of the day after its last. Null with no date
+  /// range. The Activity list reads exactly this window from the database.
+  ({DateTime from, DateTime toExclusive})? get dateWindow {
+    final range = dateRange;
+    if (range == null) return null;
+    return (
+      from: DateTime(range.start.year, range.start.month, range.start.day),
+      toExclusive: DateTime(
+        range.end.year,
+        range.end.month,
+        range.end.day,
+      ).add(const Duration(days: 1)),
+    );
+  }
+
   /// Whether [t] satisfies every active constraint. [tagsByTransaction]
   /// mirrors tagsByTransactionProvider's shape - a transaction with no entry
   /// in it is treated as having no tags.
@@ -72,22 +88,11 @@ class TransactionFilters {
       return false;
     }
 
-    final range = dateRange;
-    if (range != null) {
-      final startOfDay = DateTime(
-        range.start.year,
-        range.start.month,
-        range.start.day,
-      );
-      final endExclusive = DateTime(
-        range.end.year,
-        range.end.month,
-        range.end.day,
-      ).add(const Duration(days: 1));
-      if (t.occurredAt.isBefore(startOfDay) ||
-          !t.occurredAt.isBefore(endExclusive)) {
-        return false;
-      }
+    final window = dateWindow;
+    if (window != null &&
+        (t.occurredAt.isBefore(window.from) ||
+            !t.occurredAt.isBefore(window.toExclusive))) {
+      return false;
     }
 
     if (tagIds.isNotEmpty) {
