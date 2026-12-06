@@ -67,19 +67,25 @@ class AppDatabase extends _$AppDatabase {
       }
       await settingsRepository.ensureDefaultRow();
     },
+    // Every step is safe to run on a table that already has what it adds.
+    // Tables are created in today's shape (createTable is IF NOT EXISTS), so
+    // a later "add column" step can find its column already there: a v1
+    // install used to die with "duplicate column name" because the v2 step
+    // created settings complete and the v3 step then added to it. The same
+    // guard covers an upgrade that was interrupted part-way.
     onUpgrade: (Migrator m, int from, int to) async {
       if (from < 2) {
         await m.createTable(settings);
         await settingsRepository.ensureDefaultRow();
       }
       if (from < 3) {
-        await m.addColumn(settings, settings.budgetAlertsEnabled);
-        await m.addColumn(settings, settings.billRemindersEnabled);
-        await m.addColumn(settings, settings.billReminderLeadDays);
+        await _addColumnIfMissing(m, settings, settings.budgetAlertsEnabled);
+        await _addColumnIfMissing(m, settings, settings.billRemindersEnabled);
+        await _addColumnIfMissing(m, settings, settings.billReminderLeadDays);
         await m.createTable(savingsGoals);
       }
       if (from < 4) {
-        await m.addColumn(recurringRules, recurringRules.anchorDay);
+        await _addColumnIfMissing(m, recurringRules, recurringRules.anchorDay);
         // Backfill each existing rule's anchor from the day it currently
         // runs on, so a pre-existing "31st" rule keeps returning to the
         // 31st instead of ratcheting down the first time it hits a short
@@ -88,18 +94,22 @@ class AppDatabase extends _$AppDatabase {
         await _backfillRecurringAnchorDays();
       }
       if (from < 5) {
-        await m.addColumn(settings, settings.smsCaptureEnabled);
-        await m.addColumn(settings, settings.smsHistoryImportedAt);
+        await _addColumnIfMissing(m, settings, settings.smsCaptureEnabled);
+        await _addColumnIfMissing(m, settings, settings.smsHistoryImportedAt);
         await m.createTable(pendingCaptures);
         await m.createTable(merchantRules);
         await m.createTable(captureAccountLinks);
       }
       if (from < 6) {
-        await m.addColumn(settings, settings.calculatorPad);
+        await _addColumnIfMissing(m, settings, settings.calculatorPad);
       }
       if (from < 7) {
         // Existing entries all count toward the budget, as before.
-        await m.addColumn(transactions, transactions.excludeFromBudget);
+        await _addColumnIfMissing(
+          m,
+          transactions,
+          transactions.excludeFromBudget,
+        );
       }
       if (from < 8) {
         // Month and range reads on a long history were a full scan and sort.
@@ -115,6 +125,20 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  /// `ALTER TABLE ... ADD COLUMN` only when [table] does not have [column]
+  /// yet. SQLite has no "ADD COLUMN IF NOT EXISTS".
+  Future<void> _addColumnIfMissing(
+    Migrator m,
+    TableInfo<Table, dynamic> table,
+    GeneratedColumn<Object> column,
+  ) async {
+    final existing = await customSelect(
+      'PRAGMA table_info("${table.actualTableName}")',
+    ).get();
+    if (existing.any((row) => row.read<String>('name') == column.name)) return;
+    await m.addColumn(table, column);
+  }
 
   /// Sets `anchorDay` on every rule that predates the column, from the day
   /// its `nextRunAt` currently falls on. See the column's own doc comment
