@@ -73,7 +73,7 @@ code { background: var(--card2); color: var(--ink); padding: 0.1em 0.4em; border
 .scene, .pull { position: relative; z-index: 1; }
 .scene { --pw: clamp(206px, 60vw, 286px); --r: calc(var(--pw) * 0.15); width: var(--pw); }
 .body { position: relative; width: var(--pw); }
-.frame { position: relative; width: var(--pw); padding: 9px; border-radius: var(--r); background: linear-gradient(150deg, #3a3c46 0%, #17181d 42%, #0b0b0e 100%); box-shadow: 0 0 0 1.5px #4a4c57 inset, 0 0 0 1px #000, 0 50px 90px -34px rgba(0, 0, 0, 0.8); }
+.frame { transform-style: preserve-3d; position: relative; width: var(--pw); padding: 9px; border-radius: var(--r); background: linear-gradient(150deg, #3a3c46 0%, #17181d 42%, #0b0b0e 100%); box-shadow: 0 0 0 1.5px #4a4c57 inset, 0 0 0 1px #000, 0 50px 90px -34px rgba(0, 0, 0, 0.8); }
 .frame::before, .frame::after { content: ""; position: absolute; width: 3px; background: #2b2d35; border-radius: 2px; }
 .frame::before { right: -3px; top: 24%; height: 13%; }
 .frame::after { left: -3px; top: 20%; height: 8%; }
