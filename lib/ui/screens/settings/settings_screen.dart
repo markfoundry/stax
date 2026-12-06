@@ -851,34 +851,4 @@ Future<void> _importCsv(BuildContext context, WidgetRef ref) async {
   );
 }
 
-String _importSummaryMessage(CsvImportSummary summary) {
-  final lines = <String>[
-    'Imported ${summary.importedCount} transaction${summary.importedCount == 1 ? '' : 's'}.',
-  ];
-  if (summary.duplicatesSkipped > 0) {
-    // Never silent: two identical purchases on one day look exactly like a
-    // re-imported row, so the user has to be told one was skipped.
-    lines.add(
-      'Skipped ${summary.duplicatesSkipped} row${summary.duplicatesSkipped == 1 ? '' : 's'} already in Stax.',
-    );
-  }
-  if (summary.categoriesCreated > 0) {
-    lines.add(
-      'Created ${summary.categoriesCreated} new categor${summary.categoriesCreated == 1 ? 'y' : 'ies'}.',
-    );
-  }
-  if (summary.skipped.isNotEmpty) {
-    lines.add('Skipped ${summary.skipped.length}:');
-    const maxReasonsShown = 6;
-    for (final issue in summary.skipped.take(maxReasonsShown)) {
-      lines.add(
-        issue.rowNumber > 0
-            ? '- row ${issue.rowNumber}: ${issue.reason}'
-            : '- ${issue.reason}',
-      );
-    }
-    final remaining = summary.skipped.length - maxReasonsShown;
-    if (remaining > 0) lines.add('- and $remaining more');
-  }
-  return lines.join('\n');
-}
+String _importSummaryMessage(CsvImportSummary summary) => summary.describe();

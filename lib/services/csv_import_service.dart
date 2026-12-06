@@ -30,6 +30,59 @@ class CsvImportSummary {
     required this.skipped,
     this.duplicatesSkipped = 0,
   });
+
+  /// Every row that did not become a transaction: refused ones plus
+  /// duplicates.
+  int get totalSkipped => skipped.length + duplicatesSkipped;
+
+  /// [skipped] grouped by reason, in the order each reason first appeared,
+  /// with the row numbers it applies to (0 = not tied to a row).
+  Map<String, List<int>> get skippedByReason {
+    final byReason = <String, List<int>>{};
+    for (final issue in skipped) {
+      byReason.putIfAbsent(issue.reason, () => []).add(issue.rowNumber);
+    }
+    return byReason;
+  }
+
+  /// The report shown after an import: what was imported, and how many rows
+  /// were skipped, grouped by why, with the row numbers to look at.
+  String describe() {
+    String rows(int n) => '$n row${n == 1 ? '' : 's'}';
+    final lines = <String>[
+      'Imported $importedCount transaction${importedCount == 1 ? '' : 's'}.',
+    ];
+    if (categoriesCreated > 0) {
+      lines.add(
+        'Created $categoriesCreated new '
+        'categor${categoriesCreated == 1 ? 'y' : 'ies'}.',
+      );
+    }
+    if (totalSkipped > 0) {
+      lines.add('Skipped ${rows(totalSkipped)}:');
+      if (duplicatesSkipped > 0) {
+        // Never silent: two identical purchases on one day look exactly
+        // like a re-imported row, so the user has to be told.
+        lines.add('- ${rows(duplicatesSkipped)}: already in Stax');
+      }
+      const maxRowsNamed = 5;
+      skippedByReason.forEach((reason, rowNumbers) {
+        final numbered = rowNumbers.where((n) => n > 0).toList();
+        if (numbered.isEmpty) {
+          lines.add('- $reason');
+          return;
+        }
+        final named = numbered.take(maxRowsNamed).join(', ');
+        final more = numbered.length - maxRowsNamed;
+        lines.add(
+          '- ${rows(numbered.length)}: $reason '
+          '(row${numbered.length == 1 ? '' : 's'} $named'
+          '${more > 0 ? ' and $more more' : ''})',
+        );
+      });
+    }
+    return lines.join('\n');
+  }
 }
 
 /// Default look for a category auto-created during import - the same

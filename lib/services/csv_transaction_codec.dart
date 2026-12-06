@@ -289,8 +289,8 @@ String? _emptyToNull(String s) => s.isEmpty ? null : s;
 final _sourcesByName = TransactionSource.values.asNameMap();
 
 (CsvTransactionRow?, String?) _parseRow(List<dynamic> raw, _Columns columns) {
-  final amount = _parseAmount(_cell(raw, columns.amount));
-  if (amount == null) return (null, 'missing or invalid amount');
+  final (amount, amountProblem) = _parseAmount(_cell(raw, columns.amount));
+  if (amount == null) return (null, amountProblem);
 
   final occurredAt = _parseDate(_cell(raw, columns.date));
   if (occurredAt == null) return (null, 'missing or invalid date');
@@ -330,39 +330,87 @@ class _ParsedAmount {
   });
 }
 
-/// Strips currency symbols, thousands separators and accounting-style
-/// parens (e.g. "(480.00)" -> -480.00), then reads whatever digits remain.
-_ParsedAmount? _parseAmount(String raw) {
-  if (raw.isEmpty) return null;
-  var s = raw;
+/// Why an amount cell was refused. Shown to the user in the import report.
+const csvAmountMissing = 'missing amount';
+const csvAmountFormula = 'amount is a formula, not a number';
+const csvAmountNotNumber = 'amount is not a plain number';
+const csvAmountZero = 'amount is zero';
+
+/// A currency symbol or code written before or after the number.
+const _currencyMarker =
+    r'(?:₹|\$|€|£|¥|a\$|c\$|s\$|rs\.?|inr|usd|eur|gbp|aed|aud|cad|sgd|jpy)';
+final _leadingCurrency = RegExp('^$_currencyMarker\\s*', caseSensitive: false);
+final _trailingCurrency = RegExp(
+  '\\s*$_currencyMarker\$',
+  caseSensitive: false,
+);
+
+/// Digits with `.`/`,`/space grouping and nothing else: "1,480.50",
+/// "1.234,56", "1 234", ".5". No letters, operators or exponents.
+final _plainNumber = RegExp(r'^(?:[0-9][0-9.,   ]*|[.,][0-9]+)$');
+
+/// Reads an amount cell strictly: an optional sign or accounting-style
+/// parens ("(480.00)" is -480.00), an optional currency symbol or code, then
+/// a plain number with thousands separators. Anything else is refused with
+/// a reason instead of being "cleaned up".
+///
+/// It used to keep the digits and throw the rest away, so a formula cell
+/// `=1+1` imported as 11.00 and scientific notation `1e5` as 15.00: wrong
+/// money, saved silently. A zero amount is refused too: it is not a
+/// transaction, and other apps export one for a blank or failed row.
+(_ParsedAmount?, String?) _parseAmount(String raw) {
+  var s = raw.trim();
+  if (s.isEmpty) return (null, csvAmountMissing);
+  // A spreadsheet formula, or the lone apostrophe an export puts in front
+  // of one to stop it running.
+  if (s.startsWith('=') || s.startsWith('@')) return (null, csvAmountFormula);
+  if (s.startsWith("'")) {
+    final escaped = s.length > 1 && '=+-@'.contains(s[1]);
+    return (null, escaped ? csvAmountFormula : csvAmountNotNumber);
+  }
+
   var hadSign = false;
   var negative = false;
-
   if (s.startsWith('(') && s.endsWith(')')) {
     hadSign = true;
     negative = true;
-    s = s.substring(1, s.length - 1);
-  } else if (s.startsWith('-')) {
-    hadSign = true;
-    negative = true;
-    s = s.substring(1);
-  } else if (s.startsWith('+')) {
-    hadSign = true;
-    s = s.substring(1);
+    s = s.substring(1, s.length - 1).trim();
+  }
+  // One sign, before or after a leading currency marker: "-₹480", "₹-480".
+  String takeSign(String text) {
+    if (hadSign || text.isEmpty) return text;
+    if (text[0] == '-' || text[0] == '−') {
+      hadSign = true;
+      negative = true;
+      return text.substring(1).trim();
+    }
+    if (text[0] == '+') {
+      hadSign = true;
+      return text.substring(1).trim();
+    }
+    return text;
+  }
+
+  s = takeSign(s);
+  s = s.replaceFirst(_leadingCurrency, '');
+  s = takeSign(s);
+  s = s.replaceFirst(_trailingCurrency, '').trim();
+
+  if (!_plainNumber.hasMatch(s)) {
+    // "1+1" after a leading "+" was taken, "2*3", "SUM(A1)".
+    final formula = RegExp(r'[=+*/()]').hasMatch(s);
+    return (null, formula ? csvAmountFormula : csvAmountNotNumber);
   }
 
   // Shared with every amount field in the UI - see parseMoneyToMinorUnits
-  // for how the decimal separator is decided. This used to be
-  // `replaceAll(RegExp(r'[^0-9.]'), '')`, which deleted the comma and glued
-  // the remaining dot-groups together, silently importing the European
-  // "1.234,56" as 1.23.
+  // for how the decimal separator is decided.
   final absPaise = parseMoneyToMinorUnits(s);
-  if (absPaise == null) return null;
+  if (absPaise == null) return (null, csvAmountNotNumber);
+  if (absPaise == 0) return (null, csvAmountZero);
 
-  return _ParsedAmount(
-    absPaise: absPaise,
-    hadSign: hadSign,
-    isNegative: negative,
+  return (
+    _ParsedAmount(absPaise: absPaise, hadSign: hadSign, isNegative: negative),
+    null,
   );
 }
 
