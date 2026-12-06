@@ -2,6 +2,10 @@
     <!-- Android 13+ (API 33) gates every local notification behind this
          runtime-requestable permission - see NotificationService.requestPermission. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Scheduled notifications (bill reminders): flutter_local_notifications
+         re-schedules them after a reboot. Declared here because the plugin
+         no longer does it for us (see the two receivers below). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <application
         android:label="Stax"
         android:name="${applicationName}"
@@ -150,6 +154,21 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/quick_add_widget_info"/>
+        </receiver>
+
+        <!-- flutter_local_notifications 16+ leaves these to the app. Without them
+             the alarm for a scheduled notification (a bill reminder) fires into
+             a receiver Android cannot find and nothing is shown. -->
+        <receiver android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
+            android:exported="false"/>
+        <receiver android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
         </receiver>
 
         <!-- No SMS permission or receiver here: they live in the :sms_capture
