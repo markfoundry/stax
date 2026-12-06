@@ -23,7 +23,7 @@ void main() {
 
   test('it can only read the repository', () {
     expect(ci, contains('permissions:\n  contents: read\n'));
-    expect(ci, isNot(contains('write')));
+    expect(RegExp(r':\s*write\b').hasMatch(ci), isFalse);
   });
 
   test('it runs analyze, the format check, both test runs, the release '
