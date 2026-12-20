@@ -1,4 +1,8 @@
-# Stax
+<p align="center">
+  <img src="docs/brand/icon.png" width="120" alt="Stax icon">
+</p>
+
+<h1 align="center">Stax</h1>
 
 A private, on-device expense tracker for Android. Log spending and income, set
 budgets, and see where your money goes, with everything stored locally on your
